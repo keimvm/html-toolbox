@@ -1660,7 +1660,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     void store.revision.value;
     const item = current.value;
     if (!item) return null;
-    const settings = effective(store.settings.value, item.overrides);
     const result = item.result;
     const pending = isPending(item);
     if (item.error) {
@@ -1706,9 +1705,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
               {result.quality !== null && ` Q${result.quality}`}
             </span>
             {result.auto && <span class="ic-tag">自動</span>}
-            {result.format === 'jpeg' && settings.quality !== null && (
-              <span class="ic-tag">手動</span>
-            )}
           </div>
           <div class="ic-meta-sub">
             <span>
@@ -1733,9 +1729,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     if (!item) return null;
     const settings = effective(store.settings.value, item.overrides);
     const png = settings.format === 'png';
-    const manual = settings.quality !== null;
     const scalePercent = scaleDraft.value ?? settings.scale;
-    const quality = qualityDraft.value ?? settings.quality ?? MAX_QUALITY;
+    const quality = qualityDraft.value ?? settings.quality;
+    const forcesJpeg = settings.format === 'auto' && quality < MAX_QUALITY;
     const multiple = store.items.value.length > 1;
     const updateItem = (update: (target: Item) => void) => {
       update(item);
@@ -1791,56 +1787,39 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             <div class="ic-field-head">
               <span>
                 画質
-                {manual && !png && (
-                  <span class="ic-tag" title="画質を手動指定すると JPEG で保存します">
+                {forcesJpeg && (
+                  <span class="ic-tag" title="形式が自動でも、画質を 100% 未満にすると JPEG で保存します">
                     JPEG
                   </span>
                 )}
               </span>
-              <label class="ic-check">
-                <input
-                  type="checkbox"
-                  checked={!manual}
-                  disabled={png}
-                  onChange={(event) => {
-                    clearTimeout(qualityTimer);
-                    qualityDraft.value = null;
-                    const auto = (event.target as HTMLInputElement).checked;
-                    updateItem((target) => {
-                      target.overrides.quality = auto ? null : MAX_QUALITY;
-                    });
-                  }}
-                />
-                自動
-              </label>
+              <output class="ic-slider-value">{png ? '無劣化' : `${quality}%`}</output>
             </div>
-            <span class="ic-with-unit">
-              <input
-                type="range"
-                min="1"
-                max="100"
-                step="1"
-                aria-label="画質"
-                disabled={png || !manual}
-                value={quality}
-                onInput={(event) => {
-                  const value = Number((event.target as HTMLInputElement).value);
-                  qualityDraft.value = value;
-                  clearTimeout(qualityTimer);
-                  qualityTimer = window.setTimeout(() => {
-                    qualityDraft.value = null;
-                    updateItem((target) => (target.overrides.quality = value));
-                  }, 200);
-                }}
-                onChange={(event) => {
-                  const value = Number((event.target as HTMLInputElement).value);
-                  clearTimeout(qualityTimer);
+            <input
+              type="range"
+              class="ic-range"
+              min="1"
+              max={MAX_QUALITY}
+              step="1"
+              aria-label="画質"
+              disabled={png}
+              value={quality}
+              onInput={(event) => {
+                const value = Number((event.target as HTMLInputElement).value);
+                qualityDraft.value = value;
+                clearTimeout(qualityTimer);
+                qualityTimer = window.setTimeout(() => {
                   qualityDraft.value = null;
                   updateItem((target) => (target.overrides.quality = value));
-                }}
-              />
-              <output class="ic-quality">{png ? '無劣化' : `${quality}%`}</output>
-            </span>
+                }, 200);
+              }}
+              onChange={(event) => {
+                const value = Number((event.target as HTMLInputElement).value);
+                clearTimeout(qualityTimer);
+                qualityDraft.value = null;
+                updateItem((target) => (target.overrides.quality = value));
+              }}
+            />
           </div>
           {multiple && (
             <Button

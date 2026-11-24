@@ -12,7 +12,7 @@ export interface Converted {
   width: number;
   height: number;
   format: Format;
-  /** 形式を自動で選んだか（設定が「自動」で、画質を手で決めていない）。 */
+  /** 形式を自動で選んだか（設定が「自動」で、画質が 100%）。 */
   auto: boolean;
   /** JPEG の画質（1〜100）。PNG は null。 */
   quality: number | null;
@@ -119,8 +119,8 @@ export async function convert(
     settings.scale,
   );
   const canvas = drawEdited(source, edits, size, null);
-  const auto = settings.format === 'auto' && settings.quality === null;
-  const quality = settings.quality ?? MAX_QUALITY;
+  const quality = settings.quality;
+  const auto = settings.format === 'auto' && quality === MAX_QUALITY;
   const encode = async (target: OffscreenCanvas, format: Format) => {
     checkStale();
     const blob = await target.convertToBlob({

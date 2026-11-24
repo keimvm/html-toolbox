@@ -15,20 +15,20 @@ export interface GlobalSettings {
   format: FormatChoice;
   /** 画像の大きさの倍率（1〜100%）。100 は元のまま。 */
   scale: number;
-  /** 手で決めた JPEG の画質（1〜100）。null は自動（100%）。決めると JPEG で書き出す。 */
-  quality: number | null;
+  /** JPEG の画質（1〜100）。形式が自動のとき、100 未満にすると JPEG で書き出す。 */
+  quality: number;
 }
 
 /** 画像ごとに変えた設定。undefined の項目は基準設定に従う。 */
 export interface Overrides {
   format?: FormatChoice;
   scale?: number;
-  quality?: number | null;
+  quality?: number;
 }
 
 export type Effective = GlobalSettings;
 
-/** 自動設定で使う JPEG の画質（%）。 */
+/** JPEG の画質の最大値・初期値（%）。 */
 export const MAX_QUALITY = 100;
 
 /** 大きさの倍率の範囲（%）。 */
@@ -38,14 +38,14 @@ export const MAX_SCALE = 100;
 export const defaultSettings = (): GlobalSettings => ({
   format: 'auto',
   scale: MAX_SCALE,
-  quality: null,
+  quality: MAX_QUALITY,
 });
 
 export function effective(global: GlobalSettings, item: Overrides): Effective {
   return {
     format: item.format ?? global.format,
     scale: item.scale ?? global.scale,
-    quality: item.quality !== undefined ? item.quality : global.quality,
+    quality: item.quality ?? global.quality,
   };
 }
 
