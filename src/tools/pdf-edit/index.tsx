@@ -1151,9 +1151,7 @@ function create() {
   function TextPanel({ text, position }: { text: string; position: number }) {
     if (!text.trim())
       return (
-        <p class="pe-caption">
-          取り出せる文字の情報がありません。スキャンした画像の文字の読み取り（OCR）には対応していません。
-        </p>
+        <p class="pe-caption">取り出せる文字がありません（スキャン画像の OCR には非対応）。</p>
       );
     return (
       <>
@@ -1213,9 +1211,7 @@ function create() {
     }, [element?.index, page?.id]);
     if (!element?.image)
       return (
-        <p class="pe-caption">
-          ページ直下に取り出せる画像がありません。グループの中の画像は対象外です。
-        </p>
+        <p class="pe-caption">取り出せる画像がありません（グループ内の画像は対象外）。</p>
       );
     const info = element.image;
     return (
@@ -1296,8 +1292,7 @@ function create() {
     return (
       <>
         <p class="pe-caption">
-          ページ直下の要素です。選ぶとプレビューに枠を出します。取り除いても元の PDF
-          は変わらず、元に戻せます。グループは中身ごと取り除きます（グループの中の要素だけは選べません）。
+          選ぶとプレビューに枠を表示します。取り除いても元に戻せます（グループは中身ごと対象）。
         </p>
         {elements.length ? (
           <ul class="pe-elements">
@@ -1386,8 +1381,8 @@ function create() {
               />
               <span class="tb-hint">
                 {state.format === 'PDF'
-                  ? `全${editor.pages.length}ページを、今の並び・回転で1つの PDF にします。`
-                  : `選んでいる${editor.selectedIndex + 1}ページ目を画像にします（約144 dpi、最大1,600万画素）。`}
+                  ? `全 ${editor.pages.length} ページを、今の並び・回転で1つの PDF にします。`
+                  : `選択中の ${editor.selectedIndex + 1} ページ目を画像化します（約 144 dpi・最大 1,600 万画素）。`}
               </span>
             </div>
             <Field label="ファイル名" error={state.error}>
@@ -1405,9 +1400,7 @@ function create() {
                 }
               />
             </Field>
-            <p class="tb-hint">
-              元の PDF は変更しません。ダウンロードの保存先は、ブラウザーの設定に従います。
-            </p>
+            <p class="tb-hint">元の PDF は変更せず、新しいファイルとしてダウンロードします。</p>
           </form>
         )}
       </Dialog>
@@ -1470,9 +1463,7 @@ function create() {
         {state && (
           <div class="pe-shrink-body" ref={zone}>
             <p class="tb-dialog-text">
-              PDF の中の写真・スキャン画像だけを縮め、JPEG
-              にし直します。文字・図形はそのまま残すので、選択・検索できます。元の PDF
-              は変更しません。
+              中の写真やスキャン画像だけを圧縮します。文字や図形はそのまま残り、元ファイルも変更しません。
             </p>
             <div class="pe-shrink-file">
               <Icon name="pdf" />
@@ -1585,7 +1576,7 @@ function create() {
     ) : (
       <EmptyState
         icon="pdf"
-        title="PDFのページを並べ替える・回す・消す"
+        title="PDF のページを自在に整える"
         actions={
           <>
             <Button
@@ -1602,13 +1593,11 @@ function create() {
             </Button>
           </>
         }
-        note="ドロップでも開けます。元の PDF は変更しません。"
+        note="ドロップでも開けます。元ファイルは変更せず、別ファイルとして保存します。"
       >
         <p>
-          ページの削除・並べ替え・回転、ほかの PDF
-          の結合ができます。ページの画像や文字を取り出したり、ページの中の要素（画像・図形・文字）を取り除いたりもできます。重い
-          PDF は、文字を残したまま中の画像だけを縮めて小さくできます。保存すると、新しい PDF
-          をダウンロードします。
+          並べ替え・回転・削除・結合から、画像や文字の抽出、不要な要素の除去まで。重い PDF
+          は文字を保ったまま画像だけ縮めて軽量化できます。
         </p>
       </EmptyState>
     );
@@ -1688,14 +1677,13 @@ function create() {
 export const pdfEdit: ToolDefinition = {
   id: 'pdf-edit',
   name: 'PDF編集',
-  description:
-    'PDFのページの削除・並べ替え・回転・結合と、画像・文字の取り出しができます。重いPDFの縮小もできます。',
+  description: 'ページの整理・結合から、画像や文字の抽出・軽量化まで',
   icon,
   intents: [
     {
       id: 'open',
       label: 'ページを編集する',
-      detail: 'PDF編集：ページの削除・並べ替え・回転・結合、画像・文字の取り出し',
+      detail: 'PDF編集：ページの整理・結合、画像や文字の抽出',
       icon: 'pdf',
       accepts: (input) =>
         input.kind === 'files' && input.files.length > 0 && input.files.every(isPdf),
@@ -1704,7 +1692,7 @@ export const pdfEdit: ToolDefinition = {
     {
       id: 'shrink',
       label: 'PDFを小さくする',
-      detail: 'PDF編集：PDF の中の写真・スキャン画像を縮める。文字はそのまま',
+      detail: 'PDF編集：文字は保ったまま、中の画像だけを圧縮',
       icon: 'shrink',
       accepts: (input) =>
         input.kind === 'files' && input.files.length === 1 && isPdf(input.files[0]!),

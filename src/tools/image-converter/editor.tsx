@@ -89,67 +89,67 @@ const TOOLS: { id: Tool; label: string; icon: IconName; key: string; hint: strin
     label: '選ぶ',
     icon: 'cursor',
     key: 'V',
-    hint: 'クリックで書き込みを選び、ドラッグで動かします。四隅・両端の丸をドラッグすると大きさが変わります。Delete で消します。',
+    hint: 'クリックで選択、ドラッグで移動。ハンドルでサイズ変更、Delete で削除。',
   },
   {
     id: 'crop',
     label: '切り抜く',
     icon: 'crop',
     key: 'C',
-    hint: 'ドラッグで残す範囲を囲みます（Shift で正方形）。四隅の丸で大きさ、内側のドラッグで位置を変えます。矢印キーで 1 px ずつ動かし、Shift＋矢印キーで幅・高さを変えます。',
+    hint: 'ドラッグで範囲指定（Shift で正方形）。矢印キーで 1 px 移動、Shift＋矢印キーでサイズ微調整。',
   },
   {
     id: 'arrow',
     label: '矢印',
     icon: 'arrow-mark',
     key: 'A',
-    hint: 'ドラッグで矢印を引きます。離したところが矢じりの先です。Shift で 45° ずつ。',
+    hint: 'ドラッグで矢印を描画（終点が矢じり、Shift で 45° 刻み）。',
   },
   {
     id: 'rect',
     label: '四角で囲む',
     icon: 'square',
     key: 'R',
-    hint: 'ドラッグで四角い枠を描きます。Shift で正方形。',
+    hint: 'ドラッグで四角枠を描画（Shift で正方形）。',
   },
   {
     id: 'ellipse',
     label: '丸で囲む',
     icon: 'circle',
     key: 'O',
-    hint: 'ドラッグで丸い枠を描きます。Shift で正円。',
+    hint: 'ドラッグで円枠を描画（Shift で正円）。',
   },
   {
     id: 'text',
     label: '文字',
     icon: 'type',
     key: 'T',
-    hint: 'クリックした場所に文字を書きます。Enter で改行、Esc か外側のクリックで確定します。書いた文字はクリック（ほかの道具ではダブルクリック）で直せます。',
+    hint: 'クリックで文字入力（Enter で改行、Esc・外クリックで確定）。ダブルクリックで再編集。',
   },
   {
     id: 'number',
     label: '番号',
     icon: 'number',
     key: 'N',
-    hint: 'クリックするたびに 1, 2, 3… と番号を置きます。途中の番号を消すと、後ろの番号を詰めます。',
+    hint: 'クリックで連番（1, 2, 3…）を配置。途中を消すと自動で詰め直します。',
   },
   {
     id: 'highlight',
     label: '蛍光ペン',
     icon: 'highlighter',
     key: 'H',
-    hint: 'ドラッグで囲んだ範囲に色を重ねます。下の文字は透けて読めます。',
+    hint: 'ドラッグで範囲を半透明にハイライト。下の文字も透けて読めます。',
   },
   {
     id: 'redact',
     label: '黒で隠す',
     icon: 'redact',
     key: 'B',
-    hint: 'ドラッグで囲んだ範囲を黒く塗りつぶします。保存する画像には、塗りつぶした部分の元の画素は残りません。',
+    hint: 'ドラッグで範囲を黒塗り。保存時は元の画素ごと完全に消去します。',
   },
 ];
 const COMPARE_HINT =
-  '左が元の画像、右が保存する画像です。100%・200% ではドラッグで表示する場所を動かせ、左右は同じ場所を見せます。';
+  '左が元画像、右が仕上がり。拡大時はドラッグで左右連動して移動できます。';
 
 /** 中が塗られた書き込み。上から別の書き込みを描けるよう、「選ぶ」か同じ道具のときだけつかめる。 */
 const FILLED = new Set<MarkKind>(['highlight', 'redact']);
@@ -1726,8 +1726,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                   px
                 </span>
                 <small class="ic-muted">
-                  空にすると、すべての画像と同じ（
-                  {global.longSide ? `${global.longSide} px` : '元のまま'}）です。
+                  空欄で全体設定（{global.longSide ? `${global.longSide} px` : '元のまま'}）を使用
                 </small>
               </label>
               <div class="ic-field">

@@ -485,7 +485,7 @@ function create() {
                 class="tb-input tg-text"
                 aria-labelledby="tg-sample-title"
                 placeholder={
-                  '練習したい文章を、ここに貼り付けます。\n\n漢字まじりの文章のままで構いません。いつもの日本語入力で、変換して確定しながら打ちます。'
+                  '練習したい文章を貼り付け（テキストファイルのドロップも可）\n\n漢字まじりのままでOK。いつもの日本語入力で変換しながら打てます。'
                 }
                 spellcheck={false}
                 autocomplete="off"
@@ -544,9 +544,9 @@ function create() {
                     </p>
                   )}
                   <ol class="tg-steps">
-                    <li>左の欄に文章を貼り付けます（テキストファイルを置いても入ります）</li>
-                    <li>「開始」を押すと、3秒後にスタートします</li>
-                    <li>いつもの日本語入力で打ち、確定後に {modKey} + Enter で終了します</li>
+                    <li>左に見本となる文章を貼る（ファイルドロップも可）</li>
+                    <li>「開始」で 3 秒カウントダウン後にスタート</li>
+                    <li>変換を確定した状態で {modKey} + Enter で終了</li>
                   </ol>
                 </div>
               )}
@@ -719,7 +719,7 @@ function Result({
       ) : null}
       {differences === undefined && (
         <p class="tg-result-note">
-          見本と大きく違うため、違う箇所を示せませんでした。打った文章をそのまま表示しています。
+          見本との差が大きく判定できませんでした。入力した文章をそのまま表示しています。
         </p>
       )}
       <div class="tg-text tg-diff">
@@ -756,14 +756,13 @@ function Result({
 export const typingGame: ToolDefinition = {
   id: 'typing-game',
   name: 'タイピングゲーム',
-  description:
-    '好きな文章を貼り付けて日本語入力で打ち、かかった時間と見本と違う箇所を確かめられます。',
+  description: '好きな文章を見本に、いつもの日本語入力で腕試し',
   icon,
   intents: [
     {
       id: 'sample',
       label: 'タイピングの見本にする',
-      detail: 'タイピングゲーム：この文章を見本にして打つ練習',
+      detail: 'タイピングゲーム：この文章を見本にタイピング練習',
       icon: 'keyboard',
       accepts: (input) =>
         (input.kind === 'text' && countChars(input.text) > 0) ||

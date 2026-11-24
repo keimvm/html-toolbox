@@ -592,7 +592,7 @@ function create() {
     return (
       <EmptyState
         icon="folder"
-        title={first ? 'プロンプトを置くフォルダを選ぶ' : '保存先のフォルダを開く'}
+        title={first ? 'プロンプトを蓄えるフォルダを選ぶ' : '保存先のフォルダを開く'}
         actions={
           <>
             {retry && (
@@ -622,16 +622,15 @@ function create() {
             </Button>
           </>
         }
-        note="ホームにフォルダを置いても、保存先にできます。"
+        note="ホームへフォルダをドロップしても開けます。"
       >
         <p>
-          選んだフォルダに <code class="pl-code">{LIBRARY_FILE}</code>{' '}
-          を作り、プロンプトをそこに保存します。ブラウザーの中には残さないので、PC
-          のファイルとして手元に残ります。一度選べば、次からは自動で開きます。
+          選んだフォルダの <code class="pl-code">{LIBRARY_FILE}</code>{' '}
+          に保存します。データは手元に残り、次からは自動で開きます。
         </p>
         {pending.value !== null && (
           <p class="pl-notice">
-            フォルダを開くと、受け取った文章を本文にして新しいプロンプトを作ります。
+            フォルダを開くと、受け取った文章から新しいプロンプトを作成します。
           </p>
         )}
         {state.notice && <p class="pl-notice">{state.notice}</p>}
@@ -802,7 +801,7 @@ function create() {
           note={`保存先：${opened.value?.folder.name ?? ''}／${LIBRARY_FILE}`}
         >
           <p>
-            よく使うプロンプトを追加しておくと、ここからすぐにコピーできます。ホームに文章を貼り付けて「プロンプトとして残す」を選んでも追加できます。
+            よく使うプロンプトを登録しておけば、ここから即コピーできます。ホームへの文章貼り付けからも追加可能です。
           </p>
         </EmptyState>
       );
@@ -838,8 +837,7 @@ function create() {
         {arranging.value ? (
           <div class="pl-arrange-bar">
             <p class="pl-arrange-note">
-              行をドラッグするか ↑↓
-              で並べ替え、「表示」「非表示」で一覧に出すかを切り替えます。変更はすぐ保存します。
+              ドラッグや ↑↓ で並べ替え、「表示 / 非表示」を切り替えられます（変更は即時保存）。
             </p>
             <div class="pl-arrange-actions">
               <Button variant="quiet" size="small" onClick={() => void arrangeByTitle()}>
@@ -894,7 +892,7 @@ function create() {
         ) : (
           <p class="pl-empty">
             {total === 0
-              ? 'すべてのプロンプトを非表示にしています。「並び替え・表示」から一覧に戻せます。'
+              ? 'すべて非表示になっています。「並び替え・表示」から戻せます。'
               : '選んだタグをすべて含むプロンプトはありません。'}
           </p>
         )}
@@ -965,7 +963,7 @@ function create() {
                 onInput={(event) => editDraft({ title: (event.target as HTMLInputElement).value })}
               />
             </Field>
-            <Field label="概要" hint="一覧のカードに出します。空なら本文の先頭を出します。">
+            <Field label="概要" hint="空欄のときは本文の先頭を表示します。">
               <textarea
                 class="tb-input pl-summary"
                 rows={2}
@@ -1141,21 +1139,20 @@ function create() {
 export const promptLibrary: ToolDefinition = {
   id: 'prompt-library',
   name: 'プロンプト集',
-  description:
-    'よく使うAIチャットのプロンプトをPCのフォルダに保存し、タグで絞り込んでコピーできます。',
+  description: 'よく使うプロンプトを手元に整理、タグで即コピー',
   icon,
   intents: [
     {
       id: 'new-from-text',
       label: 'プロンプトとして残す',
-      detail: 'プロンプト集：この文章を本文にして、新しいプロンプトを作る',
+      detail: 'プロンプト集：この文章から新しいプロンプトを作成',
       icon: 'clipboard',
       accepts: (input) => input.kind === 'text' && input.text.trim() !== '',
     },
     {
       id: 'use-folder',
       label: 'プロンプトの保存先にする',
-      detail: `プロンプト集：このフォルダに ${LIBRARY_FILE} を置いて使う`,
+      detail: `プロンプト集：このフォルダを保存先にして開く（${LIBRARY_FILE}）`,
       icon: 'folder',
       accepts: (input) => input.kind === 'folder' && canUseFolders(),
       // フォルダはドラッグ中に種類（MIME）が空になる。

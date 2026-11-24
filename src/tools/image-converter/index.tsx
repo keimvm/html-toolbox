@@ -593,8 +593,7 @@ function create() {
             </label>
           </div>
           <p class="ic-note">
-            上限は 1 KB = 1,000
-            バイトで数えます（添付先の数え方より少し小さめに収まります）。空にすると上限なし・元の大きさのままです。
+            上限は 1 KB = 1,000 B 基準で少し余裕をもって収めます。空欄で制限なし・元のサイズ。
           </p>
         </form>
       </section>
@@ -688,7 +687,7 @@ function create() {
     return (
       <EmptyState
         icon="images"
-        title="画像を整えて、添付できる大きさにする"
+        title="画像を整え、そのまま渡せる形に"
         actions={
           <Button variant="primary" size="large" icon="plus" onClick={() => void chooseFiles()}>
             画像・PDFを選ぶ
@@ -696,14 +695,14 @@ function create() {
         }
         note={
           <>
-            スクリーンショットは <kbd>{modKey}</kbd>
-            <kbd>V</kbd> で貼り付け。ドロップでも加えられます。元のファイルは変更しません。
+            <kbd>{modKey}</kbd>
+            <kbd>V</kbd> で貼り付け、またはドロップで追加。元ファイルは変更しません。
           </>
         }
       >
         <p>
-          写真やスクリーンショットを、添付できる容量に収めます。矢印・枠・文字・番号を書き込んだり、見せたくない部分を黒く隠したりして、そのままコピー・保存できます。位置情報などの付加情報は残しません。PDF
-          を選ぶと、各ページを画像として並べます。
+          リサイズ・圧縮から矢印や黒塗りなどの注釈入れ、PDF の画像化まで。Exif
+          などの付加情報は自動で除き、仕上げた画像をすぐコピー・保存できます。
         </p>
         {notice.value && <p class="ic-notice">{notice.value}</p>}
       </EmptyState>
@@ -801,15 +800,13 @@ const imageOrPdf = (file: File) => isImage(file) || isPdf(file);
 export const imageConverter: ToolDefinition = {
   id: 'image-converter',
   name: '画像変換',
-  description:
-    '画像の大きさ・容量・形式を、仕上がりを確かめながら変えられます。矢印・枠・文字の書き込み、PDFとの相互変換もできます。',
+  description: 'リサイズ・圧縮・注釈の書き込み、PDFとの相互変換も',
   icon,
   intents: [
     {
       id: 'add',
       label: '整える・容量を変える',
-      detail:
-        '画像変換：矢印・枠・文字を書き込み、容量・大きさ・形式を変える（PDF はページを画像に）',
+      detail: '画像変換：リサイズ・圧縮・注釈入れ（PDF は各ページを画像化）',
       icon: 'images',
       accepts: (input) =>
         input.kind === 'files' && input.files.length > 0 && input.files.every(imageOrPdf),
@@ -820,7 +817,7 @@ export const imageConverter: ToolDefinition = {
     {
       id: 'combine',
       label: 'まとめて1つのPDFにする',
-      detail: '画像変換：画像を1枚1ページにした PDF を作る',
+      detail: '画像変換：画像を1枚1ページの PDF に結合',
       icon: 'combine',
       accepts: (input) =>
         input.kind === 'files' && input.files.length >= 2 && input.files.every(isImage),

@@ -33,7 +33,7 @@ function create() {
   const fontMessage = signal(
     canListFonts()
       ? ''
-      : 'このブラウザーではフォントの一覧を使えません。フォント名を入力して切り替えてください。',
+      : 'このブラウザーでは一覧取得に非対応です。フォント名を直接入力してください。',
   );
   const status = computed(() => {
     const chars = codePoints(text.value);
@@ -56,10 +56,9 @@ function create() {
     try {
       const families = await listFontFamilies();
       fonts.value = new Set(families);
-      fontMessage.value = `${families.length}個のフォントを一覧にしました。フォント欄から選べます。`;
+      fontMessage.value = `${families.length} 個のフォントを読み込みました。欄から選べます。`;
     } catch {
-      fontMessage.value =
-        'フォントの一覧を読み込めませんでした。フォント名を入力して切り替えてください。';
+      fontMessage.value = 'フォント一覧を取得できませんでした。フォント名を直接入力してください。';
     }
   }
 
@@ -189,7 +188,7 @@ function create() {
             </div>
             <p class="mc-status" id="mc-font-status">
               {unknownFont
-                ? '一覧にないフォント名です。PCに入っていないフォントは標準の書体で表示します。'
+                ? '一覧にないフォントです。未インストール時は標準書体で表示します。'
                 : fontMessage.value}
             </p>
             <div
@@ -221,8 +220,7 @@ function create() {
 export const mojicodeConverter: ToolDefinition = {
   id: 'mojicode-converter',
   name: '文字コード変換',
-  description:
-    '文字とコードの値（Unicode・UTF-8・UTF-16・Shift_JIS）を、どちら向きにも変換して確かめられます。',
+  description: '文字とUnicode・UTF-8・Shift_JISを相互変換',
   icon,
   intents: [
     {

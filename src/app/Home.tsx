@@ -176,14 +176,14 @@ export function Home({ active }: { active: boolean }) {
         <div class="home-toolbar">
           {editing.value ? (
             <p class="home-hint">
-              カードをドラッグするか「前へ」「後へ」で並べ替えます。「表示」を外したツールは一覧に出ません。
+              ドラッグや「前へ」「後へ」で並べ替え。「表示」を外すと一覧から隠れます。
             </p>
           ) : (
             <p class="home-hint home-drop-hint">
               <Icon name="inbox" />
               <span>
-                ファイル・フォルダをここに置くか、文章や画像を貼り付ける（
-                <kbd>{modKey}</kbd>+<kbd>V</kbd>）と、使えるツールで開きます。
+                ファイルやフォルダをドロップ、または <kbd>{modKey}</kbd>+<kbd>V</kbd>{' '}
+                で貼り付けると使えるツールで開きます。
               </span>
             </p>
           )}
