@@ -1,4 +1,4 @@
-// 全体の設定と、画像ごとに変えた設定（「この画像だけ変える」）。容量・大きさの表示（formatBytes・baseName）は src/lib/format.ts。
+// 画像の変換設定（形式・サイズ倍率・画質）。容量・大きさの表示（formatBytes・baseName）は src/lib/format.ts。
 /** 書き出す形式。 */
 export type Format = 'jpeg' | 'png';
 /** 設定で選ぶ形式。auto は画像ごとに、PNG でも JPEG と同じくらいに収まる画像（スクリーンショット・図）を PNG、写真を JPEG にする。 */
@@ -10,63 +10,49 @@ export const FORMAT_LABELS: Record<FormatChoice, string> = {
   png: 'PNG',
 };
 
-/** 全画像に当てる設定。 */
+/** 基準となる変換設定。新しく加えた画像と「すべての画像に適用」で使う。 */
 export interface GlobalSettings {
   format: FormatChoice;
-  /** 1枚あたりの容量の上限（バイト）。null は上限なし。 */
-  limit: number | null;
-  /** 長い辺の画素数の上限。null は元のまま。 */
-  longSide: number | null;
-}
-
-/** 画像ごとに変えた設定。書いていない項目は全体の設定に従う。 */
-export interface Overrides {
-  format?: FormatChoice;
-  /** 手で決めた JPEG の画質（1〜100）。書いていなければ自動。決めると JPEG で書き出す。 */
-  quality?: number;
-  longSide?: number;
-}
-
-export interface Effective extends GlobalSettings {
-  /** 手で決めた画質。null は自動（上限に合わせる）。形式が自動でも、画質を決めたら JPEG にする。 */
+  /** 画像の大きさの倍率（1〜100%）。100 は元のまま。 */
+  scale: number;
+  /** 手で決めた JPEG の画質（1〜100）。null は自動（100%）。決めると JPEG で書き出す。 */
   quality: number | null;
 }
 
-/** 自動で選ぶ JPEG の画質の範囲。上限がないときは最高値を使う。 */
-export const MIN_QUALITY = 30;
-export const MAX_QUALITY = 90;
+/** 画像ごとに変えた設定。undefined の項目は基準設定に従う。 */
+export interface Overrides {
+  format?: FormatChoice;
+  scale?: number;
+  quality?: number | null;
+}
+
+export type Effective = GlobalSettings;
+
+/** 自動設定で使う JPEG の画質（%）。 */
+export const MAX_QUALITY = 100;
+
+/** 大きさの倍率の範囲（%）。 */
+export const MIN_SCALE = 1;
+export const MAX_SCALE = 100;
 
 export const defaultSettings = (): GlobalSettings => ({
   format: 'auto',
-  limit: 1_000_000,
-  longSide: 1920,
+  scale: MAX_SCALE,
+  quality: null,
 });
 
 export function effective(global: GlobalSettings, item: Overrides): Effective {
   return {
     format: item.format ?? global.format,
-    limit: global.limit,
-    longSide: item.longSide ?? global.longSide,
-    quality: item.quality ?? null,
+    scale: item.scale ?? global.scale,
+    quality: item.quality !== undefined ? item.quality : global.quality,
   };
 }
 
-/** 1 KB を 1,000 バイトとして数える。添付先の数え方（1,024 バイト）より小さめになる。 */
-const UNITS = { KB: 1_000, MB: 1_000_000 } as const;
-export type LimitUnit = keyof typeof UNITS;
-
-/** 入力欄の値から上限のバイト数を求める。空・0以下・数でないものは上限なし。 */
-export function parseLimit(value: string, unit: LimitUnit): number | null {
-  const number = Number(value.trim());
-  if (!value.trim() || !Number.isFinite(number) || number <= 0) return null;
-  return Math.round(number * UNITS[unit]);
-}
-
-/** 入力欄の値から長い辺の画素数を求める。空・1未満・数でないものは null。 */
-export function parseLongSide(value: string): number | null {
-  const number = Math.round(Number(value.trim()));
-  if (!value.trim() || !Number.isFinite(number) || number < 1) return null;
-  return number;
+/** 大きさの倍率を 1〜100 の整数に収める。不正な値は 100（元のまま）にする。 */
+export function clampScale(value: number): number {
+  if (!Number.isFinite(value)) return MAX_SCALE;
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(value)));
 }
 
 export const extension = (format: Format) => (format === 'jpeg' ? 'jpg' : 'png');

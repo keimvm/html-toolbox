@@ -1,5 +1,5 @@
-import { fitQuality, preferPng } from './fit';
-import { editedPoint, editedSize, fitLongSide, type Edits, type Size } from './geometry';
+import { preferPng } from './fit';
+import { editedPoint, editedSize, fitLongSide, scaleSize, type Edits, type Size } from './geometry';
 import { redactions } from './marks';
 import { paintMarks } from './paint';
 import { MAX_QUALITY, mimeType, type Effective, type Format } from './settings';
@@ -16,8 +16,6 @@ export interface Converted {
   auto: boolean;
   /** JPEG の画質（1〜100）。PNG は null。 */
   quality: number | null;
-  /** 上限以下に収まったか。上限がなければ null。 */
-  fits: boolean | null;
   thumbnail: Blob;
 }
 
@@ -116,67 +114,52 @@ export async function convert(
   settings: Effective,
   checkStale: () => void,
 ): Promise<Converted> {
-  const size = fitLongSide(
+  const size = scaleSize(
     editedSize({ width: source.width, height: source.height }, edits),
-    settings.longSide,
+    settings.scale,
   );
   const canvas = drawEdited(source, edits, size, null);
-  let white: OffscreenCanvas | null = null;
-  /** 同じ形式・画質の書き出しは一度だけにする。 */
-  const encoded = new Map<string, Blob>();
-  const encode = async (format: Format, quality?: number) => {
-    const key = `${format}:${quality ?? ''}`;
-    const known = encoded.get(key);
-    if (known) return known;
+  const auto = settings.format === 'auto' && settings.quality === null;
+  const quality = settings.quality ?? MAX_QUALITY;
+  const encode = async (target: OffscreenCanvas, format: Format) => {
     checkStale();
-    const target = format === 'jpeg' ? (white ??= onWhite(canvas)) : canvas;
     const blob = await target.convertToBlob({
       type: mimeType(format),
-      quality: quality === undefined ? undefined : quality / 100,
+      quality: format === 'jpeg' ? quality / 100 : undefined,
     });
     checkStale();
-    encoded.set(key, blob);
     return blob;
   };
-  const fits = (blob: Blob) => (settings.limit === null ? null : blob.size <= settings.limit);
-  const png = async () => {
-    const blob = await encode('png');
-    return { blob, format: 'png' as const, quality: null, fits: fits(blob) };
-  };
-  const jpeg = async () => {
-    if (settings.quality === null)
-      return {
-        ...(await fitQuality((quality) => encode('jpeg', quality), settings.limit)),
-        format: 'jpeg' as const,
-      };
-    const blob = await encode('jpeg', settings.quality);
-    return { blob, format: 'jpeg' as const, quality: settings.quality, fits: fits(blob) };
-  };
-  const auto = settings.format === 'auto' && settings.quality === null;
-  let result: Pick<Converted, 'blob' | 'format' | 'quality' | 'fits'>;
-  if (settings.format === 'png') result = await png();
-  else if (!auto) result = await jpeg();
-  else {
-    const lossless = await png();
-    const best = await encode('jpeg', MAX_QUALITY);
-    result = preferPng(lossless.blob.size, best.size, settings.limit) ? lossless : await jpeg();
+  let format: Format = 'png';
+  let image = canvas;
+  let blob: Blob;
+  if (settings.format === 'png') {
+    blob = await encode(canvas, 'png');
+  } else {
+    image = onWhite(canvas);
+    blob = await encode(image, 'jpeg');
+    format = 'jpeg';
+    if (auto) {
+      const png = await encode(canvas, 'png');
+      if (preferPng(png.size, blob.size)) {
+        image = canvas;
+        blob = png;
+        format = 'png';
+      }
+    }
   }
   const small = fitLongSide(size, THUMBNAIL_SIDE);
   const thumbnail = new OffscreenCanvas(small.width, small.height);
-  context2d(thumbnail).drawImage(
-    result.format === 'jpeg' ? (white ?? onWhite(canvas)) : canvas,
-    0,
-    0,
-    small.width,
-    small.height,
-  );
+  context2d(thumbnail).drawImage(image, 0, 0, small.width, small.height);
   return {
-    ...result,
+    blob,
+    format,
+    quality: format === 'jpeg' ? quality : null,
     auto,
     width: size.width,
     height: size.height,
     thumbnail: await thumbnail.convertToBlob({
-      type: mimeType(result.format),
+      type: mimeType(format),
       quality: 0.85,
     }),
   };

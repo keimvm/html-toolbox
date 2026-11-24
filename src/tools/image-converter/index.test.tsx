@@ -17,15 +17,18 @@ vi.mock('./paint', () => ({
 vi.mock('./convert', () => ({
   decode: async () => ({ width: 2000, height: 1000, close() {} }),
   drawEdited: (_source: unknown, _edits: unknown, size: { width: number; height: number }) => size,
-  convert: async () => ({
+  convert: async (
+    source: { width: number; height: number },
+    _edits: unknown,
+    settings: { scale: number },
+  ) => ({
     blob: new Blob(['png']),
     thumbnail: new Blob(['thumbnail']),
     format: 'png',
     auto: true,
     quality: null,
-    fits: true,
-    width: 1920,
-    height: 960,
+    width: Math.round((source.width * settings.scale) / 100),
+    height: Math.round((source.height * settings.scale) / 100),
   }),
 }));
 
@@ -141,3 +144,116 @@ test('保存済みの画像に入力した文字は、確定する前から未�
     host.remove();
   }
 });
+
+test('コンテキストバーは色・太さを使う道具のときだけ現れ、右パネルは選択中の画像を直接設定できる', async () => {
+  const tool = imageConverter.create();
+  const { View } = tool;
+  const host = document.createElement('div');
+  document.body.append(host);
+  try {
+    act(() => render(<View active={true} />, host));
+    await act(async () => {
+      await tool.receive!('add', {
+        kind: 'files',
+        files: [new File(['image'], 'photo.jpg', { type: 'image/jpeg' })],
+      });
+    });
+    const save = () => host.querySelector<HTMLButtonElement>('.ic-panel-actions .tb-primary')!;
+    await vi.waitFor(() => expect(save().disabled).toBe(false));
+
+    // 初期状態（選ぶ道具・選択なし）ではフローティングバーは出ない。
+    expect(host.querySelector('.ic-float')).toBeNull();
+
+    // 矢印道具に切り替えると、色と太さのフローティングバーが現れる。
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    });
+    expect(host.querySelectorAll('.ic-float .ic-swatch').length).toBeGreaterThan(0);
+    expect(host.querySelectorAll('.ic-float .ic-size').length).toBe(3);
+
+    // 蛍光ペンでは色だけが出て太さは出ない。
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
+    });
+    expect(host.querySelectorAll('.ic-float .ic-swatch').length).toBeGreaterThan(0);
+    expect(host.querySelectorAll('.ic-float .ic-size').length).toBe(0);
+
+    // 黒塗りでは未選択のあいだフローティングバーは出ない。
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }));
+    });
+    expect(host.querySelector('.ic-float')).toBeNull();
+
+    // 切替タブはなく、初期サイズ 100%（1〜100% のバー）で選択中の画像を直接変更できる。1枚時は一括適用ボタンも出ない。
+    expect(host.querySelector('.ic-scope')).toBeNull();
+    expect(host.querySelector('.ic-apply-all')).toBeNull();
+    const sizeRange = host.querySelector<HTMLInputElement>('.ic-settings .ic-range')!;
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="画質"]')?.value).toBe('100');
+    expect(sizeRange.min).toBe('1');
+    expect(sizeRange.max).toBe('100');
+    expect(sizeRange.value).toBe('100');
+    act(() => {
+      sizeRange.value = '60';
+      sizeRange.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.querySelector('.ic-slider-value')?.textContent).toBe('60%');
+
+    // 2枚目を加えると「すべての画像に適用」ボタンが現れ、画像ごとに設定を保持できる。
+    await act(async () => {
+      await tool.receive!('add', {
+        kind: 'files',
+        files: [new File(['image2'], 'photo2.jpg', { type: 'image/jpeg' })],
+      });
+    });
+    expect(host.querySelector('.ic-apply-all')).not.toBeNull();
+    // 新しく開いた2枚目は基準設定の 100% のまま。
+    expect(host.querySelector<HTMLInputElement>('.ic-settings .ic-range')!.value).toBe('100');
+  } finally {
+    act(() => render(<View active={false} />, host));
+    act(() => render(null, host));
+    host.remove();
+  }
+});
+
+test.each(['fit', '1', '2'])(
+  '比較の表示倍率 %s でサイズを半分にすると仕上がりだけが縮む',
+  async (zoom) => {
+    const tool = imageConverter.create();
+    const { View } = tool;
+    const host = document.createElement('div');
+    document.body.append(host);
+    try {
+      act(() => render(<View active={true} />, host));
+      await act(async () => {
+        await tool.receive!('add', {
+          kind: 'files',
+          files: [new File(['image'], 'photo.jpg', { type: 'image/jpeg' })],
+        });
+      });
+      await vi.waitFor(() => expect(host.querySelector('.ic-meta-primary')).not.toBeNull());
+      act(() => host.querySelector<HTMLInputElement>('input[value="compare"]')!.click());
+      act(() => {
+        host.querySelector<HTMLInputElement>(`[aria-label="表示倍率"] input[value="${zoom}"]`)!.click();
+      });
+      const before = host.querySelector<HTMLCanvasElement>('canvas.ic-compare-view')!;
+      const after = host.querySelector<HTMLImageElement>('img.ic-compare-view')!;
+      const width = parseFloat(before.style.width);
+      const height = parseFloat(before.style.height);
+      expect(width).toBeGreaterThan(0);
+      expect(after.style.width).toBe(before.style.width);
+      act(() => {
+        const slider = host.querySelector<HTMLInputElement>('input[aria-label="サイズ（%）"]')!;
+        slider.value = '50';
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await vi.waitFor(() => expect(parseFloat(after.style.width)).toBeCloseTo(width / 2));
+      expect(parseFloat(after.style.height)).toBeCloseTo(height / 2);
+      expect(parseFloat(before.style.width)).toBe(width);
+      expect(parseFloat(before.style.height)).toBe(height);
+    } finally {
+      act(() => render(<View active={false} />, host));
+      act(() => render(null, host));
+      host.remove();
+    }
+  },
+);

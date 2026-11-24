@@ -165,6 +165,16 @@ export function editedSize(source: Size, edits: Edits): Size {
   return rotatedSize(edits.crop ?? source, edits.rotation);
 }
 
+/** 大きさの倍率（1〜100%）で縮めた大きさ。100 以上は元のまま、各辺は 1 px 以上にする。 */
+export function scaleSize(size: Size, percent: number): Size {
+  if (percent >= 100) return { ...size };
+  const ratio = Math.max(1, percent) / 100;
+  return {
+    width: Math.max(1, Math.round(size.width * ratio)),
+    height: Math.max(1, Math.round(size.height * ratio)),
+  };
+}
+
 /** 長い辺を longSide 以下に縮めた大きさ。拡大はしない。 */
 export function fitLongSide(size: Size, longSide: number | null): Size {
   const long = Math.max(size.width, size.height);

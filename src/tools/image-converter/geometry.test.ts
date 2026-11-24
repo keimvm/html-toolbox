@@ -10,6 +10,7 @@ import {
   resizeRect,
   rotatePoint,
   rotateRect,
+  scaleSize,
   snapAngle,
   sourcePoint,
   squarePoint,
@@ -95,6 +96,13 @@ test('見比べで、切り抜き・回転した画像の点と元の画像の�
       { rotation, crop: null, marks: [] },
     ])
       expect(sourcePoint(editedPoint([17, 9], size, edits), size, edits)).toEqual([17, 9]);
+});
+
+test('倍率（1〜100%）で縮め、100%は元のまま、各辺は 1 px 以上にする', () => {
+  expect(scaleSize({ width: 4000, height: 3000 }, 100)).toEqual({ width: 4000, height: 3000 });
+  expect(scaleSize({ width: 4000, height: 3000 }, 50)).toEqual({ width: 2000, height: 1500 });
+  expect(scaleSize({ width: 100, height: 50 }, 1)).toEqual({ width: 1, height: 1 });
+  expect(scaleSize({ width: 100, height: 100 }, 120)).toEqual({ width: 100, height: 100 });
 });
 
 test('長い辺だけを基準に縮め、拡大はしない', () => {

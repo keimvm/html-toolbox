@@ -25,7 +25,6 @@ test('変換中に設定を変えた直後に古い変換が失敗しても、�
     format: 'jpeg',
     auto: false,
     quality: 80,
-    fits: null,
     thumbnail: new Blob(['thumbnail']),
   };
   conversions[1]!.resolve(result);

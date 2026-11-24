@@ -1,5 +1,5 @@
 // 画像変換。写真・スクリーンショットの大きさ・容量・形式を、仕上がりを確かめながら変える。矢印・枠・文字などを書き込める。
-// 画面は1つ：左に画像の列、中央に開いた画像の編集（editor.tsx）、右に仕上がり（すべての画像の条件と、この画像の容量・保存）。
+// 画面は1つ：左に画像の列、中央に開いた画像の編集（editor.tsx）、右に仕上がり（結果・選択中画像の設定・コピーと保存）。
 // PDF は、ページを画像にする・一覧の画像をまとめて1つの PDF にする（共有の PDF エンジン）。PDF を小さくするのは PDF編集で行う。
 // 元のファイルは読むだけで、結果はすべてダウンロードで別のファイルとして保存する。作業内容はブラウザーに残さない。
 import { computed, signal } from '@preact/signals';
@@ -21,22 +21,20 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  Segmented,
   toast,
 } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
 import { createEditor } from './editor';
 import { createItems, isPending, type Item } from './items';
-import { mimeType, parseLimit, parseLongSide, type FormatChoice, type LimitUnit } from './settings';
+import { mimeType } from './settings';
 import icon from './icon.png';
 import './style.css';
 
-/** PDF のページを画像にするときの細かさ。長い辺の設定で、ここから縮める。 */
+/** PDF のページを画像にするときの細かさ。サイズの設定で、ここから縮める。 */
 const PAGE_DPI = 200;
 /** 「すべて保存」で、ダウンロードを始める間隔（ミリ秒）。 */
 const SAVE_INTERVAL = 300;
-const LONG_SIDES = [800, 1280, 1600, 1920, 2560, 3840];
 const COMBINED_NAME = '画像まとめ.pdf';
 /** 一覧の中で画像を並べ替えるドラッグの印。ファイルのドロップとは区別する。 */
 const DRAG_TYPE = 'application/x-toolbox-image';
@@ -64,11 +62,7 @@ function create() {
   const store = createItems();
   const notice = signal('');
   const combine = signal<Combine | null>(null);
-  const limitText = signal('1');
-  const limitUnit = signal<LimitUnit>('MB');
-  const longText = signal('1920');
   let active = false;
-  let settingsTimer = 0;
   let pasted = 0;
   const editor = createEditor(store, {
     onSave: (item) => {
@@ -95,21 +89,6 @@ function create() {
     };
   });
 
-  // ── 全体の設定 ──
-
-  function applySettings() {
-    clearTimeout(settingsTimer);
-    store.setSettings({
-      format: store.settings.value.format,
-      limit: parseLimit(limitText.value, limitUnit.value),
-      longSide: parseLongSide(longText.value),
-    });
-  }
-  function applySoon() {
-    clearTimeout(settingsTimer);
-    settingsTimer = window.setTimeout(applySettings, 400);
-  }
-
   // ── 一覧に加える・外す ──
 
   async function addPdf(file: File, reveal: (item: Item) => void) {
@@ -125,7 +104,7 @@ function create() {
       try {
         const digits = Math.max(2, String(count).length);
         for (const [index, page] of doc.pages.entries()) {
-          notice.value = `${label}のページを画像にしています（${index + 1} / ${count}）`;
+          notice.value = `${label}を画像化しています（${index + 1} / ${count}）`;
           const blob = await engine.call('render', {
             page: {
               sourceId: id,
@@ -142,7 +121,8 @@ function create() {
       } finally {
         await engine.call('close', { id }).catch(() => false);
       }
-      notice.value = `${label}の ${count} ページを一覧に加えました。`;
+      notice.value = '';
+      toast(`${label}の ${count} ページを追加しました。`, { tone: 'success' });
     } catch (error) {
       notice.value = `${label}を開けません。${errorText(error)}`;
     }
@@ -191,7 +171,7 @@ function create() {
   }
 
   async function saveAll() {
-    notice.value = '変換が終わるのを待っています…';
+    notice.value = '変換完了を待っています…';
     editor.finishText();
     await store.idle();
     const ready = store.ready();
@@ -199,9 +179,13 @@ function create() {
       store.save(item);
       if (index < ready.length - 1) await wait(SAVE_INTERVAL);
     }
-    notice.value = ready.length
-      ? `${ready.length} 枚の保存を始めました。ブラウザーが複数のファイルのダウンロードを確かめたら、許可してください。`
-      : '保存できる画像がありません。';
+    notice.value = '';
+    toast(
+      ready.length
+        ? `${ready.length} 枚の保存を始めました。複数ダウンロードの許可が出たら許可してください。`
+        : '保存できる画像がありません。',
+      { tone: ready.length ? 'success' : 'info' },
+    );
   }
 
   async function clearAll() {
@@ -253,7 +237,7 @@ function create() {
       if (!combine.value) return;
       combine.value = {
         busy: false,
-        message: `${ready.length} ページ・${formatBytes(content.byteLength)} の PDF ができました。ページの順は左の一覧の順です。`,
+        message: `${ready.length} ページ・${formatBytes(content.byteLength)} の PDF ができました（左の一覧順）。`,
         result: {
           blob: new Blob([content], { type: 'application/pdf' }),
           saved: false,
@@ -331,14 +315,12 @@ function create() {
     void store.revision.value;
     const pending = isPending(item);
     const result = item.result;
-    const over = !pending && !item.error && result?.fits === false;
     const current = editor.current.value === item;
     return (
       <li
         class="ic-rail-item"
         data-current={current ? '' : undefined}
         data-pending={pending ? '' : undefined}
-        data-over={over ? '' : undefined}
         data-error={item.error ? '' : undefined}
         draggable
         onDragStart={(event) => {
@@ -391,12 +373,7 @@ function create() {
               '計算中…'
             ) : (
               <>
-                {formatBytes(result.blob.size)}
-                {over && (
-                  <span class="ic-rail-flag" data-tone="warning">
-                    上限超え
-                  </span>
-                )}
+                <span>{formatBytes(result.blob.size)}</span>
                 {item.saved && <Icon name="check" class="ic-rail-saved" label="保存済み" />}
               </>
             )}
@@ -404,7 +381,7 @@ function create() {
         </button>
         <IconButton
           icon="x"
-          label={`「${item.name}」を一覧から外す`}
+          label={`「${item.name}」を外す`}
           class="ic-rail-remove tb-small"
           onClick={() => remove(item)}
         />
@@ -418,10 +395,11 @@ function create() {
     const usable = items.filter((item) => !item.error);
     const ready = store.ready();
     const waiting = items.filter(isPending).length;
-    const over = ready.filter((item) => item.result?.fits === false).length;
     const errors = items.length - usable.length;
     const total = ready.reduce((sum, item) => sum + item.result!.blob.size, 0);
     const original = usable.reduce((sum, item) => sum + item.file.size, 0);
+    const showFoot =
+      items.length > 1 || Boolean(notice.value) || waiting > 0 || errors > 0;
     const list = useRef<HTMLOListElement>(null);
     const current = editor.current.value;
     // 開いた画像が列の外にあれば、列の中だけを動かして見せる（画面全体は動かさない）。
@@ -439,8 +417,15 @@ function create() {
     return (
       <nav class="ic-rail" aria-label="画像の一覧">
         <div class="ic-rail-head">
-          <span>画像</span>
-          <span class="ic-rail-count">{items.length}</span>
+          <span class="ic-rail-title">
+            画像 <span class="ic-rail-count">{items.length}</span>
+          </span>
+          <IconButton
+            icon="plus"
+            label="画像・PDFを追加"
+            class="tb-small ic-rail-plus"
+            onClick={() => void chooseFiles()}
+          />
         </div>
         <ol
           class="ic-rail-list tb-scroll"
@@ -484,119 +469,24 @@ function create() {
             </button>
           </li>
         </ol>
-        <div class="ic-rail-foot" aria-live="polite">
-          {notice.value && <p class="ic-rail-notice">{notice.value}</p>}
-          <p class="ic-rail-total">
-            合計 <strong>{formatBytes(total)}</strong>
-            <span class="ic-muted">（元 {formatBytes(original)}）</span>
-          </p>
-          {waiting > 0 && (
-            <p class="ic-rail-line">
-              <span class="tb-spinner" /> {waiting} 枚を計算中
-            </p>
-          )}
-          {over > 0 && <p class="ic-rail-line ic-warning">上限を超えた画像 {over} 枚</p>}
-          {errors > 0 && <p class="ic-rail-line ic-warning">開けないファイル {errors} 件</p>}
-        </div>
+        {showFoot && (
+          <div class="ic-rail-foot" aria-live="polite">
+            {notice.value && <p class="ic-rail-notice">{notice.value}</p>}
+            {items.length > 1 && (
+              <p class="ic-rail-total">
+                合計 <strong>{formatBytes(total)}</strong>
+                <span class="ic-muted">元 {formatBytes(original)}</span>
+              </p>
+            )}
+            {waiting > 0 && (
+              <p class="ic-rail-line">
+                <span class="tb-spinner" /> {waiting} 枚を計算中
+              </p>
+            )}
+            {errors > 0 && <p class="ic-rail-line ic-warning">エラー {errors} 件</p>}
+          </div>
+        )}
       </nav>
-    );
-  }
-
-  /** 右のパネルの「すべての画像」：形式・上限・長い辺。全部の画像に当たる。 */
-  function Conditions() {
-    const settings = store.settings.value;
-    return (
-      <section class="ic-section" aria-labelledby="ic-all-title">
-        <h2 class="ic-section-title" id="ic-all-title">
-          すべての画像
-        </h2>
-        <form
-          class="ic-conditions"
-          onSubmit={(event) => {
-            event.preventDefault();
-            applySettings();
-          }}
-        >
-          <div class="ic-field">
-            <span>形式</span>
-            <Segmented<FormatChoice>
-              label="形式"
-              value={settings.format}
-              onChange={(format) => store.setSettings({ ...store.settings.value, format })}
-              options={[
-                {
-                  value: 'auto',
-                  label: '自動',
-                  title:
-                    'スクリーンショット・図など、PNG でも小さく収まる画像は PNG、写真は JPEG にします。',
-                },
-                {
-                  value: 'jpeg',
-                  label: 'JPEG',
-                  title: '写真向き。容量の上限に合わせて画質を自動で選びます。',
-                },
-                { value: 'png', label: 'PNG', title: '画面・図向き。画質の段階はありません。' },
-              ]}
-            />
-          </div>
-          <div class="ic-condition-row">
-            <label class="ic-field">
-              <span>1枚あたりの上限</span>
-              <span class="ic-with-unit">
-                <input
-                  class="tb-input ic-number"
-                  type="number"
-                  min="0"
-                  step="any"
-                  inputmode="decimal"
-                  placeholder="なし"
-                  value={limitText.value}
-                  onInput={(event) => {
-                    limitText.value = (event.target as HTMLInputElement).value;
-                    applySoon();
-                  }}
-                  onChange={applySettings}
-                />
-                <select
-                  class="tb-input"
-                  aria-label="上限の単位"
-                  value={limitUnit.value}
-                  onChange={(event) => {
-                    limitUnit.value = (event.target as HTMLSelectElement).value as LimitUnit;
-                    applySettings();
-                  }}
-                >
-                  <option value="KB">KB</option>
-                  <option value="MB">MB</option>
-                </select>
-              </span>
-            </label>
-            <label class="ic-field">
-              <span>長い辺</span>
-              <span class="ic-with-unit">
-                <input
-                  class="tb-input ic-number"
-                  type="number"
-                  min="1"
-                  step="1"
-                  list="ic-long-list"
-                  placeholder="元のまま"
-                  value={longText.value}
-                  onInput={(event) => {
-                    longText.value = (event.target as HTMLInputElement).value;
-                    applySoon();
-                  }}
-                  onChange={applySettings}
-                />
-                px
-              </span>
-            </label>
-          </div>
-          <p class="ic-note">
-            上限は 1 KB = 1,000 B 基準で少し余裕をもって収めます。空欄で制限なし・元のサイズ。
-          </p>
-        </form>
-      </section>
     );
   }
 
@@ -611,9 +501,11 @@ function create() {
         <span class="ic-current-name" title={item.source}>
           {item.name}
         </span>
-        <span class="ic-current-position">
-          {items.indexOf(item) + 1} / {items.length}
-        </span>
+        {items.length > 1 && (
+          <span class="ic-current-position">
+            {items.indexOf(item) + 1} / {items.length}
+          </span>
+        )}
       </div>
     );
   }
@@ -624,7 +516,7 @@ function create() {
       <Dialog
         open={open && Boolean(state)}
         onClose={() => void closeCombine()}
-        title="PDFにまとめる"
+        title="PDFにする"
         busy={state?.busy}
         actions={
           state && (
@@ -687,23 +579,20 @@ function create() {
     return (
       <EmptyState
         icon="images"
-        title="画像を整え、そのまま渡せる形に"
+        title="画像・PDF を開く"
         actions={
           <Button variant="primary" size="large" icon="plus" onClick={() => void chooseFiles()}>
-            画像・PDFを選ぶ
+            ファイルを選ぶ
           </Button>
         }
         note={
           <>
             <kbd>{modKey}</kbd>
-            <kbd>V</kbd> で貼り付け、またはドロップで追加。元ファイルは変更しません。
+            <kbd>V</kbd> で貼り付け・ドロップで追加（元ファイルは変更しません）
           </>
         }
       >
-        <p>
-          リサイズ・圧縮から矢印や黒塗りなどの注釈入れ、PDF の画像化まで。Exif
-          などの付加情報は自動で除き、仕上げた画像をすぐコピー・保存できます。
-        </p>
+        <p>リサイズ・圧縮・注釈・PDF変換をブラウザ内で完結。Exif 情報は自動で除きます。</p>
         {notice.value && <p class="ic-notice">{notice.value}</p>}
       </EmptyState>
     );
@@ -716,14 +605,13 @@ function create() {
     const usable = items.filter((item) => !item.error);
     const zone = useDropZone<HTMLDivElement>({
       enabled: () => active && !dialogOpen(),
-      label: () => 'ここにドロップして一覧に加える',
+      label: () => 'ドロップして追加',
       onDrop: (dropped) => {
         if (dropped.files.length) void addFiles(dropped.files);
         else if (dropped.hasFolder)
           notice.value = 'フォルダは加えられません。中の画像を選んでください。';
       },
     });
-    useEffect(() => () => clearTimeout(settingsTimer), []);
     // 見えなくなるときは、書いている途中の文字を確定しておく。
     useEffect(() => {
       if (!visible) editor.finishText();
@@ -734,20 +622,25 @@ function create() {
         actions={
           items.length > 0 ? (
             <>
-              <Button icon="plus" class="ic-header-add" onClick={() => void chooseFiles()}>
-                追加
-              </Button>
-              <Button icon="pdf" disabled={!usable.length} onClick={() => void makePdf()}>
-                PDFにまとめる
+              <Button
+                icon="pdf"
+                disabled={!usable.length}
+                title="一覧の画像を1つの PDF にまとめる"
+                onClick={() => void makePdf()}
+              >
+                PDFにする
               </Button>
               {usable.length > 1 && (
                 <Button variant="primary" icon="download" onClick={() => void saveAll()}>
                   すべて保存
                 </Button>
               )}
-              <Menu label="ほかの操作">
+              <Menu label="その他の操作">
+                <MenuItem icon="plus" onClick={() => void chooseFiles()}>
+                  画像・PDFを追加
+                </MenuItem>
                 <MenuItem icon="trash" onClick={() => void clearAll()}>
-                  一覧の画像をすべて消す
+                  一覧をすべて消す
                 </MenuItem>
               </Menu>
             </>
@@ -760,8 +653,9 @@ function create() {
               <Rail />
               <editor.Stage />
               <aside class="ic-panel tb-scroll" aria-label="仕上がり">
-                <Conditions />
-                <editor.ItemPanel />
+                <editor.ResultCard />
+                <editor.ItemSettings />
+                <editor.ItemActions />
               </aside>
             </div>
           ) : (
@@ -770,11 +664,6 @@ function create() {
             </div>
           )}
         </div>
-        <datalist id="ic-long-list">
-          {LONG_SIDES.map((value) => (
-            <option key={value} value={value} />
-          ))}
-        </datalist>
         <CombineDialog open={visible} />
       </ToolFrame>
     );

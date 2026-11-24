@@ -185,13 +185,23 @@ export function createItems() {
       const previous = settings.value;
       if (
         next.format === previous.format &&
-        next.limit === previous.limit &&
-        next.longSide === previous.longSide
+        next.scale === previous.scale &&
+        next.quality === previous.quality
       )
         return;
       batch(() => {
         settings.value = next;
         for (const item of items.value) schedule(item);
+      });
+    },
+    /** 指定した設定を基準にし、一覧のすべての画像に一括適用する。 */
+    applyToAll(next: GlobalSettings) {
+      batch(() => {
+        settings.value = next;
+        for (const item of items.value) {
+          item.overrides = {};
+          schedule(item);
+        }
       });
     },
     /** 変換が済み、保存・PDF に使える画像。 */
