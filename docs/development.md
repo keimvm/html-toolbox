@@ -97,7 +97,7 @@ pnpm dev
 | `src/lib/download.ts` | `downloadBlob(blob, ファイル名, { signal })`。blob URL とリンクでダウンロードさせ、60秒後か中断で解放する。`safeFileName()` |
 | `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`。IndexedDB の1つのキーに値を1つ置く。停止・ブロック・中断では待ち続けず拒否する |
 | `src/lib/storage.ts`・`theme.ts` | `localStorage` の読み書き（保存できない環境でも画面の中では覚える）と配色（`toolbox-theme`） |
-| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`。開く・閉じる・描画・文字と要素の一覧・画像の取り出し・保存（結合と回転）・要素の削除・画像から PDF・PDF の縮小 |
+| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`。開く・閉じる・描画・文字と要素の一覧・画像の取り出し・保存（結合と回転）・要素の削除・画像から PDF |
 | `src/engine/diff/` | `loadDiff()` で読み込み、`diffChars()`（コードポイント）・`diffTokens()`（行・書記素などの文字列の並び）・`diffCodes()`（数の並び）で同期で差分を取る。編集の数が最小で、期限（`timeout`）で打ち切ると `undefined` |
 
 - 配色は、ライトがアイボリーの地に深いエバーグリーン（`--tb-accent`）、ダークが黒に近い地にシャンパン色（同）です。真鍮色の `--tb-gold` は選択中の細い縁・区切りの短い線・フォーカス枠など細部の差し色に限ります。大きな見出しは OS の明朝体（`--tb-font-display`）です。

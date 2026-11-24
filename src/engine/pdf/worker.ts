@@ -2,7 +2,7 @@
 import { decodePayload } from './payload';
 import { PdfRuntime } from './runtime';
 import type { PayloadSource } from 'virtual:toolbox/payload';
-import type { JpegEncoder, RawImage, Request, Response } from './types';
+import type { RawImage, Request, Response } from './types';
 
 interface Init {
   init: { pdfium: PayloadSource; font: PayloadSource };
@@ -25,20 +25,6 @@ function canvasOf(image: RawImage) {
 const encode = (image: RawImage, type: 'image/png' | 'image/jpeg' = 'image/png') =>
   canvasOf(image).convertToBlob({ type, quality: 0.92 });
 
-const encodeJpeg: JpegEncoder = async (image, width, height, quality) => {
-  const source = canvasOf(image);
-  let canvas = source;
-  if (width !== image.width || height !== image.height) {
-    canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('画像を作成できません。');
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(source, 0, 0, width, height);
-  }
-  const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
-  return new Uint8Array(await blob.arrayBuffer());
-};
-
 async function handle(request: Request): Promise<unknown> {
   const pdf = await runtime!;
   switch (request.method) {
@@ -58,8 +44,6 @@ async function handle(request: Request): Promise<unknown> {
       return pdf.removeElements(request.args.page, request.args.indices, request.args.id);
     case 'create':
       return pdf.create(request.args.images);
-    case 'shrink':
-      return pdf.shrink(request.args.content, request.args.options, encodeJpeg);
   }
 }
 

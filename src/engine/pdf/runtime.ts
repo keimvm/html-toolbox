@@ -1,6 +1,6 @@
 // PDFium の呼び出し。ブラウザーでは Worker の中で使い、テストでは Node.js から直接使う。
 // 読み込み・描画・文字の取り出し・ページの結合は @embedpdf/engines の公開 API に任せ、
-// 回転の保存・要素の一覧と削除・個別の画像・画像からの PDF 作成・PDF の縮小には PDFium の公開 API を使う。
+// 回転の保存・要素の一覧と削除・個別の画像・画像からの PDF 作成には PDFium の公開 API を使う。
 import { PdfiumNative } from '@embedpdf/engines/pdfium';
 import {
   FontCharset,
@@ -9,16 +9,7 @@ import {
   type Rotation as PdfRotation,
 } from '@embedpdf/models';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
-import type {
-  Inspection,
-  JpegEncoder,
-  PageElement,
-  PageImage,
-  PageRef,
-  RawImage,
-  ShrinkOptions,
-  ShrinkResult,
-} from './types';
+import type { Inspection, PageElement, PageImage, PageRef, RawImage } from './types';
 
 /** PDF の1ページの一辺の上限（ポイント）。PDF の仕様上の上限。 */
 const MAX_PAGE_SIZE = 14_400;
@@ -28,10 +19,6 @@ const POINTS_PER_PIXEL = 0.75;
 export const MAX_RENDER_PIXELS = 16_000_000;
 /** 個別の画像として取り出す画素数の上限。 */
 const MAX_EXTRACT_PIXELS = 32_000_000;
-/** PDF の中の画像を縮めるときに、読み出す画素数の上限。 */
-const MAX_IMAGE_PIXELS = 40_000_000;
-/** JPEG にし直しても、元のデータの9割より小さくならなければ差し替えない。 */
-const MIN_SAVING = 0.9;
 
 const OBJECT_KINDS: Record<number, PageElement['kind']> = {
   1: 'text',
@@ -161,18 +148,6 @@ export class PdfRuntime {
     }
   }
 
-  private async withDocumentAsync<T>(
-    content: ArrayBuffer,
-    action: (document: number) => Promise<T>,
-  ): Promise<T> {
-    const { document, close } = this.loadDocument(content);
-    try {
-      return await action(document);
-    } finally {
-      close();
-    }
-  }
-
   private withPage<T>(page: PageRef, action: (document: number, handle: number) => T) {
     const { content } = this.source(page);
     return this.withDocument(content, (document) => {
@@ -294,7 +269,7 @@ export class PdfRuntime {
   }
 
   /** 1:グレー、2:BGR、3:BGRx、4:BGRA のビットマップを RGBA にする。 */
-  private bitmapPixels(bitmap: number, keepAlpha: boolean): RawImage | null {
+  private bitmapPixels(bitmap: number): RawImage | null {
     const m = this.module;
     const width = m.FPDFBitmap_GetWidth(bitmap);
     const height = m.FPDFBitmap_GetHeight(bitmap);
@@ -312,7 +287,7 @@ export class PdfRuntime {
         data[to] = heap[from + (format === 1 ? 0 : 2)]!;
         data[to + 1] = heap[from + (format === 1 ? 0 : 1)]!;
         data[to + 2] = heap[from]!;
-        data[to + 3] = keepAlpha && format === 4 ? heap[from + 3]! : 255;
+        data[to + 3] = format === 4 ? heap[from + 3]! : 255;
       }
     return { width, height, data };
   }
@@ -332,7 +307,7 @@ export class PdfRuntime {
       try {
         if (m.FPDFBitmap_GetWidth(bitmap) * m.FPDFBitmap_GetHeight(bitmap) > MAX_EXTRACT_PIXELS)
           throw new Error('この画像は大きすぎるため個別に保存できません。');
-        const pixels = this.bitmapPixels(bitmap, true);
+        const pixels = this.bitmapPixels(bitmap);
         if (!pixels) throw new Error('この画像形式には対応していません。');
         return pixels;
       } finally {
@@ -450,158 +425,5 @@ export class PdfRuntime {
     } finally {
       m.FPDF_CloseDocument(document);
     }
-  }
-
-  /** 画像オブジェクトの元のデータ（圧縮されたまま）。 */
-  private rawData(object: number) {
-    const m = this.module;
-    const size = m.FPDFImageObj_GetImageDataRaw(object, 0, 0);
-    if (!size) return new Uint8Array();
-    const ptr = this.malloc(size);
-    try {
-      m.FPDFImageObj_GetImageDataRaw(object, ptr, size);
-      return this.heap.slice(ptr, ptr + size);
-    } finally {
-      this.free(ptr);
-    }
-  }
-
-  /** 透過・色抜きのある画像か。ページに置いたときの見た目を描画して調べる。調べられなければ null。 */
-  private transparent(document: number, page: number, object: number) {
-    const m = this.module;
-    const bitmap = m.FPDFImageObj_GetRenderedBitmap(document, page, object);
-    if (!bitmap) return null;
-    try {
-      if (m.FPDFBitmap_GetFormat(bitmap) !== 4) return false;
-      const width = m.FPDFBitmap_GetWidth(bitmap);
-      const height = m.FPDFBitmap_GetHeight(bitmap);
-      const stride = m.FPDFBitmap_GetStride(bitmap);
-      const buffer = m.FPDFBitmap_GetBuffer(bitmap);
-      const heap = this.heap;
-      for (let y = 0; y < height; y++)
-        for (let x = 0; x < width; x++)
-          if (heap[buffer + y * stride + x * 4 + 3]! < 255) return true;
-      return false;
-    } finally {
-      m.FPDFBitmap_Destroy(bitmap);
-    }
-  }
-
-  /** 画素数・ページ上の幅と高さ（ポイント）・1画素のビット数。回転・傾けて置かれた画像は null。 */
-  private imageInfo(page: number, object: number) {
-    const m = this.module;
-    const scratch = this.malloc(32);
-    const float = (offset: number) => m.pdfium.getValue(scratch + offset, 'float');
-    const integer = (offset: number) => m.pdfium.getValue(scratch + offset, 'i32');
-    try {
-      if (!m.FPDFImageObj_GetImagePixelSize(object, scratch, scratch + 4)) return null;
-      const width = integer(0),
-        height = integer(4);
-      // FS_MATRIX の a・b・c・d。
-      if (!m.FPDFPageObj_GetMatrix(object, scratch)) return null;
-      const a = float(0),
-        b = float(4),
-        c = float(8),
-        d = float(12);
-      if (Math.abs(b) > 1e-3 || Math.abs(c) > 1e-3) return null;
-      // FPDF_IMAGEOBJ_METADATA の bits_per_pixel。
-      if (!m.FPDFImageObj_GetImageMetadata(object, page, scratch)) return null;
-      return { width, height, a, d, bits: integer(16) };
-    } finally {
-      this.free(scratch);
-    }
-  }
-
-  /**
-   * 1つの画像を縮めて JPEG にし直し、差し替えたら JPEG のバイト列を返す。
-   * 回転・反転して置かれた画像、白黒2値の画像、透過のある画像、小さくならない画像はそのまま残す。
-   */
-  private async shrinkImage(
-    document: number,
-    page: number,
-    object: number,
-    options: ShrinkOptions,
-    encode: JpegEncoder,
-  ): Promise<Uint8Array | null> {
-    const m = this.module;
-    const info = this.imageInfo(page, object);
-    if (!info) return null;
-    const { width, height, a, d, bits } = info;
-    if (a <= 0 || d <= 0 || bits < 8 || width * height > MAX_IMAGE_PIXELS) return null;
-    // 描画して透過を調べるため、ページ上で極端に大きい画像は扱わない。
-    if (a * d > MAX_RENDER_PIXELS) return null;
-    const dpi = Math.min((width * 72) / a, (height * 72) / d);
-    const scale = Math.min(1, options.dpi / dpi);
-    const raw = m.FPDFImageObj_GetImageDataRaw(object, 0, 0);
-    if (!raw || this.transparent(document, page, object) !== false) return null;
-    const bitmap = m.FPDFImageObj_GetBitmap(object);
-    if (!bitmap) return null;
-    let image: RawImage | null;
-    try {
-      image = this.bitmapPixels(bitmap, false);
-    } finally {
-      m.FPDFBitmap_Destroy(bitmap);
-    }
-    if (!image) return null;
-    const jpeg = await encode(
-      image,
-      Math.max(1, Math.round(width * scale)),
-      Math.max(1, Math.round(height * scale)),
-      options.quality,
-    );
-    if (jpeg.byteLength >= raw * MIN_SAVING) return null;
-    return this.setImage(object, 'image/jpeg', jpeg) ? jpeg : null;
-  }
-
-  /**
-   * PDF の中の写真・スキャン画像を縮めて JPEG にし直す。文字・図形のオブジェクトには触れない。
-   * 対象はページ直下の画像だけで、グループ（Form XObject）内の画像は残す。
-   */
-  shrink(content: ArrayBuffer, options: ShrinkOptions, encode: JpegEncoder): Promise<ShrinkResult> {
-    return this.withDocumentAsync(content, async (document) => {
-      const m = this.module;
-      // 差し替えた JPEG。複数ページで共有する画像は、2ページ目以降でもこの中身に変わっている。
-      const replaced: Uint8Array[] = [];
-      const isReplaced = (object: number) => {
-        const size = m.FPDFImageObj_GetImageDataRaw(object, 0, 0);
-        const candidates = replaced.filter((jpeg) => jpeg.byteLength === size);
-        if (!candidates.length) return false;
-        const data = this.rawData(object);
-        return candidates.some((jpeg) => jpeg.every((value, index) => value === data[index]));
-      };
-      let images = 0;
-      for (let index = 0; index < m.FPDF_GetPageCount(document); index++) {
-        const page = m.FPDF_LoadPage(document, index);
-        if (!page) throw new Error('ページを読み込めません。');
-        try {
-          let changed = false;
-          for (let k = 0; k < m.FPDFPage_CountObjects(page); k++) {
-            const object = m.FPDFPage_GetObject(page, k);
-            if (m.FPDFPageObj_GetType(object) !== IMAGE_OBJECT) continue;
-            images++;
-            if (isReplaced(object)) {
-              // 共有された画像。ページの内容を作り直し、元の画像への参照を新しい画像に向ける。
-              m.FPDFPageObj_Transform(object, 1, 0, 0, 1, 0, 0);
-              changed = true;
-              continue;
-            }
-            const jpeg = await this.shrinkImage(document, page, object, options, encode);
-            if (jpeg) {
-              replaced.push(jpeg);
-              changed = true;
-            }
-          }
-          if (changed && !m.FPDFPage_GenerateContent(page))
-            throw new Error('ページを作り直せません。');
-        } finally {
-          m.FPDF_ClosePage(page);
-        }
-      }
-      return {
-        content: replaced.length ? this.save(document) : content,
-        images,
-        replaced: replaced.length,
-      };
-    });
   }
 }

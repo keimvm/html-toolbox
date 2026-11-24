@@ -10,10 +10,10 @@
 | --- | --- | --- |
 | GitHub（public リポジトリ1つ）・Releases・Actions | ソースと履歴、版の記録と zip の置き場、検証と zip の自動作成 | 既に使っている。リリースを作る操作が版を出す操作になり、手元の PC に何も入れずに手作業をなくせる |
 | Node.js 24・pnpm 12 | 開発・ビルド・テストの実行 | 旧構成から使っている。`scripts/` は Node.js の標準機能だけで書く |
-| TypeScript 6 | アプリと共通部品・各ツールの型 | 6つのツールと共通部品の受け渡しの形（ツールの約束事・PDF エンジンの操作）を型で守る |
+| TypeScript 6 | アプリと共通部品・各ツールの型 | 7つのツールと共通部品の受け渡しの形（ツールの約束事・PDF エンジンの操作）を型で守る |
 | Vite 8（Rolldown）・vite-plugin-singlefile | 1つの HTML へのビルド、開発サーバー | 旧 PDF編集・画像変換で使っていた。JavaScript・CSS・画像を1つの HTML に入れられ、Worker も `?worker&inline` で同じ HTML に入る |
-| Preact 10・@preact/signals 2 | 画面の部品と状態 | 6つのツールとホームの画面を同じ部品（ボタン・ダイアログ・メニュー・知らせ）で作り、状態の変化を必要な部分だけに伝えるため。React と同じ書き方で、配布物への増加は数十 KB に収まる |
-| EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/fonts-jp`） | PDF の読み込み・描画・文字の取り出し・結合、PDFium の公開 API による回転の保存・要素の一覧と削除・画像からの PDF 作成・縮小 | 旧 PDF編集・画像変換で採用済み。PDFium を1つにし、両ツールで共有する |
+| Preact 10・@preact/signals 2 | 画面の部品と状態 | 7つのツールとホームの画面を同じ部品（ボタン・ダイアログ・メニュー・知らせ）で作り、状態の変化を必要な部分だけに伝えるため。React と同じ書き方で、配布物への増加は数十 KB に収まる |
+| EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/fonts-jp`） | PDF の読み込み・描画・文字の取り出し・結合、PDFium の公開 API による回転の保存・要素の一覧と削除・画像からの PDF 作成 | 旧 PDF編集・画像変換で採用済み。PDFium を1つにし、両ツールで共有する |
 | markdown-it・ProseMirror（`prosemirror-*`）・prosemirror-markdown | ローカルノートの Markdown の解析・表示・直接編集・取り消し・表 | 旧ローカルノートで採用済み |
 | Rust 1.96（WebAssembly、wasm32-unknown-unknown） | 差分（`src/engine/diff/wasm/`）。タイピングゲームの見本と入力の文字単位の差分、文章比較の行・書記素の差分 | 利用者の指示で、旧タイピングゲームの jsdiff から切り出した（2026-10-18）。同日、文章比較の追加に合わせて共通部品に移した。打ち切りの期限を確かめる必要があり、依存なしの自前の差分にした。理由は [タイピングゲームの技術構成](../src/tools/typing-game/docs/software-stack.md#差分を-rust-の-webassembly-にする理由2026-10-18) |
 | Vitest 5・jsdom・fake-indexeddb | 単体テスト（画面の振る舞いを含むローカルノートのテスト、IndexedDB の記録） | Vite と同じ設定で TypeScript・JavaScript のテストを動かせる。旧ローカルノートの `node --test` のテストはそのまま移せた |

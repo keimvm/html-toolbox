@@ -41,9 +41,8 @@ PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で
 
 - **PDF → 画像**：PDF編集と同じく、エンジンの公開 API（`openDocumentBuffer`・`renderPageRaw`）でページを 200 dpi 相当で描画し、Worker の `OffscreenCanvas` で PNG にして一覧に加える。フォントを含まない日本語は、エンジンのフォントの代替（`fontFallback`）で Noto Sans JP を使う。
 - **画像 → PDF**：PDFium の `FPDF_CreateNewDocument`・`FPDFPage_New`・`FPDFPageObj_NewImageObj`・`FPDFImageObj_SetMatrix`・`FPDFPage_InsertObject`・`FPDFPage_GenerateContent` と、EmbedPDF が PDFium に加えた `EPDFImageObj_SetJpeg`（JPEG をそのまま DCTDecode で入れる）・`EPDFImageObj_SetPng`（PNG を展開して Flate で入れる、透過は SMask）を使い、`PDFiumExt_SaveAsCopy` で保存する。ページの大きさは画像に合わせる（1 px = 0.75 pt、一辺 14,400 pt まで）。
-- **重い PDF を小さくする**：2026-10-18 に PDF編集へ移した。処理（共有の PDF エンジンの `shrink`）は変えていない。差し替える画像の条件と確かめた範囲は [PDF編集の技術構成](../../pdf-edit/docs/software-stack.md#pdf-を小さくする画像変換から移す2026-10-18) に移した。
-- 当初は JPEG の埋め込み（画像 → PDF と、PDF を小さくするときの差し替え）に `FPDFImageObj_LoadJpegFileInline` を使う予定だったが、読み込み用のコールバック構造（`FPDF_FILEACCESS`）を WASM 側に作る必要がある。同じ PDFium の型定義にある `EPDFImageObj_SetJpeg` はバイト列を直接受け取り、EmbedPDF のエンジン自体も画像注釈に使っているため、こちらを採用した。PNG も同様に `FPDFImageObj_SetBitmap` ではなく `EPDFImageObj_SetPng` を使い、展開済みの画素ではなく PNG の予測付き Flate で入れる。
-- EmbedPDF の高水準 API には、文書の作成（`createDocument`）はあるが、画像の追加は注釈向けの非公開関数だけで、画像の差し替えはない（PDF を小さくする処理も同じ理由で PDFium の API を使う）。そのため PDF編集と同様に、PDFium の公開 API を直接使う。
+- 当初は JPEG の埋め込みに `FPDFImageObj_LoadJpegFileInline` を使う予定だった。この API は読み込み用のコールバック構造（`FPDF_FILEACCESS`）を WASM 側に作る必要がある。同じ PDFium の型定義にある `EPDFImageObj_SetJpeg` はバイト列を直接受け取り、EmbedPDF のエンジン自体も画像注釈に使っているため、こちらを採用した。PNG は `EPDFImageObj_SetPng` を使い、PNG の予測付き Flate で入れる。
+- EmbedPDF の高水準 API では、画像の追加は注釈向けの非公開関数が担う。画像をページに追加する処理は PDFium の公開 API を直接使う。
 - 配布 HTML の CSP は `connect-src 'none'` などで外部通信を禁止する（PDF編集と同じ）。
 
 ## 画像の変換
@@ -78,6 +77,7 @@ PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で
 
 - 「PDFを小さくする」（ダイアログ・ホームからの `shrink`・PDF編集からの受け渡し）を PDF編集へ移した。重い PDF を PDF のまま扱う作業は PDF の作業としてまとめ、画像変換は画像と、画像と PDF の行き来に絞る。PDF編集からは、ページを画像にするための PDF（`add`）だけを受け取る。
 - 共有の PDF エンジンの `shrink` と、そのテスト（`src/engine/pdf/runtime.test.ts`）は変えていない。
+- 2026-11-25 に PDF編集での提供も終了し、共有の PDF エンジンから処理を削除した。[PDF編集の技術構成](../../pdf-edit/docs/software-stack.md#pdfを小さくするの廃止2026-11-25)
 
 ## 未決事項・未検証事項
 

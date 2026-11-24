@@ -3,25 +3,16 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { PdfiumNative } from '@embedpdf/engines/pdfium';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { PdfRuntime } from './runtime';
-import type { JpegEncoder, PageRef, Rotation } from './types';
-import {
-  createSamplePdf,
-  PHOTO_SIZE,
-  photoPdf,
-  png,
-  TINY_JPEG,
-  TINY_JPEG_SIZE,
-} from './samples.test-support';
+import type { PageRef, Rotation } from './types';
+import { createSamplePdf, png, TINY_JPEG, TINY_JPEG_SIZE } from './samples.test-support';
 
 const require = createRequire(import.meta.url);
 let runtime: PdfRuntime;
 /** 結果の PDF を調べるための、別の PDFium。 */
 let module: WrappedPdfiumModule;
-let engine: PdfiumNative;
 const opened: string[] = [];
 
 const page = (sourceIndex: number, sourceId = 'sample', rotation: Rotation = 0): PageRef => ({
@@ -47,11 +38,12 @@ beforeAll(async () => {
   });
   runtime = await PdfRuntime.create(wasm, font);
   module = await init({ wasmBinary: wasm });
-  engine = new PdfiumNative(module);
+  module.PDFiumExt_Init();
   await open('sample', createSamplePdf());
 });
 afterAll(async () => {
   vi.unstubAllGlobals();
+  module?.FPDF_DestroyLibrary();
   for (const id of opened) await runtime.close(id);
 });
 
@@ -79,20 +71,6 @@ function imageSizes(content: ArrayBuffer) {
   } finally {
     m.FPDF_CloseDocument(document);
     m.pdfium.wasmExports.free(ptr);
-  }
-}
-
-async function text(id: string, content: ArrayBuffer) {
-  const doc = await engine.openDocumentBuffer({ id, content }).toPromise();
-  try {
-    return (await engine
-      .extractText(
-        doc,
-        doc.pages.map((item) => item.index),
-      )
-      .toPromise()) as string;
-  } finally {
-    await engine.closeDocument(doc).toPromise();
   }
 }
 
@@ -226,9 +204,7 @@ describe('PDF編集で使う操作', () => {
   });
 });
 
-describe('画像からの PDF 作成と PDF の縮小', () => {
-  const tinyEncoder: JpegEncoder = async () => new Uint8Array(TINY_JPEG);
-
+describe('画像からの PDF 作成', () => {
   test('JPEG と PNG を1枚1ページにし、ページを画像と同じ縦横比（1 px = 0.75 pt）にする', async () => {
     const content = runtime.create([
       { data: new Uint8Array(TINY_JPEG).buffer, type: 'image/jpeg', ...TINY_JPEG_SIZE },
@@ -260,52 +236,5 @@ describe('画像からの PDF 作成と PDF の縮小', () => {
 
   test('画像のない PDF は作らない', () => {
     expect(() => runtime.create([])).toThrow();
-  });
-
-  test('写真を縮めて JPEG にし直し、複数ページで共有する画像も差し替え、文字を残す', async () => {
-    const original = photoPdf();
-    const before = imageSizes(original);
-    const calls: [number, number, number, number, number][] = [];
-    const result = await runtime.shrink(
-      original,
-      { dpi: 48, quality: 0.5 },
-      async (image, width, height, quality) => {
-        calls.push([image.width, image.height, width, height, quality]);
-        return new Uint8Array(TINY_JPEG);
-      },
-    );
-    // 96 dpi の写真を 48 dpi に縮めるよう頼む。共有された画像は1回だけ縮める。
-    expect(calls).toEqual([[PHOTO_SIZE.width, PHOTO_SIZE.height, 200, 150, 0.5]]);
-    expect(result.images).toBe(3);
-    expect(result.replaced).toBe(1);
-    expect(result.content.byteLength).toBeLessThan(original.byteLength / 10);
-    const after = imageSizes(result.content);
-    // 写真は両方のページで新しい JPEG になり、透過のある画像は元のまま残る。
-    expect(after[0]).toEqual([TINY_JPEG.byteLength, before[0]![1]]);
-    expect(after[1]).toEqual([TINY_JPEG.byteLength]);
-    const words = await text('shrunk', result.content);
-    expect(words).toContain('Page one');
-    expect(words).toContain('Page two');
-  });
-
-  test('JPEG にしても小さくならなければ差し替えず、元の PDF を返す', async () => {
-    const original = photoPdf();
-    const result = await runtime.shrink(
-      original,
-      { dpi: 150, quality: 0.75 },
-      async () => new Uint8Array(PHOTO_SIZE.width * PHOTO_SIZE.height * 3),
-    );
-    expect(result.replaced).toBe(0);
-    expect(result.content.byteLength).toBe(original.byteLength);
-  });
-
-  test('壊れた PDF は小さくせず、失敗として扱う', async () => {
-    await expect(
-      runtime.shrink(
-        new TextEncoder().encode('not a pdf').buffer,
-        { dpi: 150, quality: 0.75 },
-        tinyEncoder,
-      ),
-    ).rejects.toThrow();
   });
 });
