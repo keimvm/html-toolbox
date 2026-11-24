@@ -96,6 +96,10 @@ export class Editor {
     return this.pages.findIndex((page) => page.id === this.selectedId);
   }
 
+  get undoCount() {
+    return this.history.length;
+  }
+
   get canUndo() {
     return this.history.length > 0;
   }
@@ -123,20 +127,21 @@ export class Editor {
     if (this.history.length > 50) this.history.shift();
   }
 
-  rotate() {
-    const page = this.selected;
+  rotate(direction: 90 | -90 = 90, id = this.selectedId) {
+    const page = this.pages.find((item) => item.id === id);
     if (!page) return false;
     this.remember();
-    page.rotation = ((page.rotation + 90) % 360) as Rotation;
+    page.rotation = ((((page.rotation + direction) % 360) + 360) % 360) as Rotation;
     return true;
   }
 
-  remove() {
-    if (this.pages.length <= 1 || !this.selected) return false;
-    const index = this.selectedIndex;
+  remove(id = this.selectedId) {
+    const index = this.pages.findIndex((item) => item.id === id);
+    if (this.pages.length <= 1 || index < 0) return false;
     this.remember();
     this.pages.splice(index, 1);
-    this.selectedId = this.pages[Math.min(index, this.pages.length - 1)]!.id;
+    if (this.selectedId === id)
+      this.selectedId = this.pages[Math.min(index, this.pages.length - 1)]!.id;
     return true;
   }
 

@@ -132,3 +132,33 @@ test('要素を取り除いたページへの差し替えは選択を移し、�
   restored.undo();
   expect(restored.pages[1]?.sourceId).toBe('a');
 });
+
+test('左回転とページID指定での回転・削除ができ、取り消し回数も追従する', () => {
+  const editor = open();
+  expect(editor.undoCount).toBe(0);
+  // 選択中（a-0）を左90度回転すると270度になる。
+  expect(editor.rotate(-90)).toBe(true);
+  expect(editor.pages[0]?.rotation).toBe(270);
+  expect(editor.undoCount).toBe(1);
+  // 選択していない a-2 を直接右90度回転しても選択は変わらない。
+  expect(editor.rotate(90, 'a-2')).toBe(true);
+  expect(editor.selectedId).toBe('a-0');
+  expect(editor.pages[2]?.rotation).toBe(90);
+  expect(editor.undoCount).toBe(2);
+  // 選択していない a-1 を直接削除しても選択は a-0 のまま。
+  expect(editor.remove('a-1')).toBe(true);
+  expect(editor.pages.map((page) => page.id)).toEqual(['a-0', 'a-2']);
+  expect(editor.selectedId).toBe('a-0');
+  expect(editor.undoCount).toBe(3);
+  // 存在しない ID は何もしない。
+  expect(editor.rotate(90, 'missing')).toBe(false);
+  expect(editor.remove('missing')).toBe(false);
+  expect(editor.undoCount).toBe(3);
+  // 3回取り消すと元に戻る。
+  editor.undo();
+  editor.undo();
+  editor.undo();
+  expect(editor.pages).toEqual(pages);
+  expect(editor.undoCount).toBe(0);
+  expect(editor.changed).toBe(false);
+});
