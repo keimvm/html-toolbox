@@ -615,3 +615,12 @@ textarea.tg-text:disabled {
 .tg-sample-wrap {
   height: 100%;
 }
+
+.tg-shortcut-fields {
+  display: grid;
+  gap: 12px;
+  text-align: left;
+}
+.tg-shortcut-fields > button {
+  justify-self: start;
+}

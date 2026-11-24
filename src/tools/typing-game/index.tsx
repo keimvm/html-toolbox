@@ -7,11 +7,18 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { isTextFile } from '../../lib/files';
-import { hasMod, modKey, prefersReducedMotion } from '../../lib/platform';
+import { prefersReducedMotion } from '../../lib/platform';
 import { Button, toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { loadDiff } from '../../engine/diff';
 import { countChars, createLocator, graphemes, isBlank, judge, type Judgement } from './judge';
+import {
+  eventShortcut,
+  finishShortcut,
+  ShortcutSettings,
+  shortcutLabel,
+  startShortcut,
+} from './shortcuts';
 import { formatClock, formatSpoken } from './time';
 import icon from './icon.png';
 import './style.css';
@@ -360,24 +367,23 @@ function create() {
   addEventListener('keydown', (event) => {
     if (!active || document.querySelector('dialog[open]')) return;
     // 変換中のキーは日本語入力に任せる。
-    const imeKey = event.isComposing || composing.value || event.keyCode === 229;
-    if (phase.value === 'countdown' && event.key === 'Escape' && !imeKey) {
+    if (event.defaultPrevented || event.isComposing || composing.value || event.keyCode === 229)
+      return;
+    if (phase.value === 'countdown' && event.key === 'Escape') {
       event.preventDefault();
       toSetup();
       return;
     }
-    if (event.key === 'Enter' && hasMod(event)) {
-      if (phase.value === 'setup') {
-        event.preventDefault();
-        startCountdown();
-        return;
-      }
-      // 確定した後の ⌘ / Ctrl + Enter だけを終了にする。
-      if (phase.value === 'typing' && !imeKey) {
-        event.preventDefault();
-        void finish();
-        return;
-      }
+    const shortcut = phase.value === 'setup' ? startShortcut : finishShortcut;
+    if (
+      (phase.value === 'setup' || phase.value === 'typing') &&
+      eventShortcut(event) === shortcut.value
+    ) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (phase.value === 'setup') startCountdown();
+      else void finish();
+      return;
     }
     // 入力欄の外をクリックした後でも、打ち始めれば入力欄に戻る。
     if (
@@ -411,7 +417,7 @@ function create() {
   function View({ active: visible }: { active: boolean }) {
     active = visible;
     useEffect(() => {
-      const typed = elements.typed!;
+      const inputs = [elements.typed!, elements.source!];
       const start = () => (composing.value = true);
       const end = () => {
         composing.value = false;
@@ -420,11 +426,15 @@ function create() {
       // composition イベントには oncompositionend などの DOM プロパティがなく、
       // Preact の JSX ではイベント名の大文字・小文字が一致しない場合がある。
       // 最後の input が isComposing=true でも、確定の通知で必ず進み具合を更新する。
-      typed.addEventListener('compositionstart', start);
-      typed.addEventListener('compositionend', end);
+      for (const input of inputs) {
+        input.addEventListener('compositionstart', start);
+        input.addEventListener('compositionend', end);
+      }
       return () => {
-        typed.removeEventListener('compositionstart', start);
-        typed.removeEventListener('compositionend', end);
+        for (const input of inputs) {
+          input.removeEventListener('compositionstart', start);
+          input.removeEventListener('compositionend', end);
+        }
       };
     }, []);
     useEffect(() => {
@@ -485,7 +495,7 @@ function create() {
                 class="tb-input tg-text"
                 aria-labelledby="tg-sample-title"
                 placeholder={
-                  '練習したい文章を貼り付け（テキストファイルのドロップも可）\n\n漢字まじりのままでOK。いつもの日本語入力で変換しながら打てます。'
+                  '練習したい文章を貼り付け（テキストファイルのドロップも可）'
                 }
                 spellcheck={false}
                 autocomplete="off"
@@ -508,13 +518,14 @@ function create() {
           <section class="tg-pane" aria-labelledby="tg-input-title">
             <div class="tg-pane-head">
               <h2 id="tg-input-title">入力</h2>
+              {current === 'setup' && <ShortcutSettings />}
               {current === 'typing' && (
                 <p
                   class="tg-end-hint"
                   id="tg-end-hint"
                   data-composing={composing.value ? '' : undefined}
                 >
-                  確定後に <kbd>{modKey}</kbd> + <kbd>Enter</kbd> で終了
+                  確定後に <kbd>{shortcutLabel(finishShortcut.value)}</kbd> で終了
                 </p>
               )}
               {(current === 'countdown' || current === 'typing' || current === 'judging') && (
@@ -536,7 +547,7 @@ function create() {
                     開始
                   </button>
                   <p class="tg-shortcut">
-                    <kbd>{modKey}</kbd> + <kbd>Enter</kbd> でも開始
+                    <kbd>{shortcutLabel(startShortcut.value)}</kbd> でも開始
                   </p>
                   {note.value && (
                     <p class="tg-note" role="status">
@@ -546,7 +557,7 @@ function create() {
                   <ol class="tg-steps">
                     <li>左に見本となる文章を貼る（ファイルドロップも可）</li>
                     <li>「開始」で 3 秒カウントダウン後にスタート</li>
-                    <li>変換を確定した状態で {modKey} + Enter で終了</li>
+                    <li>変換を確定した状態で {shortcutLabel(finishShortcut.value)} で終了</li>
                   </ol>
                 </div>
               )}

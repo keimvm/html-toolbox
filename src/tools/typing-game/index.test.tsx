@@ -28,6 +28,7 @@ vi.mock('../../engine/diff/wasm/target/wasm32-unknown-unknown/release/text_diff.
 }));
 
 let typingGame: typeof import('./index').typingGame;
+let defaultKeys: KeyboardEventInit;
 let game: ToolInstance;
 let host: HTMLDivElement;
 let typed: HTMLTextAreaElement;
@@ -39,6 +40,8 @@ beforeAll(async () => {
     removeEventListener() {},
   }));
   ({ typingGame } = await import('./index'));
+  const { isMac } = await import('../../lib/platform');
+  defaultKeys = { key: 'Enter', ...(isMac ? { metaKey: true } : { ctrlKey: true }) };
   await loadDiff();
 });
 
@@ -50,12 +53,15 @@ beforeEach(async () => {
   await game.receive!('sample', { kind: 'text', text: '今日はいい天気' });
   const { View } = game;
   act(() => render(<View active={true} />, host));
+  typed = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-input-title"]')!;
+});
+
+function beginTyping() {
   act(() => host.querySelector<HTMLButtonElement>('.tg-start')!.click());
   act(() => {
     vi.advanceTimersByTime(3000);
   });
-  typed = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-input-title"]')!;
-});
+}
 
 afterEach(() => {
   const { View } = game;
@@ -72,6 +78,7 @@ afterAll(() => vi.unstubAllGlobals());
 test.each(['before', 'after'] as const)(
   '確定の input が compositionend の %s に届いても、追加の Enter なしで進む',
   (order) => {
+    beginTyping();
     act(() => {
       typed.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
       typed.value = 'きょう';
@@ -98,9 +105,7 @@ test.each(['before', 'after'] as const)(
       typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
       typed.dispatchEvent(
         new KeyboardEvent('keydown', {
-          key: 'Enter',
-          ctrlKey: true,
-          metaKey: true,
+          ...defaultKeys,
           bubbles: true,
         }),
       );
@@ -115,6 +120,7 @@ test.each(['before', 'after'] as const)(
 );
 
 test('IME を使わない確定済みの入力も、その input だけで進む', () => {
+  beginTyping();
   act(() => {
     typed.value = '今日';
     typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
@@ -123,6 +129,7 @@ test('IME を使わない確定済みの入力も、その input だけで進む
 });
 
 test('確定後の ⌘ / Ctrl + Enter で終了し、Esc では終了しない', () => {
+  beginTyping();
   act(() => {
     typed.value = '今日';
     typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
@@ -132,12 +139,60 @@ test('確定後の ⌘ / Ctrl + Enter で終了し、Esc では終了しない',
   act(() => {
     typed.dispatchEvent(
       new KeyboardEvent('keydown', {
-        key: 'Enter',
-        ctrlKey: true,
-        metaKey: true,
+        ...defaultKeys,
         bubbles: true,
       }),
     );
   });
   expect(host.querySelector('.tg')!.getAttribute('data-state')).toMatch(/^(judging|result)$/);
+});
+
+test('設定したキーを保存し、開始前と入力中でそれぞれのキーだけに反応する', () => {
+  // jsdom には dialog の開閉処理がない。
+  const dialog = host.querySelector('dialog')!;
+  dialog.showModal = () => (dialog.open = true);
+  dialog.close = () => (dialog.open = false);
+  const press = (target: EventTarget, keys: KeyboardEventInit) => {
+    act(() => {
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...keys }),
+      );
+    });
+  };
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
+  const phase = () => host.querySelector('.tg')!.getAttribute('data-state');
+  try {
+    act(() => button('ショートカット設定').click());
+    const [start, finish] = dialog.querySelectorAll('input');
+    press(start!, { key: 'F8' });
+    press(finish!, { key: 'j', ctrlKey: true });
+    press(finish!, { key: 'a' });
+    expect(dialog.querySelector('[role="alert"]')).toBeTruthy();
+    expect(finish!.value).toBe('Ctrl + J');
+    expect(localStorage.getItem('toolbox-typing-game-start-shortcut')).toBe('F8');
+    expect(localStorage.getItem('toolbox-typing-game-finish-shortcut')).toBe('Ctrl+J');
+    expect(phase()).toBe('setup');
+    act(() => button('閉じる').click());
+
+    press(window, defaultKeys);
+    press(window, { key: 'F8', isComposing: true });
+    expect(phase()).toBe('setup');
+    press(window, { key: 'F8' });
+    expect(phase()).toBe('countdown');
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(host.querySelector('.tg-end-hint')!.textContent).toContain('Ctrl + J');
+    press(typed, defaultKeys);
+    press(typed, { key: 'j', ctrlKey: true, shiftKey: true });
+    press(typed, { key: 'j', ctrlKey: true, keyCode: 229 });
+    press(typed, { key: 'j', ctrlKey: true, repeat: true });
+    expect(phase()).toBe('typing');
+    press(typed, { key: 'j', ctrlKey: true });
+    expect(phase()).toBe('setup'); // 何も打たずに終了した。
+  } finally {
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage'));
+  }
 });
