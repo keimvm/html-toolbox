@@ -200,10 +200,11 @@ export function MenuItem({
   icon,
   children,
   note,
+  class: className,
   ...rest
 }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: IconName; note?: ComponentChildren }) {
   return (
-    <button type="button" class="tb-menu-item" {...rest}>
+    <button type="button" class={classes('tb-menu-item', className as string)} {...rest}>
       {icon ? <Icon name={icon} /> : <span class="tb-icon" />}
       <span>{children}</span>
       {note && <span class="tb-menu-note">{note}</span>}

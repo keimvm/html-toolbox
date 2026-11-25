@@ -68,6 +68,14 @@ interface PageHighlight {
   label?: string;
 }
 
+/** ヘッダーの盾のアイコンの説明。文字で出すのは失敗したときだけ。 */
+const RECOVERY_LABELS = {
+  saving: '復元用データを保存しています',
+  saved:
+    '再読み込みやタブを閉じたあとも続きから開けます（ブラウザーの中の復元用データは「閉じる」で消します）',
+  error: '復元用の保存に失敗',
+} as const;
+
 const KIND_LABELS: Record<PageElement['kind'], string> = {
   text: '文字',
   path: '図形',
@@ -161,9 +169,8 @@ function create() {
   const busy = signal(false);
   const recovery = signal<'none' | 'saving' | 'saved' | 'error'>('none');
   const inspecting = signal(false);
+  /** 「ページの中身」パネルのタブ。閉じても残し、次に開くと前回のタブを出す。 */
   const kind = signal<Kind>('images');
-  /** 「画像・文字」ボタンで開く前回のタブ。 */
-  const lastExtractKind = signal<'images' | 'text'>('images');
   /** 選んでいるページの画像・文字・要素。 */
   const inspection = signal<
     | { pageId: string; state: 'loading' }
@@ -517,7 +524,6 @@ function create() {
   function setPanelKind(next: Kind) {
     kind.value = next;
     hoveredElement.value = undefined;
-    if (next === 'images' || next === 'text') lastExtractKind.value = next;
   }
 
   function toggleInspector(open = !inspecting.value) {
@@ -525,24 +531,6 @@ function create() {
     hoveredElement.value = undefined;
     if (open) void loadInspection();
     else inspectVersion++;
-  }
-
-  function openExtractPanel() {
-    if (inspecting.value && kind.value !== 'elements') {
-      toggleInspector(false);
-    } else {
-      setPanelKind(lastExtractKind.value);
-      if (!inspecting.value) toggleInspector(true);
-    }
-  }
-
-  function openElementsPanel() {
-    if (inspecting.value && kind.value === 'elements') {
-      toggleInspector(false);
-    } else {
-      setPanelKind('elements');
-      if (!inspecting.value) toggleInspector(true);
-    }
   }
 
   function toggleElement(index: number) {
@@ -1294,37 +1282,8 @@ function create() {
     }
 
     const marks = highlights.value;
-    const elementMode = inspecting.value && kind.value === 'elements';
-    const chosenCount = chosen.value.size;
     return (
       <div class="pe-stage-wrap">
-        {elementMode && (
-          <div class="pe-mode-banner" role="status">
-            <Icon name="layers" class="pe-mode-icon" />
-            <span class="pe-mode-text">
-              <strong>{editor.selectedIndex + 1}ページ目の要素を選択中</strong>
-              <span class="pe-mode-sub">
-                — ページ上の消したい場所を直接クリックするか、右の一覧から選べます
-              </span>
-            </span>
-            {chosenCount > 0 && (
-              <div class="pe-mode-actions">
-                <Button
-                  variant="primary-danger"
-                  size="small"
-                  icon="trash"
-                  disabled={busy.value}
-                  onClick={() => void removeChosen()}
-                >
-                  {chosenCount}個を取り除く
-                </Button>
-                <Button variant="quiet" size="small" onClick={() => (chosen.value = new Set())}>
-                  解除
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
         <div
           class="pe-stage tb-scroll"
           ref={ref}
@@ -1359,8 +1318,6 @@ function create() {
     const count = editor.pages.length;
     const off = busy.value;
     const percent = effectiveZoom();
-    const extractOpen = inspecting.value && kind.value !== 'elements';
-    const elementsOpen = inspecting.value && kind.value === 'elements';
     return (
       <div class="pe-toolbar" role="toolbar" aria-label="ページの操作">
         <div class="pe-tool-group pe-tool-edit">
@@ -1480,28 +1437,16 @@ function create() {
             />
           </div>
           <span class="pe-tool-divider" aria-hidden="true" />
-          <div class="pe-panel-triggers" role="group" aria-label="ページの中身">
-            <Button
-              size="small"
-              icon="scan-text"
-              aria-expanded={extractOpen}
-              aria-pressed={extractOpen}
-              onClick={openExtractPanel}
-              title="選択中ページの画像や文字を取り出す"
-            >
-              画像・文字
-            </Button>
-            <Button
-              size="small"
-              icon="layers"
-              aria-expanded={elementsOpen}
-              aria-pressed={elementsOpen}
-              onClick={openElementsPanel}
-              title="ページ内の文字・図形・画像を選んで削除する"
-            >
-              要素を削除
-            </Button>
-          </div>
+          <Button
+            size="small"
+            icon="layers"
+            aria-expanded={inspecting.value}
+            aria-pressed={inspecting.value}
+            onClick={() => toggleInspector()}
+            title="選択中ページの画像・文字の取り出しと、要素の削除"
+          >
+            ページの中身
+          </Button>
         </div>
       </div>
     );
@@ -1978,21 +1923,21 @@ function create() {
           {filename.value}
         </span>
         <span class="pe-file-meta">{count}ページ</span>
-        <span class="tb-badge" data-tone={editor.changed ? 'accent' : undefined}>
-          {busy.value ? '処理中…' : editor.changed ? '未保存の変更' : '変更なし'}
-        </span>
+        {editor.changed && (
+          <span class="tb-badge" data-tone="accent">
+            未保存の変更
+          </span>
+        )}
         {state !== 'none' && (
           <span
             class="pe-recovery"
             data-state={state}
-            title="ブラウザーの中に復元用データを残し、再読み込みやタブを閉じても続きから開けます。「閉じる」で消します。"
+            role="img"
+            aria-label={RECOVERY_LABELS[state]}
+            title={RECOVERY_LABELS[state]}
           >
             <Icon name={state === 'error' ? 'info' : 'shield'} />
-            {state === 'saving'
-              ? '復元用に保存中…'
-              : state === 'saved'
-                ? '再読み込みに対応'
-                : '復元用の保存に失敗'}
+            {state === 'error' && RECOVERY_LABELS.error}
           </span>
         )}
       </div>
@@ -2043,29 +1988,11 @@ function create() {
         }
         note="PDF をこの画面へドラッグ＆ドロップでも開けます。元のファイルは変更せず、PC の中だけで処理します。"
       >
-        <div class="pe-features">
-          <div class="pe-feature">
-            <Icon name="files" class="pe-feature-icon" />
-            <div>
-              <strong>ページの整理・結合</strong>
-              <span>並べ替え・左右回転・削除、複数 PDF の結合</span>
-            </div>
-          </div>
-          <div class="pe-feature">
-            <Icon name="scan-text" class="pe-feature-icon" />
-            <div>
-              <strong>画像・文字の取り出し</strong>
-              <span>埋め込み画像の PNG 保存・解像度確認、文字のコピー</span>
-            </div>
-          </div>
-          <div class="pe-feature">
-            <Icon name="layers" class="pe-feature-icon" />
-            <div>
-              <strong>不要な要素を削除</strong>
-              <span>ページ上の文字・図形・画像を直接クリックして除去</span>
-            </div>
-          </div>
-        </div>
+        <ul class="pe-features">
+          <li>ページの並べ替え・回転・削除、複数 PDF の結合</li>
+          <li>埋め込み画像の PNG 保存、文字のコピー</li>
+          <li>ページ上の文字・図形・画像をクリックして削除</li>
+        </ul>
       </EmptyState>
     );
     return (
@@ -2099,7 +2026,7 @@ function create() {
                   class="pe-menu-danger"
                   onClick={() => void closeDocument()}
                 >
-                  閉じる（復元用データも消す）
+                  閉じる
                 </MenuItem>
               </Menu>
             </>

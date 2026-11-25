@@ -9,46 +9,16 @@
   overflow: auto;
 }
 
-/* ── 初期画面の機能カード ── */
+/* ── 初期画面のできること ── */
 .pe-features {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  width: min(680px, 100%);
-  margin-top: 6px;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.2em;
   text-align: left;
 }
-.pe-feature {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius);
-  background: var(--tb-surface);
-}
-.pe-feature-icon {
-  margin-top: 2px;
+.pe-features li::marker {
   color: var(--tb-gold);
-}
-.pe-feature strong {
-  display: block;
-  color: var(--tb-ink);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.pe-feature span {
-  display: block;
-  margin-top: 2px;
-  color: var(--tb-muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-@media (max-width: 720px) {
-  .pe-features {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ── ヘッダーのファイル名と状態 ── */
@@ -149,31 +119,44 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 8px 8px 8px 12px;
+  gap: 4px;
+  padding: 6px 6px 6px 12px;
   border-bottom: 1px solid var(--tb-line);
   color: var(--tb-muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
+/* 一覧の幅が狭いため、見出しは折り返さず、収まらなければ末尾を省く。 */
 .pe-rail-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.pe-rail-title > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pe-rail-count {
-  padding: 0 7px;
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--tb-tint);
   font-size: 11px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
+  text-align: center;
 }
 .pe-rail-reorder {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 2px;
+}
+.pe-rail-reorder .tb-icon-button {
+  --tb-control-height: 26px;
+  padding: 4px;
 }
 .pe-rail-list {
   display: grid;
@@ -467,12 +450,6 @@
   padding: 3px 8px;
   font-size: 13px;
 }
-.pe-panel-triggers {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 @media (max-width: 1220px) {
   .pe-tool-edit .pe-btn-label {
     display: none;
@@ -486,38 +463,6 @@
   min-width: 0;
   min-height: 0;
 }
-.pe-mode-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-  padding: 8px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--tb-gold) 40%, var(--tb-line));
-  background: var(--tb-gold-tint);
-  color: var(--tb-ink);
-  font-size: 13px;
-}
-.pe-mode-icon {
-  color: var(--tb-gold);
-}
-.pe-mode-text {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-}
-.pe-mode-sub {
-  color: var(--tb-muted);
-  font-size: 12.5px;
-}
-.pe-mode-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
 .pe-stage {
   flex: 1;
   display: flex;
@@ -1030,7 +975,6 @@
 @media print {
   .pe-rail,
   .pe-toolbar,
-  .pe-mode-banner,
   .pe-page-actions,
   .pe-inspector {
     display: none !important;
