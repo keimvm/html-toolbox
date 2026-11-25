@@ -12,6 +12,7 @@ import { useEffect } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition, ToolStatus } from '../../app/tool';
 import { canUseFolders } from '../../lib/files';
+import { toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { createApp, type NoteApp } from './app.js';
 import documentStyles from './document.css?raw';
@@ -45,6 +46,12 @@ function cancelDialogs() {
   }
 }
 
+/** ドラッグ中の内容がフォルダ1つの可能性があるか。画像・PDF・複数ファイルを本文へ運ぶ途中でフォルダ案内を重ねない。 */
+function mayBeFolder(event: DragEvent) {
+  const items = Array.from(event.dataTransfer?.items ?? []).filter((item) => item.kind === 'file');
+  return !items.length || (items.length === 1 && items[0]!.type === '');
+}
+
 function create() {
   const status = signal<ToolStatus>({});
   let app: NoteApp | null = null;
@@ -55,9 +62,12 @@ function create() {
   function View({ active: visible }: { active: boolean }) {
     active = visible;
     useEffect(() => {
+      const initialFolder = pendingFolder;
+      pendingFolder = null;
       const created = createApp(window, {
         documentStyles,
         isActive: () => active,
+        skipSessionRestore: Boolean(initialFolder),
         onStatus: ({ root, path, dirty, busy }) => {
           const name = path.split('/').at(-1) ?? '';
           status.value = {
@@ -69,25 +79,35 @@ function create() {
         },
       });
       app = created;
-      if (pendingFolder) {
-        const folder = pendingFolder;
-        pendingFolder = null;
-        void created.ready.then(() => created.openFolderHandle(folder));
-      }
+      if (initialFolder) void created.openFolderHandle(initialFolder);
       return () => {
         created.dispose();
         if (app === created) app = null;
       };
     }, []);
     useEffect(() => {
-      if (!visible) cancelDialogs();
+      if (!visible) {
+        app?.deactivate();
+        cancelDialogs();
+      }
     }, [visible]);
     // 置いたフォルダを開く。本文への画像・ファイルの追加は rich-editor.js が先に受け取る。
     const zone = useDropZone<HTMLDivElement>({
-      enabled: () => active && canUseFolders() && !document.querySelector('dialog[open]'),
+      enabled: () =>
+        active &&
+        canUseFolders() &&
+        !document.querySelector('dialog[open]') &&
+        !(app?.isLocked() ?? false),
+      accepts: mayBeFolder,
       label: () => 'ここにフォルダを置いて開く',
       onDrop: (dropped) => {
         if (dropped.folder) void app?.openFolderHandle(dropped.folder);
+        else if (dropped.hasFolder)
+          toast('フォルダは1つずつ置いてください。', { tone: 'error' });
+        else
+          toast('フォルダを置いて開いてください。ファイルの添付は本文へドロップしてください。', {
+            tone: 'error',
+          });
       },
     });
     return (

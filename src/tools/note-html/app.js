@@ -49,6 +49,7 @@ export function createApp(
     displayStore = createDisplayStore(window),
     onStatus = () => {},
     isActive = () => true,
+    skipSessionRestore = false,
     documentStyles,
   } = {},
 ) {
@@ -309,6 +310,7 @@ export function createApp(
           state.composing = composing;
           update();
         },
+        isActive,
       });
     } catch {
       ui['rich-editor'].replaceChildren();
@@ -348,6 +350,7 @@ export function createApp(
     }
   }
   function focusEditor() {
+    if (!isActive()) return;
     if (state.mode === 'source') ui.editor.focus();
     else richEditor?.focus();
   }
@@ -485,7 +488,7 @@ export function createApp(
     $('entry-menu').close();
     state.asking = false;
     update();
-    menuTarget?.button.focus();
+    if (isActive()) menuTarget?.button.focus();
   }
   function entryRow(row, path, kind) {
     const wrap = document.createElement('div');
@@ -833,18 +836,21 @@ export function createApp(
       // ピッカーを先に開き、キャンセル時は未保存内容も含めて現在の状態を維持する。
       picked = await window.showDirectoryPicker({ mode: 'read', id: 'local-notes' });
     } catch (error) {
-      if (error.name !== 'AbortError')
+      if (!disposed && error.name !== 'AbortError')
         notify(errorMessage(error, 'フォルダの選択'), '再試行', openFolder);
     } finally {
-      state.busy = '';
-      update();
+      if (!disposed) {
+        state.busy = '';
+        update();
+      }
     }
-    if (!picked) return;
+    if (!picked || disposed) return;
     await adoptFolder(picked, openFolder);
   }
   /** 選んだ・置いたフォルダを開く。開いているノートに未保存の変更があれば先に確かめる。 */
   async function adoptFolder(picked, retry) {
-    if (!(await allowLeave())) return;
+    if (disposed || !(await allowLeave()) || disposed) return;
+    state.sequence++;
     state.busy = 'reloading';
     update();
     try {
@@ -866,10 +872,12 @@ export function createApp(
       clearNotice();
       rememberSession();
     } catch (error) {
-      notify(errorMessage(error, 'フォルダの読み込み'), '再試行', retry);
+      if (!disposed) notify(errorMessage(error, 'フォルダの読み込み'), '再試行', retry);
     } finally {
-      state.busy = '';
-      update();
+      if (!disposed) {
+        state.busy = '';
+        update();
+      }
     }
   }
   /**
@@ -877,13 +885,24 @@ export function createApp(
    * そのときは「許可して開く」を押してもらう（押した操作の直後に許可を求める）。
    */
   async function openFolderHandle(handle) {
-    if (!supported || locked() || disposed) return;
+    if (!supported || disposed) return;
+    if (locked()) {
+      notify('別の処理が終わってから、もう一度フォルダを開いてください。');
+      return;
+    }
+    state.busy = 'picking';
+    update();
     let permission;
     try {
       permission = await handle.queryPermission({ mode: 'read' });
       if (permission !== 'granted') permission = await handle.requestPermission({ mode: 'read' });
     } catch {
       permission = 'prompt';
+    } finally {
+      if (!disposed) {
+        state.busy = '';
+        update();
+      }
     }
     if (disposed) return;
     if (permission === 'granted') {
@@ -894,19 +913,32 @@ export function createApp(
       `フォルダ「${handle.name}」を開くには、読み取りの許可が必要です。`,
       '許可して開く',
       async () => {
+        if (locked() || disposed) return;
+        state.busy = 'picking';
+        update();
+        let granted = false;
+        let failed = false;
         try {
           // このクリックの user activation がある間に要求する。
-          if ((await handle.requestPermission({ mode: 'read' })) === 'granted')
-            await adoptFolder(handle, () => openFolderHandle(handle));
-          else
-            notify(
-              'フォルダへのアクセスが許可されていません。再度許可するか、別のフォルダを開いてください。',
-            );
+          granted = (await handle.requestPermission({ mode: 'read' })) === 'granted';
         } catch {
+          failed = true;
+        } finally {
+          if (!disposed) {
+            state.busy = '';
+            update();
+          }
+        }
+        if (disposed) return;
+        if (granted) await adoptFolder(handle, () => openFolderHandle(handle));
+        else if (failed)
           notify(
             'フォルダへのアクセスを確認できませんでした。「フォルダを開く」から選び直してください。',
           );
-        }
+        else
+          notify(
+            'フォルダへのアクセスが許可されていません。再度許可するか、別のフォルダを開いてください。',
+          );
       },
     );
   }
@@ -951,20 +983,25 @@ export function createApp(
     try {
       // 本文の読み直しが失敗しても、列挙に成功したツリーは更新する。
       await loadTree(state.root, expanded);
+      if (disposed) return;
       if (state.current) {
         const handle = await getHandle(state.root, state.current.path);
         const bytes = await readBytes(handle);
+        if (disposed) return;
         setCurrent(handle, state.current.path, bytes);
       }
       clearNotice();
     } catch (error) {
-      notify(errorMessage(error, '再読み込み'), '再試行', reload);
+      if (!disposed) notify(errorMessage(error, '再読み込み'), '再試行', reload);
     } finally {
-      state.busy = '';
-      update();
+      if (!disposed) {
+        state.busy = '';
+        update();
+      }
     }
   }
   async function conflict() {
+    if (disposed) return;
     notify('ファイルが外部で変更されています。編集内容を保持しています。');
     const choice = await ask(
       'ファイルが外部で変更されています',
@@ -974,19 +1011,23 @@ export function createApp(
         { value: 'reload', label: '編集内容を破棄して再読み込み' },
       ],
     );
+    if (disposed) return;
     if (choice === 'reload') {
       state.busy = 'reloading';
       update();
       try {
         const handle = await getHandle(state.root, state.current.path);
         const bytes = await readBytes(handle);
+        if (disposed) return;
         setCurrent(handle, state.current.path, bytes);
         clearNotice();
       } catch (error) {
-        notify(errorMessage(error, '再読み込み'), '再試行', reload);
+        if (!disposed) notify(errorMessage(error, '再読み込み'), '再試行', reload);
       } finally {
-        state.busy = '';
-        update();
+        if (!disposed) {
+          state.busy = '';
+          update();
+        }
       }
     } else {
       update();
@@ -994,7 +1035,8 @@ export function createApp(
     }
   }
   async function save() {
-    if (!state.current || locked() || state.composing || state.current.format.problem) return false;
+    if (!state.current || locked() || state.composing || state.current.format.problem || disposed)
+      return false;
     if (!dirty()) return true;
     const current = state.current;
     const draft = state.draft;
@@ -1004,11 +1046,14 @@ export function createApp(
     let hasConflict = false;
     try {
       const permission = await current.handle.requestPermission({ mode: 'readwrite' });
+      if (disposed) return false;
       if (permission !== 'granted')
         throw new window.DOMException('Permission denied', 'NotAllowedError');
       const atPath = await getHandle(state.root, current.path);
+      if (disposed) return false;
       if (!(await atPath.isSameEntry(current.handle))) hasConflict = true;
       else hasConflict = !equalBytes(await readBytes(atPath), current.baseBytes);
+      if (disposed) return false;
       if (!hasConflict) {
         const bytes = encodeFile(draft, current.format);
         stream = await current.handle.createWritable();
@@ -1019,8 +1064,10 @@ export function createApp(
         current.baseBytes = bytes;
         current.baseText = draft;
         state.saved = true;
-        if (state.mode === 'rich') richEditor?.markSaved(draft);
-        clearNotice();
+        if (!disposed) {
+          if (state.mode === 'rich') richEditor?.markSaved(draft);
+          clearNotice();
+        }
         return true;
       }
     } catch (error) {
@@ -1031,12 +1078,15 @@ export function createApp(
           /* 本文を保持したまま保存失敗を案内する。 */
         }
       }
-      notify(`保存できませんでした。${errorMessage(error, '保存')}`, '再試行', save);
+      if (!disposed)
+        notify(`保存できませんでした。${errorMessage(error, '保存')}`, '再試行', save);
     } finally {
-      state.busy = '';
-      update();
+      if (!disposed) {
+        state.busy = '';
+        update();
+      }
     }
-    if (hasConflict) await conflict();
+    if (hasConflict && !disposed) await conflict();
     return false;
   }
 
@@ -1218,7 +1268,7 @@ export function createApp(
       if (hasFiles(event.dataTransfer)) event.preventDefault();
     });
   listen('beforeunload', (event) => {
-    if (dirty() || ['adding', 'managing'].includes(state.busy)) {
+    if (dirty() || ['saving', 'adding', 'managing'].includes(state.busy)) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -1259,9 +1309,10 @@ export function createApp(
     onError: (message) => {
       if (ui.notice.hidden) notify(message);
     },
+    isActive,
   });
   const ready = Promise.all([
-    supported ? restoreSession() : Promise.resolve(),
+    supported && !skipSessionRestore ? restoreSession() : Promise.resolve(),
     layout.ready,
     display.ready,
   ]).then(() => undefined);
@@ -1280,6 +1331,10 @@ export function createApp(
     manageEntry,
     exportNote,
     dirty,
+    isLocked: locked,
+    deactivate() {
+      toolbar.closeAll();
+    },
     toggleSource,
     get richEditor() {
       return richEditor;

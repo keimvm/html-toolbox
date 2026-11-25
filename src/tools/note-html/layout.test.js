@@ -349,3 +349,19 @@ test('不正な記録・保存障害では一度だけ案内して編集と保�
   await tick();
   assert.match(unsupported.$('notice-text').textContent, /Google Chrome/);
 });
+
+test('非表示中にワークスペース幅が0になってもリサイズで幅を潰さずフォーカスも奪わない', async () => {
+  const context = await setup(null, {
+    autoOpen: false,
+    layoutStore: new MemoryLayoutStore(record(420, false)),
+  });
+  const { $, window } = context;
+  assert.equal(width($), 420);
+  const workspace = window.document.querySelector('.workspace');
+  workspace.getBoundingClientRect = () => ({ width: 0 });
+  $('sidebar-resizer').focus();
+  window.innerWidth = 600;
+  window.dispatchEvent(new window.Event('resize'));
+  assert.equal(width($), 420);
+  assert.notEqual(window.document.activeElement, $('sidebar-toggle'));
+});

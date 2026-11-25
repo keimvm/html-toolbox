@@ -2,6 +2,14 @@
 export const isMarkdown = (name) => /\.md$/i.test(name);
 export const isImage = (name) => /\.(png|jpe?g|gif|webp)$/i.test(name);
 
+export function headingSlug(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_\s-]/gu, '')
+    .trim()
+    .replace(/\s/g, '-');
+}
+
 export function equalBytes(a, b) {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }

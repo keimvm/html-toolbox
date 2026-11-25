@@ -1015,3 +1015,30 @@ test('文字だけの貼り付けはMarkdownとして書式にし、Shift付き�
   assert.equal(view.state.doc.textContent, '本文と 太字');
   assert.equal(view.dom.querySelector('strong').textContent, '太字');
 });
+
+test('段落をまたぐ選択にリンクを適用しても末尾が欠けず、非アクティブ時はフォーカスを戻さない', async () => {
+  let active = true;
+  const file = new MemoryFile('note.md', '前半\n\n後半');
+  const { app, $, window } = await setup(new MemoryDirectory('root', [file]), {
+    isActive: () => active,
+  });
+  await app.openNote(file.name);
+  const view = app.richEditor.view;
+  selection(view, 1, view.state.doc.content.size - 1);
+  $('format-toolbar').querySelector('[data-command=link]').click();
+  const dialog = window.document.querySelector('.link-dialog');
+  dialog.querySelectorAll('input')[1].value = 'https://example.com';
+  dialog.querySelector('.tb-primary').click();
+  const links = [...view.dom.querySelectorAll('[data-md-link]')].map((node) => node.textContent);
+  assert.deepEqual(links, ['前半', '後半']);
+  selection(view, 1);
+  $('format-toolbar').querySelector('[data-command=link]').click();
+  active = false;
+  let focused = 0;
+  view.focus = () => {
+    focused++;
+  };
+  dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
+  assert.equal(dialog.open, false);
+  assert.equal(focused, 0);
+});

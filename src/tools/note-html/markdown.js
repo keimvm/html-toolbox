@@ -1,5 +1,15 @@
 import MarkdownIt from 'markdown-it';
-import { resolveReference, getHandle } from './core.js';
+import { resolveReference, getHandle, headingSlug } from './core.js';
+
+function inlineText(tokens) {
+  let text = '';
+  for (const token of tokens || []) {
+    if (token.children) text += inlineText(token.children);
+    else if (token.type === 'text' || token.type === 'code_inline') text += token.content;
+    else if (token.type === 'softbreak' || token.type === 'hardbreak') text += ' ';
+  }
+  return text;
+}
 
 export const markdownParser = new MarkdownIt({ html: false, linkify: false, typographer: false });
 const tags = new Set([
@@ -170,11 +180,10 @@ export function renderMarkdown({
           if (align) node.style.textAlign = align;
         }
         if (token.type === 'heading_open') {
-          const heading = (tokens[index + 1]?.content || '')
-            .toLowerCase()
-            .replace(/[^\p{L}\p{N}_\s-]/gu, '')
-            .trim()
-            .replace(/\s/g, '-');
+          const inline = tokens[index + 1];
+          const heading = headingSlug(
+            inline?.children ? inlineText(inline.children) : inline?.content || '',
+          );
           const count = headingIds.get(heading) || 0;
           headingIds.set(heading, count + 1);
           node.dataset.heading = count ? `${heading}-${count}` : heading;

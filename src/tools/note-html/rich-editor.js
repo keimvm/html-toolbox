@@ -34,8 +34,9 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { editorSchema as schema, parseMarkdown, serializeMarkdown } from './markdown-document.js';
 import { markdownParser } from './markdown.js';
-import { getHandle, resolveReference } from './core.js';
+import { getHandle, resolveReference, headingSlug } from './core.js';
 import { hasFiles, droppedFiles } from '../../lib/files';
+import { clearDropMark } from '../../ui/drop';
 
 // prosemirror-keymap と同じく読み込み時の OS で判定し、Typora の Mac / Windows の割り当てに合わせる。
 const mac = typeof navigator !== 'undefined' && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
@@ -57,6 +58,7 @@ export function createRichEditor({
   onAddFiles = () => {},
   onDialog = () => {},
   onComposition = () => {},
+  isActive = () => true,
 }) {
   const document = window.document;
   const checkpoints = [];
@@ -196,11 +198,7 @@ export function createRichEditor({
     let found;
     view.state.doc.descendants((node, pos) => {
       if (node.type !== schema.nodes.heading) return;
-      const slug = node.textContent
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}_\s-]/gu, '')
-        .trim()
-        .replace(/\s/g, '-');
+      const slug = headingSlug(node.textContent);
       const count = counts.get(slug) || 0;
       counts.set(slug, count + 1);
       if ((count ? `${slug}-${count}` : slug) === fragment) found = pos;
@@ -534,7 +532,7 @@ export function createRichEditor({
   function closeLinkDialog() {
     dialog.close();
     onDialog(false);
-    view.focus();
+    if (isActive()) view.focus();
   }
   function openLinkDialog() {
     if (!editable || view.composing) return;
@@ -585,8 +583,9 @@ export function createRichEditor({
     const { from, to, text } = linkSelection;
     const label = labelInput.value || href;
     const tr = closeHistory(view.state.tr);
+    const end = label === text ? to : from + label.length;
     if (label !== text) tr.insertText(label, from, to);
-    tr.addMark(from, from + label.length, schema.marks.link.create({ href }));
+    tr.addMark(from, end, schema.marks.link.create({ href }));
     closeLinkDialog();
     view.dispatch(tr.scrollIntoView());
   });
@@ -684,6 +683,7 @@ export function createRichEditor({
     if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
+    clearDropMark();
     const position = dropPosition(event);
     event.dataTransfer.dropEffect = position === null ? 'none' : 'copy';
     fileCursor.hidden = position === null;
@@ -700,6 +700,7 @@ export function createRichEditor({
     if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault();
     event.stopPropagation();
+    clearDropMark();
     fileCursor.hidden = true;
     if (!editable || view.composing) return;
     const position = dropPosition(event);
@@ -1251,9 +1252,11 @@ export function createRichEditor({
             const pos = pendingParagraph.getState(state);
             const { from, to } = state.selection;
             if (pos == null || (from === pos + 1 && to === pos + 1)) return null;
+            const node = state.doc.nodeAt(pos);
+            if (!node) return null;
             // 何も入力せずに離れたら、矢印キーで作った空段落を取り除く。履歴には残さない。
             return state.tr
-              .delete(pos, pos + state.doc.nodeAt(pos).nodeSize)
+              .delete(pos, pos + node.nodeSize)
               .setMeta(pendingParagraph, null)
               .setMeta('addToHistory', false);
           },
@@ -1268,7 +1271,7 @@ export function createRichEditor({
               table.forEach((row, rowOffset, rowIndex) =>
                 row.forEach((cell, cellOffset, column) => {
                   const type = rowIndex === 0 ? schema.nodes.table_header : schema.nodes.table_cell;
-                  const align = table.firstChild.child(column).attrs.align;
+                  const align = table.firstChild?.maybeChild(column)?.attrs.align ?? null;
                   if (cell.type !== type || cell.attrs.align !== align)
                     tr.setNodeMarkup(tablePos + rowOffset + cellOffset + 2, type, {
                       ...cell.attrs,

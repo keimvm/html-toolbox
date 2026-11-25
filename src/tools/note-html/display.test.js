@@ -175,3 +175,27 @@ test('設定でUIフォントとUIフォントサイズを指定・解除し、�
   editor.run('undo');
   assert.equal(app.state.draft, '本文');
 });
+
+test('設定ダイアログのキャンセルで不正なUIフォントを戻し、非アクティブ時はフォーカスを奪わない', async () => {
+  let active = true;
+  const context = await setup(null, {
+    autoOpen: false,
+    isActive: () => active,
+    displayStore: new MemoryLayoutStore({
+      version: 3,
+      fontSize: 16,
+      uiFont: 'Hiragino Sans',
+      uiScale: 100,
+    }),
+  });
+  const { $, window } = context;
+  $('settings-open').click();
+  assert.equal($('settings-dialog').open, true);
+  $('ui-font').value = 'bad"font';
+  active = false;
+  $('settings-dialog').dispatchEvent(new window.Event('cancel', { cancelable: true }));
+  assert.equal($('settings-dialog').open, false);
+  assert.equal($('ui-font').value, 'Hiragino Sans');
+  assert.equal($('ui-font').checkValidity(), true);
+  assert.notEqual(window.document.activeElement, $('options-toggle'));
+});

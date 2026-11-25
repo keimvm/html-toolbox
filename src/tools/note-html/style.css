@@ -5,8 +5,12 @@
  * リンクの編集・添付を落とす位置の印・印刷する本文は rich-editor.js・export.js が body の直下に置くため、固有のクラス・id で指す。
  */
 .nh {
-  /* 設定の「UIフォントサイズ」の倍率（display.js が :root に置く）。本文・ソース（--note-font-size）と案内画面の見出しには掛けない。 */
+  /* 設定の「UIフォントサイズ」の倍率（display.js が :root に置く）。本文・ソース（--note-font-size）と案内画面の見出し、共通ヘッダー左上には掛けない。 */
   font-family: var(--ui-font-family, var(--tb-font));
+}
+.nh .tb-header-start,
+.nh .tb-version {
+  font-family: var(--tb-font);
 }
 .nh .markdown {
   --bg: var(--tb-bg);
@@ -50,7 +54,9 @@
 .nh .tb-header-end > div {
   display: contents;
 }
-.nh .tb-button {
+.nh .tb-header-center .tb-button,
+.nh .tb-header-end .tb-button,
+.nh .nh-body .tb-button {
   font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh svg.icon {
@@ -513,7 +519,7 @@
 .nh .welcome .welcome-drop {
   margin: 14px 0 0;
   color: var(--tb-faint);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui-scale, 1));
 }
 
 /* ── 本文（直接編集・プレビュー・Markdown ソース） ── */
@@ -798,10 +804,11 @@
 /* ── body の直下に置くもの（リンクの編集・添付を落とす位置・印刷する本文） ── */
 .link-dialog {
   width: min(440px, calc(100% - 28px));
+  font-family: var(--ui-font-family, var(--tb-font));
 }
 .link-dialog h2 {
   margin: 0 0 6px;
-  font: 500 20px/1.5 var(--tb-font-display);
+  font: 500 calc(20px * var(--ui-scale, 1)) / 1.5 var(--tb-font-display);
 }
 .link-dialog label {
   display: block;
@@ -817,7 +824,10 @@
 }
 .link-dialog [role='alert'] {
   color: var(--tb-danger);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.link-dialog .tb-button {
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .link-dialog .tb-dialog-actions {
   margin-top: 22px;

@@ -153,6 +153,8 @@ export function createLayout(window, { store, onError }) {
   });
   function resize() {
     endDrag();
+    // ほかのツールへ移って隠れている間は幅が 0 になるため、再表示まで描き直さない。
+    if (!workspace.getBoundingClientRect().width) return;
     render();
   }
   on(window, 'resize', resize);

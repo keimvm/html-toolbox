@@ -22,7 +22,7 @@ export function readDisplay(value) {
   };
 }
 
-export function createDisplay(window, { store, onError }) {
+export function createDisplay(window, { store, onError, isActive = () => true }) {
   const document = window.document;
   const select = document.getElementById('font-size');
   const font = document.getElementById('ui-font');
@@ -79,6 +79,8 @@ export function createDisplay(window, { store, onError }) {
   on(scale, 'change', change);
   on(font, 'input', () => font.setCustomValidity(''));
   on(open, 'click', () => {
+    render();
+    font.setCustomValidity('');
     dialog.showModal();
     font.focus();
   });
@@ -86,11 +88,15 @@ export function createDisplay(window, { store, onError }) {
     change();
     if (!font.checkValidity()) return;
     dialog.close();
-    document.getElementById('options-toggle').focus();
+    if (isActive()) document.getElementById('options-toggle').focus();
   });
   on(dialog, 'cancel', (event) => {
     event.preventDefault();
-    close.click();
+    if (validFont(font.value.trim())) change();
+    else render();
+    font.setCustomValidity('');
+    dialog.close();
+    if (isActive()) document.getElementById('options-toggle').focus();
   });
   render();
   const ready = (async () => {

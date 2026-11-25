@@ -4,6 +4,7 @@ import {
   setup,
   MemoryDirectory,
   MemoryFile,
+  MemorySessionStore,
   bytes,
   tick,
   failure,
@@ -292,4 +293,45 @@ test('画面の骨組みは外部の読み込みを含まない（通信の禁�
   const html = noteDocument();
   assert.doesNotMatch(html, /(?:src|href)=["']https?:/i);
   assert.doesNotMatch(html, /<script/i);
+});
+test('初期フォルダ指定時は前回セッションを復元せず、処理中の受け渡し案内・保存中ガード・非アクティブ時のメニュー閉鎖が動く', async () => {
+  const previous = new MemoryDirectory('前回', [new MemoryFile('old.md', 'old')]);
+  const incoming = new MemoryDirectory('新規', [new MemoryFile('new.md', 'new')]);
+  const sessionStore = new MemorySessionStore({
+    version: 1,
+    root: previous,
+    selectedPath: 'old.md',
+    expandedPaths: [''],
+  });
+  const { app, $, edit, window, popovers } = await setup(null, {
+    autoOpen: false,
+    sessionStore,
+    skipSessionRestore: true,
+  });
+  assert.equal(app.state.root, null);
+  assert.equal(previous.enumerations, 0);
+  await app.openFolderHandle(incoming);
+  assert.equal(app.state.root, incoming);
+  await app.openNote('new.md');
+  $('format-panel').showPopover();
+  assert.equal(popovers.isOpen($('format-panel')), true);
+  app.deactivate();
+  assert.equal(popovers.isOpen($('format-panel')), false);
+  edit('変更中');
+  const noteFile = incoming.children.get('new.md');
+  let release;
+  noteFile.writeGate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const saving = app.save();
+  await tick();
+  assert.equal(app.isLocked(), true);
+  const unload = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  assert.ok(unload.defaultPrevented);
+  await app.openFolderHandle(previous);
+  assert.match($('notice-text').textContent, /別の処理が終わってから/);
+  release();
+  await saving;
+  assert.equal(app.isLocked(), false);
 });

@@ -13,6 +13,8 @@ export interface NoteApp {
   ready: Promise<void>;
   openFolderHandle(handle: FileSystemDirectoryHandle): Promise<void>;
   dirty(): boolean;
+  isLocked(): boolean;
+  deactivate(): void;
   dispose(): void;
 }
 
@@ -21,6 +23,7 @@ export function createApp(
   options?: {
     onStatus?: (status: NoteStatus) => void;
     isActive?: () => boolean;
+    skipSessionRestore?: boolean;
     documentStyles?: string;
   },
 ): NoteApp;

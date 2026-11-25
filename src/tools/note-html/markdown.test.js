@@ -77,3 +77,13 @@ test('ローカル画像だけを blob URL で表示し、終了時に解放す�
   assert.equal(png.reads, 1);
   output.dispose();
 });
+test('リンクやコードを含む見出しのスラッグは表示文字だけから生成する', async () => {
+  for (const mode of ['interactive', 'export']) {
+    const { container, output } = render('## [API](https://example.com) `get` 概要', { mode });
+    await output.ready;
+    const heading = container.querySelector('h2');
+    assert.equal(heading.dataset.heading, 'api-get-概要');
+    if (mode === 'export') assert.equal(heading.id, 'note-export-api-get-概要');
+    output.dispose();
+  }
+});

@@ -206,6 +206,8 @@ export async function setup(
     viewport = 1440,
     autoOpen = true,
     waitReady = true,
+    isActive,
+    skipSessionRestore = false,
   } = {},
 ) {
   const dom = new JSDOM(noteDocument(), { url: 'file:///index.html' });
@@ -237,7 +239,13 @@ export async function setup(
   resizer.releasePointerCapture = () => {
     capture = undefined;
   };
-  const app = createApp(window, { sessionStore, layoutStore, displayStore });
+  const app = createApp(window, {
+    sessionStore,
+    layoutStore,
+    displayStore,
+    ...(isActive ? { isActive } : {}),
+    skipSessionRestore,
+  });
   cleanup.push(() => {
     app.dispose();
     window.close();
