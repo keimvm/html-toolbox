@@ -9,6 +9,27 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /**
+ * HTML とプレーンテキストの両方をクリップボードに入れる（Excel などへの貼り付け用）。
+ * HTML の書き込みができない環境では、プレーンテキストのみへフォールバックする。
+ */
+export async function copyHtml(html: string, plainText: string): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plainText], { type: 'text/plain' }),
+        }),
+      ]);
+      return true;
+    }
+  } catch {
+    // プレーンテキストへのフォールバックへ進む。
+  }
+  return copyText(plainText);
+}
+
+/**
  * 画像をクリップボードに入れる。Chrome・Edge が書き込める画像は PNG だけ。
  * 作るのに時間がかかっても操作の直後に書き込みを始められるよう、作っている途中の Promise のまま渡せる。
  */
