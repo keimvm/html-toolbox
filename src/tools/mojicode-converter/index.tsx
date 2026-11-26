@@ -2,12 +2,14 @@
 // 欄ごとに文字コードを決め、入力の意味を推測しない。読めない値は推測で別の文字にせず、どこが読めないかを示す。
 // 入力した内容は保存しない。
 import { computed, signal } from '@preact/signals';
+import { useRef } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
-import { copyText } from '../../lib/clipboard';
+import { copyImage, copyText } from '../../lib/clipboard';
 import { Button, IconButton, toast } from '../../ui/components';
 import { codePoints, formatField, parseField, type CodeField } from './codec';
 import { canListFonts, fontFamilyValue, listFontFamilies } from './fonts';
+import { previewPng } from './preview-image';
 import { ShiftJisTable } from './sjis';
 import icon from './icon.png';
 import './style.css';
@@ -63,10 +65,28 @@ function create() {
   }
 
   function View() {
+    const preview = useRef<HTMLDivElement>(null);
     const current = editing.value;
     const stale = Boolean(current?.error);
     const fontName = font.value.trim();
     const unknownFont = fonts.value && fontName && !fonts.value.has(fontName);
+
+    async function copyPreview() {
+      if (!preview.current || !text.value || editing.value?.error) return;
+      const png = previewPng(preview.current);
+      try {
+        const [copied] = await Promise.all([copyImage(png), png]);
+        if (copied) {
+          toast('画像をコピーしました。', { tone: 'success' });
+        } else {
+          toast('画像をコピーできませんでした。クリップボードの権限を確認してください。', {
+            tone: 'error',
+          });
+        }
+      } catch {
+        toast('画像を作成できませんでした。文字を短くしてお試しください。', { tone: 'error' });
+      }
+    }
     return (
       <ToolFrame>
         <div class="mc">
@@ -157,34 +177,42 @@ function create() {
               <h2 id="mc-view-title" class="mc-title">
                 大きく表示
               </h2>
-              <div class="mc-font">
-                <label for="mc-font" class="tb-sr">
-                  フォント
-                </label>
-                <input
-                  id="mc-font"
-                  class="tb-input"
-                  list="mc-font-list"
-                  placeholder={
-                    fonts.value ? '標準（一覧から選ぶか入力）' : '標準（フォント名を入力）'
-                  }
-                  spellcheck={false}
-                  autocomplete="off"
-                  aria-describedby="mc-font-status"
-                  value={font.value}
-                  onInput={(event) => (font.value = (event.target as HTMLInputElement).value)}
-                />
-                <datalist id="mc-font-list">
-                  {[...(fonts.value ?? [])].map((family) => (
-                    <option key={family} value={family} />
-                  ))}
-                </datalist>
-                {canListFonts() && !fonts.value && (
-                  <Button variant="quiet" onClick={loadFonts}>
-                    PCのフォントを一覧にする
-                  </Button>
-                )}
-              </div>
+              <Button
+                icon="copy"
+                size="small"
+                disabled={!text.value || stale}
+                onClick={copyPreview}
+              >
+                画像をコピー
+              </Button>
+            </div>
+            <div class="mc-font">
+              <label for="mc-font" class="tb-sr">
+                フォント
+              </label>
+              <input
+                id="mc-font"
+                class="tb-input"
+                list="mc-font-list"
+                placeholder={
+                  fonts.value ? '標準（一覧から選ぶか入力）' : '標準（フォント名を入力）'
+                }
+                spellcheck={false}
+                autocomplete="off"
+                aria-describedby="mc-font-status"
+                value={font.value}
+                onInput={(event) => (font.value = (event.target as HTMLInputElement).value)}
+              />
+              <datalist id="mc-font-list">
+                {[...(fonts.value ?? [])].map((family) => (
+                  <option key={family} value={family} />
+                ))}
+              </datalist>
+              {canListFonts() && !fonts.value && (
+                <Button variant="quiet" onClick={loadFonts}>
+                  PCのフォントを一覧にする
+                </Button>
+              )}
             </div>
             <p class="mc-status" id="mc-font-status">
               {unknownFont
@@ -192,6 +220,7 @@ function create() {
                 : fontMessage.value}
             </p>
             <div
+              ref={preview}
               class="mc-preview"
               lang="ja"
               style={{ fontFamily: fontFamilyValue(font.value) ?? undefined }}

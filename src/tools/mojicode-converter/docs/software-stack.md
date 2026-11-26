@@ -23,6 +23,10 @@
 | Shift_JIS（CP932）      | `TextDecoder('shift_jis')`                               | 全コードを一度読み、逆引きの表を実行時に作る。両方向が同じ表に基づくので食い違わない。同じ文字に二つのコードがある場合の代表は Windows に合わせる |
 | フォントの一覧          | Local Font Access API（`window.queryLocalFonts()`）      | 初回に利用者の許可が要る。使えない・拒否されたときはフォント名の手入力に切り替え、CSS の `font-family` で表示する                                 |
 
+## プレビューの画像コピー
+
+プレビューの画像化は `preview-image.ts` で行う。表示時の寸法と計算済みの CSS を SVG の `foreignObject` に渡し、改行・折り返しやフォントの選択をブラウザーの文字組みに任せる。`OffscreenCanvas` で PNG に変換し、共通の `src/lib/clipboard.ts` の `copyImage()` に生成中の Promise を渡して、クリック時に書き込みを開始する。
+
 ## フォント一覧の権限・対応環境
 
 - `queryLocalFonts()` は一覧ボタンを押したときだけ呼ぶ。返されたメタデータのうち `family` だけを候補にし、`FontData.blob()` によるフォントの実データの取得はしない。候補は画面を閉じるまでのメモリー上にだけ保持し、保存・外部送信しない。
