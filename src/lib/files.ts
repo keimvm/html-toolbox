@@ -19,7 +19,7 @@ export const isImage = (file: Blob & { name?: string }) =>
   /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|tiff?)$/iu.test(file.name ?? '');
 
 export const isTextFile = (file: Blob & { name?: string }) =>
-  file.type.startsWith('text/') || /\.(txt|md|markdown|csv|log)$/iu.test(file.name ?? '');
+  file.type.startsWith('text/') || /\.(txt|md|markdown|csv|tsv|log)$/iu.test(file.name ?? '');
 
 /** 落とされたファイルの配列。フォルダを含む場合は null（同期で読む。drop イベントの中で呼ぶ）。 */
 export function droppedFiles(transfer: DataTransfer | null | undefined): File[] | null {

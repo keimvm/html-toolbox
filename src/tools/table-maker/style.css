@@ -1,0 +1,506 @@
+/* 表作成の画面配置と視覚設計。配色・部品は ui/theme.css の --tb-* と light-dark() を使う。 */
+
+.tm {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 1560px;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 12px 18px 22px;
+}
+
+.tm-size-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tb-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tm-selection-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tb-gold-tint);
+  color: var(--tb-gold);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tm-excel-btn {
+  border-color: color-mix(in srgb, var(--tb-accent) 45%, var(--tb-line));
+  color: var(--tb-accent-ink);
+  font-weight: 600;
+}
+.tm-excel-btn:hover:not(:disabled) {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
+}
+.tm-danger-item {
+  color: var(--tb-danger);
+}
+.tm-danger-item:hover:not(:disabled) {
+  background: var(--tb-danger-tint);
+}
+
+/* ── 編集ツールバー ── */
+.tm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius-large);
+  background: var(--tb-surface);
+}
+.tm-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tm-group-label {
+  padding: 0 5px 0 3px;
+  color: var(--tb-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+.tm-tool-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--tb-line);
+}
+.tm-tool-spacer {
+  flex: 1 1 auto;
+}
+
+/* ── 表のシート領域 ── */
+.tm-sheet {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius-large);
+  background: var(--tb-surface);
+}
+
+.tm-grid-scroll {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px 24px;
+  overscroll-behavior: contain;
+}
+.tm-grid-scroll:focus {
+  outline: none;
+}
+.tm-grid-inner {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: min(100%, 420px);
+}
+
+.tm-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+  background: var(--tb-raised);
+  border-top: 1px solid var(--tb-line);
+  border-left: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius);
+}
+
+/* ── 見出し（角・列・行） ── */
+.tm-corner,
+.tm-col-head,
+.tm-row-head,
+.tm-add-col-head {
+  background: var(--tb-subtle);
+  color: var(--tb-muted);
+  border-right: 1px solid var(--tb-line);
+  border-bottom: 1px solid var(--tb-line);
+  font-size: 12px;
+  font-weight: 600;
+  user-select: none;
+  transition: background-color var(--tb-transition), color var(--tb-transition);
+}
+
+.tm-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 58px;
+  min-width: 58px;
+  padding: 0;
+  border-top-left-radius: var(--tb-radius);
+}
+.tm-corner-btn {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tm-corner-btn::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 0 8px 0 auto;
+  border-right: 2px solid var(--tb-line-strong);
+  border-bottom: 2px solid var(--tb-line-strong);
+}
+.tm-corner-btn:hover {
+  background: var(--tb-tint);
+}
+
+.tm-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 32px;
+  min-width: 136px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.tm-col-head[draggable='true'] {
+  cursor: grab;
+}
+.tm-col-head:hover {
+  background: var(--tb-tint);
+  color: var(--tb-ink);
+}
+.tm-col-head[data-selected] {
+  background: var(--tb-gold-tint);
+  color: var(--tb-gold);
+}
+.tm-col-head-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.tm-col-label {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+.tm-col-align-mark {
+  width: 13px;
+  height: 13px;
+  opacity: 0.78;
+}
+
+.tm-add-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  background: var(--tb-surface);
+  border-top-right-radius: var(--tb-radius);
+}
+.tm-add-col-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tb-muted);
+  cursor: pointer;
+  transition: background-color var(--tb-transition), color var(--tb-transition);
+}
+.tm-add-col-btn:hover:not(:disabled) {
+  background: var(--tb-tint);
+  color: var(--tb-ink);
+}
+.tm-add-col-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tm-add-col-btn .tb-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.tm-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 58px;
+  padding: 6px 8px;
+  text-align: center;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.tm-row-head[draggable='true'] {
+  cursor: grab;
+}
+.tm-row-head:hover {
+  background: var(--tb-tint);
+  color: var(--tb-ink);
+}
+.tm-row-head[data-selected] {
+  background: var(--tb-gold-tint);
+  color: var(--tb-gold);
+}
+.tm-row-head[data-header-row] {
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+}
+.tm-row-head[data-header-row][data-selected] {
+  background: var(--tb-gold-tint);
+  color: var(--tb-gold);
+}
+.tm-row-num {
+  display: block;
+  line-height: 1.2;
+}
+.tm-header-pill {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tb-accent) 14%, transparent);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+
+/* ドラッグ並べ替え時の視覚フィードバック */
+.tm-col-head[data-drag-source],
+tr[data-drag-source] {
+  opacity: 0.45;
+}
+.tm-col-head[data-drop-edge='before'] {
+  box-shadow: inset 3px 0 0 var(--tb-gold);
+}
+.tm-col-head[data-drop-edge='after'] {
+  box-shadow: inset -3px 0 0 var(--tb-gold);
+}
+tr[data-drop-edge='before'] > th,
+tr[data-drop-edge='before'] > td:not(.tm-tail-cell) {
+  box-shadow: inset 0 3px 0 var(--tb-gold);
+}
+tr[data-drop-edge='after'] > th,
+tr[data-drop-edge='after'] > td:not(.tm-tail-cell) {
+  box-shadow: inset 0 -3px 0 var(--tb-gold);
+}
+
+/* ── データセル ── */
+.tm-cell {
+  position: relative;
+  min-width: 136px;
+  max-width: 440px;
+  padding: 0;
+  border-right: 1px solid var(--tb-line);
+  border-bottom: 1px solid var(--tb-line);
+  background: var(--tb-raised);
+  vertical-align: top;
+  cursor: text;
+}
+.tm-header-row > .tm-cell {
+  background: color-mix(in srgb, var(--tb-tint) 68%, var(--tb-raised));
+  font-weight: 600;
+}
+.tm-header-row > .tm-cell,
+.tm-header-row > .tm-row-head {
+  border-bottom-color: var(--tb-line-strong);
+}
+
+.tm-cell[data-align='left'] {
+  text-align: left;
+}
+.tm-cell[data-align='center'] {
+  text-align: center;
+}
+.tm-cell[data-align='right'] {
+  text-align: right;
+}
+
+.tm-cell[data-in-range] {
+  background: color-mix(in srgb, var(--tb-gold-tint) 75%, var(--tb-raised));
+}
+.tm-cell[data-active] {
+  z-index: 1;
+  box-shadow: inset 0 0 0 2px var(--tb-gold);
+  background: var(--tb-raised);
+}
+.tm-header-row > .tm-cell[data-active] {
+  background: color-mix(in srgb, var(--tb-gold-tint) 35%, var(--tb-raised));
+}
+
+.tm-cell-display,
+.tm-cell-editor::after,
+.tm-cell-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  font-family: var(--tb-font);
+  font-size: 14px;
+  font-weight: inherit;
+  line-height: 1.55;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.tm-cell-display {
+  user-select: none;
+}
+.tm-cell-display.is-placeholder {
+  color: var(--tb-faint);
+  font-weight: 400;
+}
+
+/* CSS Grid 重ね置きでテキストエリアの高さを自動追従させ、セル切替時のガタつきを防ぐ。 */
+.tm-cell-editor {
+  display: grid;
+}
+.tm-cell-editor::after {
+  content: attr(data-value) ' ';
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+.tm-cell-input {
+  grid-area: 1 / 1;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--tb-ink);
+  resize: none;
+  overflow: hidden;
+}
+.tm-cell-input::placeholder {
+  color: var(--tb-faint);
+  font-weight: 400;
+}
+
+.tm-tail-cell {
+  width: 34px;
+  border-right: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  background: var(--tb-surface);
+}
+
+/* ── 末尾の行追加バー ── */
+.tm-add-row-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: calc(100% - 34px);
+  min-height: 34px;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border: 1px dashed var(--tb-line-strong);
+  border-radius: var(--tb-radius);
+  background: transparent;
+  color: var(--tb-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--tb-transition),
+    border-color var(--tb-transition),
+    color var(--tb-transition);
+}
+.tm-add-row-bar:hover:not(:disabled) {
+  border-color: var(--tb-gold);
+  background: var(--tb-subtle);
+  color: var(--tb-ink);
+}
+.tm-add-row-bar:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tm-add-row-bar .tb-icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* ── 下部の控えめなヒントバー ── */
+.tm-hint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--tb-line);
+  background: var(--tb-subtle);
+  color: var(--tb-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tm-hint-dot {
+  color: var(--tb-faint);
+}
+.tm-hint-note {
+  margin-left: auto;
+  color: var(--tb-faint);
+}
+
+/* ── ショートカット一覧メニュー ── */
+.tm-shortcut-menu {
+  width: min(340px, calc(100vw - 24px));
+  padding: 8px 10px 10px;
+}
+.tm-shortcut-list {
+  display: grid;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.tm-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--tb-ink);
+}
+.tm-shortcut-row > span:first-child {
+  color: var(--tb-muted);
+}
+
+@media (max-width: 720px) {
+  .tm {
+    padding: 8px 10px 16px;
+    gap: 8px;
+  }
+  .tm-copy-suffix {
+    display: none;
+  }
+  .tm-size-indicator {
+    display: none;
+  }
+  .tm-tool-sep {
+    display: none;
+  }
+  .tm-grid-scroll {
+    padding: 10px 10px 18px;
+  }
+  .tm-col-head,
+  .tm-cell {
+    min-width: 112px;
+  }
+  .tm-hint-note {
+    margin-left: 0;
+  }
+}

@@ -102,6 +102,11 @@ const paths = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>',
   table:
     '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/>',
+  'align-left': '<path d="M4 6.5h16M4 12h11M4 17.5h14"/>',
+  'align-center': '<path d="M4 6.5h16M6.5 12h11M5 17.5h14"/>',
+  'align-right': '<path d="M4 6.5h16M9 12h11M6 17.5h14"/>',
+  transpose:
+    '<path d="M4.5 15.5V7A1.5 1.5 0 0 1 6 5.5h8.5"/><path d="M12 3l2.5 2.5L12 8"/><path d="M19.5 8.5V17a1.5 1.5 0 0 1-1.5 1.5H9.5"/><path d="M12 16l-2.5 2.5L12 21"/>',
   checkbox: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
   heading: '<path d="M5.5 4.5v15M15.5 4.5v15M5.5 12h10M18.5 19.5v-6l-2 1.5"/>',
   'list-ordered':
