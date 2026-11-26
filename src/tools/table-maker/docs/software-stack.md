@@ -16,7 +16,7 @@
 | クリップボード書き込み | 共通部品 `src/lib/clipboard.ts`（`copyText`・`copyHtml`） | 標準の `ClipboardItem` で `text/html` と `text/plain` を同時書き込みし、Excel・スプレッドシート・Teams 等への貼り付けに対応する。非対応環境では `copyText` へフォールバックする |
 | Markdown 表の解析 | 既存依存の `markdown-it` | GFM テーブルの区切り行検証・列揃え抽出・パイプのエスケープ処理を自前実装せず、`note-html` と同じ既存依存を利用する |
 | HTML テーブルの解析 | ブラウザー標準の `DOMParser` | Excel や Web ページからコピーされた HTML テーブルの構造・`<br>`・`colspan`/`rowspan`・`text-align` を安全に解析する |
-| 行・列の並べ替え | ブラウザー標準の HTML5 Drag & Drop | `Home.tsx` のタイル並べ替えと同じ標準 API で実装し、ドラッグ用ライブラリを入れない。ボタンと `Alt+矢印` でも同じ操作ができる |
+| 行・列の並べ替え | ブラウザー標準の HTML5 Drag & Drop | `Home.tsx` のタイル並べ替えと同じ標準 API で実装し、ドラッグ用ライブラリを入れない。ツールバーの「行」「列」メニューと `Alt+矢印` でも同じ操作ができる |
 | セル高さの自動追従 | CSS Grid 重ね置き（`.tm-cell-editor`） | アクティブセルの `<textarea>` と非表示の複製テキスト（`::after`）を重ねることで、セル内改行や折り返し時も含めて表示セルと1pxのズレなく高さを追従させる |
 | 自動テスト | Vitest（node・jsdom） | モデル（`model.test.ts`）、形式変換（`format.test.ts`）、解析（`parse.test.ts`）、画面操作（`index.test.tsx`）、共通クリップボード（`src/lib/clipboard.test.ts`） |
 

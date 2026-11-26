@@ -62,14 +62,6 @@
   align-items: center;
   gap: 2px;
 }
-.tm-group-label {
-  padding: 0 5px 0 3px;
-  color: var(--tb-faint);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  user-select: none;
-}
 .tm-tool-sep {
   width: 1px;
   height: 20px;

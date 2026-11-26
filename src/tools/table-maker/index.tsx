@@ -260,7 +260,10 @@ function create() {
     const col = selection.value.start.col;
     batch(() => {
       table.value = result.table;
-      selection.value = singleSelection(result.insertedAt, Math.min(col, result.table.alignments.length - 1));
+      selection.value = singleSelection(
+        result.insertedAt,
+        Math.min(col, result.table.alignments.length - 1),
+      );
       historyTick.value += 1;
     });
     if (moveFocus) {
@@ -280,7 +283,10 @@ function create() {
     const row = selection.value.start.row;
     batch(() => {
       table.value = result.table;
-      selection.value = singleSelection(Math.min(row, result.table.rows.length - 1), result.insertedAt);
+      selection.value = singleSelection(
+        Math.min(row, result.table.rows.length - 1),
+        result.insertedAt,
+      );
       historyTick.value += 1;
     });
     if (moveFocus) {
@@ -339,48 +345,36 @@ function create() {
     const from = selection.value.start.row;
     const to = from + delta;
     if (to < 0 || to >= table.value.rows.length) return;
-    mutateTable(
-      (prev) => moveRow(prev, from, to),
-      {
-        start: { row: to, col: selection.value.start.col },
-        end: { row: to, col: selection.value.end.col },
-      },
-    );
+    mutateTable((prev) => moveRow(prev, from, to), {
+      start: { row: to, col: selection.value.start.col },
+      end: { row: to, col: selection.value.end.col },
+    });
   }
 
   function shiftSelectedCol(delta: -1 | 1) {
     const from = selection.value.start.col;
     const to = from + delta;
     if (to < 0 || to >= table.value.alignments.length) return;
-    mutateTable(
-      (prev) => moveCol(prev, from, to),
-      {
-        start: { row: selection.value.start.row, col: to },
-        end: { row: selection.value.end.row, col: to },
-      },
-    );
+    mutateTable((prev) => moveCol(prev, from, to), {
+      start: { row: selection.value.start.row, col: to },
+      end: { row: selection.value.end.row, col: to },
+    });
   }
 
   function reorderRow(from: number, to: number) {
     if (from === to) return;
-    mutateTable(
-      (prev) => moveRow(prev, from, to),
-      {
-        start: { row: to, col: 0 },
-        end: { row: to, col: table.value.alignments.length - 1 },
-      },
-    );
+    mutateTable((prev) => moveRow(prev, from, to), {
+      start: { row: to, col: 0 },
+      end: { row: to, col: table.value.alignments.length - 1 },
+    });
   }
 
   function reorderCol(from: number, to: number) {
     if (from === to) return;
-    mutateTable(
-      (prev) => moveCol(prev, from, to),
-      {
-        start: { row: 0, col: to },
-        end: { row: table.value.rows.length - 1, col: to },
-      },
-    );
+    mutateTable((prev) => moveCol(prev, from, to), {
+      start: { row: 0, col: to },
+      end: { row: table.value.rows.length - 1, col: to },
+    });
   }
 
   function applyAlignment(align: Align) {
@@ -495,12 +489,13 @@ function create() {
       return;
     }
 
-    const { table: next, range, truncated } = applyPasteGrid(
-      current,
-      { row: at.top, col: at.left },
-      parsed.rows,
-      { alignments: parsed.alignments },
-    );
+    const {
+      table: next,
+      range,
+      truncated,
+    } = applyPasteGrid(current, { row: at.top, col: at.left }, parsed.rows, {
+      alignments: parsed.alignments,
+    });
     remember(history, current);
     batch(() => {
       table.value = next;
@@ -729,7 +724,11 @@ function create() {
     ) {
       event.preventDefault();
       selectCell({ row, col: col + 1 });
-    } else if (event.key === 'ArrowUp' && !area.value.slice(0, selStart).includes('\n') && row > 0) {
+    } else if (
+      event.key === 'ArrowUp' &&
+      !area.value.slice(0, selStart).includes('\n') &&
+      row > 0
+    ) {
       event.preventDefault();
       selectCell({ row: row - 1, col });
     } else if (
@@ -960,102 +959,103 @@ function create() {
 
             <span class="tm-tool-sep" aria-hidden="true" />
 
-            <div class="tm-tool-group" role="group" aria-label="行の操作">
-              <span class="tm-group-label" aria-hidden="true">
-                行
-              </span>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="plus"
-                disabled={rowCount >= MAX_ROWS}
-                onClick={() => addRowAt(norm.top)}
-                title="選択中の行の上に1行追加"
+            <div class="tm-tool-group" role="group" aria-label="行・列の操作">
+              <Menu
+                label="行の操作"
+                icon="rows"
+                text="行"
+                buttonClass="tb-small"
+                placement="bottom-start"
               >
-                上
-              </Button>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="plus"
-                disabled={rowCount >= MAX_ROWS}
-                onClick={() => addRowAt(norm.bottom + 1)}
-                title="選択中の行の下に1行追加"
+                <MenuItem
+                  icon="plus"
+                  disabled={rowCount >= MAX_ROWS}
+                  onClick={() => addRowAt(norm.top)}
+                >
+                  上に行を追加
+                </MenuItem>
+                <MenuItem
+                  icon="plus"
+                  disabled={rowCount >= MAX_ROWS}
+                  onClick={() => addRowAt(norm.bottom + 1)}
+                >
+                  下に行を追加
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="arrow-up"
+                  note="Alt+↑"
+                  disabled={sel.start.row === 0}
+                  onClick={() => shiftSelectedRow(-1)}
+                >
+                  上へ移動
+                </MenuItem>
+                <MenuItem
+                  icon="arrow-down"
+                  note="Alt+↓"
+                  disabled={sel.start.row >= rowCount - 1}
+                  onClick={() => shiftSelectedRow(1)}
+                >
+                  下へ移動
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="trash"
+                  class="tm-danger-item"
+                  disabled={rowCount <= 1}
+                  onClick={removeSelectedRow}
+                >
+                  行を削除
+                </MenuItem>
+              </Menu>
+              <Menu
+                label="列の操作"
+                icon="columns"
+                text="列"
+                buttonClass="tb-small"
+                placement="bottom-start"
               >
-                下
-              </Button>
-              <IconButton
-                icon="arrow-up"
-                size="small"
-                label="選択中の行を上へ移動（Alt+↑）"
-                disabled={sel.start.row === 0}
-                onClick={() => shiftSelectedRow(-1)}
-              />
-              <IconButton
-                icon="arrow-down"
-                size="small"
-                label="選択中の行を下へ移動（Alt+↓）"
-                disabled={sel.start.row >= rowCount - 1}
-                onClick={() => shiftSelectedRow(1)}
-              />
-              <IconButton
-                icon="trash"
-                size="small"
-                variant="danger"
-                label="選択中の行を削除"
-                disabled={rowCount <= 1}
-                onClick={removeSelectedRow}
-              />
-            </div>
-
-            <span class="tm-tool-sep" aria-hidden="true" />
-
-            <div class="tm-tool-group" role="group" aria-label="列の操作">
-              <span class="tm-group-label" aria-hidden="true">
-                列
-              </span>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="plus"
-                disabled={colCount >= MAX_COLS}
-                onClick={() => addColAt(norm.left)}
-                title="選択中の列の左に1列追加"
-              >
-                左
-              </Button>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="plus"
-                disabled={colCount >= MAX_COLS}
-                onClick={() => addColAt(norm.right + 1)}
-                title="選択中の列の右に1列追加"
-              >
-                右
-              </Button>
-              <IconButton
-                icon="arrow-left"
-                size="small"
-                label="選択中の列を左へ移動（Alt+←）"
-                disabled={sel.start.col === 0}
-                onClick={() => shiftSelectedCol(-1)}
-              />
-              <IconButton
-                icon="arrow-right"
-                size="small"
-                label="選択中の列を右へ移動（Alt+→）"
-                disabled={sel.start.col >= colCount - 1}
-                onClick={() => shiftSelectedCol(1)}
-              />
-              <IconButton
-                icon="trash"
-                size="small"
-                variant="danger"
-                label="選択中の列を削除"
-                disabled={colCount <= 1}
-                onClick={removeSelectedCol}
-              />
+                <MenuItem
+                  icon="plus"
+                  disabled={colCount >= MAX_COLS}
+                  onClick={() => addColAt(norm.left)}
+                >
+                  左に列を追加
+                </MenuItem>
+                <MenuItem
+                  icon="plus"
+                  disabled={colCount >= MAX_COLS}
+                  onClick={() => addColAt(norm.right + 1)}
+                >
+                  右に列を追加
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="arrow-left"
+                  note="Alt+←"
+                  disabled={sel.start.col === 0}
+                  onClick={() => shiftSelectedCol(-1)}
+                >
+                  左へ移動
+                </MenuItem>
+                <MenuItem
+                  icon="arrow-right"
+                  note="Alt+→"
+                  disabled={sel.start.col >= colCount - 1}
+                  onClick={() => shiftSelectedCol(1)}
+                >
+                  右へ移動
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="trash"
+                  class="tm-danger-item"
+                  disabled={colCount <= 1}
+                  onClick={removeSelectedCol}
+                >
+                  列を削除
+                </MenuItem>
+              </Menu>
             </div>
 
             <span class="tm-tool-sep" aria-hidden="true" />
@@ -1111,7 +1111,12 @@ function create() {
               onKeyDown={handleGridKeyDown}
             >
               <div class="tm-grid-inner">
-                <table class="tm-table" role="grid" aria-rowcount={rowCount} aria-colcount={colCount}>
+                <table
+                  class="tm-table"
+                  role="grid"
+                  aria-rowcount={rowCount}
+                  aria-colcount={colCount}
+                >
                   <thead>
                     <tr>
                       <th class="tm-corner" scope="col">
