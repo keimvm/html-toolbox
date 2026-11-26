@@ -1,0 +1,164 @@
+/* タイマーの画面配置。配色・部品は ui/theme.css の --tb-* とクラスを使う。 */
+/* 計り方の切り替えの下に、大きな数字と操作を中央に縦に並べる。ラップの一覧だけが枠の中でスクロールする。 */
+.swt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 24px 18px 30px;
+}
+.swt-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 0;
+}
+
+/* 動いている計り方の印。 */
+.swt-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tb-gold);
+}
+
+.swt-digits {
+  margin-top: 8px;
+  color: var(--tb-ink);
+  font: 300 clamp(52px, 15vw, 112px) / 1.1 var(--tb-font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.swt-digits[data-ringing] {
+  color: var(--tb-danger);
+  animation: swt-blink 1s steps(2, jump-none) infinite;
+}
+@keyframes swt-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swt-digits[data-ringing] {
+    animation: none;
+  }
+}
+.swt-ring {
+  margin: 0;
+  color: var(--tb-danger);
+  font: 600 20px/1.4 var(--tb-font-display);
+}
+.swt-of {
+  margin: 0;
+  color: var(--tb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.swt-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.swt-controls .tb-button {
+  min-width: 112px;
+  justify-content: center;
+}
+
+.swt-setting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.swt-duration {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.swt-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tb-muted);
+}
+.swt-unit .tb-input {
+  width: 4.5em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.swt-presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.swt-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tb-muted);
+  font-size: 14px;
+}
+.swt-sound input {
+  accent-color: var(--tb-accent);
+}
+.swt-hint {
+  margin: 0;
+  color: var(--tb-faint);
+  font-size: 13px;
+}
+
+.swt-laps-frame {
+  width: 100%;
+  max-width: 440px;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius-large);
+  background: var(--tb-surface);
+}
+.swt-laps {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.swt-laps th {
+  position: sticky;
+  top: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--tb-line);
+  background: var(--tb-surface);
+  color: var(--tb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+.swt-laps td {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--tb-line);
+  text-align: right;
+}
+.swt-laps th:first-child,
+.swt-laps td:first-child {
+  text-align: left;
+}
+.swt-laps tr:last-child td {
+  border-bottom: 0;
+}
+.swt-lap-current td {
+  color: var(--tb-muted);
+}

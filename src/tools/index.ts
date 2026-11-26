@@ -6,6 +6,7 @@ import { mojicodeConverter } from './mojicode-converter';
 import { noteHtml } from './note-html';
 import { pdfEdit } from './pdf-edit';
 import { promptLibrary } from './prompt-library';
+import { stopwatchTimer } from './stopwatch-timer';
 import { tableMaker } from './table-maker';
 import { textCompare } from './text-compare';
 import { typingGame } from './typing-game';
@@ -19,4 +20,5 @@ export const tools: readonly ToolDefinition[] = [
   noteHtml,
   mojicodeConverter,
   typingGame,
+  stopwatchTimer,
 ];

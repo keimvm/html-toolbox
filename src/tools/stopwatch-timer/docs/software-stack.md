@@ -1,0 +1,35 @@
+# タイマー 技術構成
+
+元の企画書：[requirements.md](requirements.md)。満たす要件は [software-requirements.md](software-requirements.md) を参照。
+
+## 選定に関わる制約
+
+- toolbox 共通の制約（[要件の制約](../../../../docs/software-requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
+- 新しい npm 依存を追加せず、ブラウザー標準 API・共通部品を使う。
+- 計った時間・設定は保存しない。外部へも送らない。
+
+## 採用する技術
+
+| 担当 | 技術 | 役割・採用理由 |
+| --- | --- | --- |
+| 画面・状態 | Preact ＋ `@preact/signals` ＋ toolbox 共通部品（`ToolFrame`・`Button`・`Segmented`・`toast`・`dismissToast`、`.tb-chip`・`.tb-input`・`kbd`） | 他ツールと同じ部品で作る。毎フレーム変わる数字は `computed` の文字列を JSX に直接置き、その文字だけを書き換える（画面全体を描き直さない） |
+| 時刻 | `performance.now()` | 単調に進み、PC の時計の変更に影響されない。刻みを数えず時刻の差で求めるため、間引かれても時間がずれない |
+| 表示の刻み | `requestAnimationFrame`（見えている間）・`setTimeout`（500ms、見えていない間） | 見えている間は画面の更新に合わせて描き、見えていない間はホームのタイルとタブの題名だけを書き直す。`visibilitychange` で切り替える |
+| タイマーの終わり | 1回の `setTimeout`（終わる時刻まで） | 裏のタブで5分を超えると、Chrome はつなげた刻みのタイマーを1分ごとにまとめる（intensive throttling）。つなげない1回のタイマーは対象外のため、表示の刻みとは分けて待つ |
+| 音 | Web Audio API（`AudioContext`・`OscillatorNode`・`GainNode`） | 1つの発振器の音量を時間で上げ下げしてピピピッを作る。音のファイルを埋め込まず、外部の読み込みもない |
+| 点滅 | CSS アニメーション | `prefers-reduced-motion: reduce` で止める |
+| 自動テスト | Vitest（node・jsdom）と偽のタイマー（`performance`・`requestAnimationFrame`・`setTimeout` など） | 状態（`clock.test.ts`）と画面操作（`index.test.tsx`）を、実時間を待たずに確かめる |
+
+### 自前実装の範囲
+
+- `clock.ts`（ストップウォッチ・タイマーの状態、時・分・秒の範囲、表示の切り捨て・切り上げ）と `alarm.ts`（発振器の音量の並び）だけを固有要件として実装する。タイピングゲームの `time.ts` は秒・0.1 秒までの切り捨てだけを持ち、0.01 秒の表示とタイマーの切り上げがないため共用しない。
+- 時間の計測・タイマー・音・点滅はブラウザー標準の API に任せ、ライブラリを入れない。
+
+## 実装時に委ねること
+
+- 最初のタイマーの時間（5分）、よく使う時間のボタン（1・3・5・10・15・30分）、音の高さ（880 Hz）・音量・鳴らす長さ（30 秒）、見えていない間の書き直しの間隔（500ms）。
+
+## 未検証事項
+
+- 実際のブラウザー（Windows の Edge、Mac の Chrome）、`file://`・CSP のある配布物での音（スタートの操作の後に裏のタブで鳴るか）、裏のタブ・長時間（5分超）・PC のスリープ復帰での時間の正しさと、時間になったときの遅れ。
+- 幅 375px・ライト／ダーク表示、読み上げ（`role="timer"`・「時間です」の `role="alert"`）。
