@@ -1,5 +1,5 @@
 // タイマー。ラップ付きのストップウォッチと、時間になると音と表示で知らせるタイマー。
-// 時間は刻みを数えず時刻の差（performance.now()）で求め、画面が見えている間だけ毎フレーム描き直す。
+// 時間は刻みを数えず時刻の差（Date.now()）で求め、画面が見えている間だけ毎フレーム描き直す。
 // ほかのツールに移っても、タブが裏にあっても動き続ける。計った時間・ラップ・決めた時間は保存しない。
 import { batch, computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
@@ -37,6 +37,11 @@ const PRESETS = [1, 3, 5, 10, 15, 30];
 const FIRST_DURATION = 5 * 60_000;
 /** 画面が見えていない間の、ホームのタイルとタブの題名を書き直す間隔。 */
 const BACKGROUND_TICK = 500;
+/**
+ * 今の時刻。PC のスリープ中も進む Date.now() を使う（Mac の Chrome の performance.now() はスリープ中に止まり、
+ * スリープした分だけタイマーが遅れるため）。
+ */
+const clockNow = () => Date.now();
 
 function create() {
   const mode = signal<Mode>('stopwatch');
@@ -44,7 +49,7 @@ function create() {
   const countdown = signal(countdownIdle(FIRST_DURATION));
   const sound = signal(true);
   /** 表示に使う今の時刻。動いている間だけ進める。 */
-  const now = signal(performance.now());
+  const now = signal(clockNow());
   const alarm = createAlarm();
   let active = false;
   let frame = 0;
@@ -61,26 +66,32 @@ function create() {
   const timerText = computed(() => formatCountdown(countdownLeft(countdown.value, now.value)));
 
   const status = computed(() => {
-    const parts: string[] = [];
-    let title: string | undefined;
     const phase = timerPhase.value;
-    if (phase === 'ringing') {
-      parts.push('タイマー 時間です');
-      title = '時間です';
-    } else if (phase === 'running') {
-      parts.push(`タイマー 残り ${timerText.value}`);
-      title = `残り ${timerText.value}`;
-    } else if (phase === 'paused') {
-      parts.push(`タイマー 一時停止 ${timerText.value}`);
-    }
-    if (watchRunning.value) {
-      parts.push(`ストップウォッチ ${watchSeconds.value}`);
-      title ??= watchSeconds.value;
-    } else if (watch.value.carried > 0) {
-      parts.push(`ストップウォッチ 一時停止 ${watchSeconds.value}`);
-    }
+    const timer =
+      phase === 'ringing'
+        ? '時間です'
+        : phase === 'running'
+          ? `残り ${timerText.value}`
+          : phase === 'paused'
+            ? `一時停止 ${timerText.value}`
+            : undefined;
+    const stopwatch = watchRunning.value
+      ? watchSeconds.value
+      : watch.value.carried > 0
+        ? `一時停止 ${watchSeconds.value}`
+        : undefined;
+    const parts: string[] = [];
+    if (timer) parts.push(`タイマー ${timer}`);
+    if (stopwatch) parts.push(`ストップウォッチ ${stopwatch}`);
+    // タブの題名には動いている方を優先して出し、どちらも同じならタイマーを出す。ほかの画面にいる間も出す。
+    const title = phase === 'paused' && watchRunning.value ? stopwatch : (timer ?? stopwatch);
     // 計っている途中は、閉じる前にブラウザーの確認を出す。
-    return { title, summary: parts.join('・') || undefined, guard: parts.length > 0 };
+    return {
+      title,
+      ongoing: title,
+      summary: parts.join('・') || undefined,
+      guard: parts.length > 0,
+    };
   });
 
   // ── 時刻を進める ──
@@ -90,7 +101,10 @@ function create() {
     cancelAnimationFrame(frame);
     clearTimeout(backgroundTimer);
     frame = backgroundTimer = 0;
-    now.value = performance.now();
+    now.value = clockNow();
+    // スリープから戻ったときなど、終わりの setTimeout より先に時間を過ぎていたら、ここで知らせる。
+    if (timerPhase.value === 'running' && countdownLeft(countdown.value, now.value) <= 0)
+      return ring();
     if (!watchRunning.value && timerPhase.value !== 'running') return;
     if (active && document.visibilityState === 'visible') frame = requestAnimationFrame(tick);
     else backgroundTimer = window.setTimeout(tick, BACKGROUND_TICK);
@@ -105,18 +119,24 @@ function create() {
     if (current.phase !== 'running') return;
     endTimer = window.setTimeout(
       () => {
-        if (countdownLeft(countdown.value, performance.now()) > 0) scheduleEnd();
+        if (countdownLeft(countdown.value, clockNow()) > 0) scheduleEnd();
         else ring();
       },
-      Math.max(0, current.endsAt - performance.now()),
+      Math.max(0, current.endsAt - clockNow()),
     );
   }
 
+  /** タイマーの画面（「時間です」と「止める」）が見えているか。 */
+  const timerShown = () => active && mode.value === 'timer';
+
   function ring() {
+    if (countdown.value.phase !== 'running') return;
+    clearTimeout(endTimer);
+    endTimer = 0;
     countdown.value = ringCountdown(countdown.value);
     if (sound.value) alarm.ring();
-    // ほかのツールを開いている間は、どの画面にも出る知らせから止められるようにする。
-    if (!active)
+    // ほかのツールやストップウォッチを開いている間は、どの画面にも出る知らせから止められるようにする。
+    if (!timerShown())
       ringToast = toast('タイマーの時間です。', {
         duration: 0,
         action: { label: '止める', run: stopRinging },
@@ -134,14 +154,14 @@ function create() {
   // ── 操作 ──
 
   function toggleWatch() {
-    const at = performance.now();
+    const at = clockNow();
     watch.value = watchRunning.value
       ? pauseStopwatch(watch.value, at)
       : startStopwatch(watch.value, at);
     tick();
   }
   function lap() {
-    watch.value = lapStopwatch(watch.value, performance.now());
+    watch.value = lapStopwatch(watch.value, clockNow());
   }
   function resetWatch() {
     watch.value = stopwatchIdle();
@@ -151,11 +171,15 @@ function create() {
   function toggleTimer() {
     const current = countdown.value;
     if (current.phase === 'ringing') return stopRinging();
-    if (current.phase === 'running') countdown.value = pauseCountdown(current, performance.now());
-    else {
+    const at = clockNow();
+    if (current.phase === 'running') {
+      // 時間を過ぎてから終わりの処理より先に押されたら、残り 0 で止めずに時間切れにする。
+      if (countdownLeft(current, at) <= 0) return ring();
+      countdown.value = pauseCountdown(current, at);
+    } else {
       // 押した操作の中で、時間になったときに音を出せるようにしておく。
       alarm.prepare();
-      countdown.value = startCountdown(current, performance.now());
+      countdown.value = startCountdown(current, at);
     }
     scheduleEnd();
     tick();
@@ -288,7 +312,13 @@ function create() {
           value={value}
           onInput={(event) => onValue(Number(event.currentTarget.value))}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.isComposing) {
+            if (
+              event.key === 'Enter' &&
+              !event.isComposing &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey
+            ) {
               event.preventDefault();
               toggleTimer();
             }
@@ -402,12 +432,14 @@ function create() {
     active = visible;
     useEffect(() => {
       tick();
-      // 戻ってきたら、画面の「止める」で止められるため、知らせは閉じる。
-      if (visible && ringToast) {
+    }, [visible]);
+    // タイマーの画面に戻ってきたら、画面の「止める」で止められるため、知らせは閉じる。
+    useEffect(() => {
+      if (visible && mode.value === 'timer' && ringToast) {
         dismissToast(ringToast);
         ringToast = 0;
       }
-    }, [visible]);
+    }, [visible, mode.value]);
     const options: { value: Mode; label: JSX.Element }[] = [
       { value: 'stopwatch', label: <>ストップウォッチ{live(watchRunning.value)}</> },
       {

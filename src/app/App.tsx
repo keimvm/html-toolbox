@@ -10,7 +10,7 @@ import { allTools } from './registry';
 import { Home } from './Home';
 import toolboxIcon from './toolbox-icon.png';
 import type { ToolDefinition } from './tool';
-import { goHome, guarded, instances, route, routeRendered } from './workspace';
+import { goHome, guarded, instances, route, routeRendered, statuses } from './workspace';
 
 /** 1つのツールの不具合で、ほかのツールやホームを止めない。 */
 function Boundary({ tool, children }: { tool: ToolDefinition; children: ComponentChildren }) {
@@ -48,24 +48,35 @@ function setFavicon(href: string) {
   if (link.href !== href) link.href = href;
 }
 
+/**
+ * タブの題名とアイコン。ツールではそのツールのアイコン、保存していない作業があれば ● を付ける。
+ * ほかの画面で動き続けているもの（`ongoing`。タイマーの残り時間など）は、どの画面でも題名の先頭に出す。
+ * 状態が変わるたびに書き直すため、App 全体を描き直さないよう分けておく。
+ */
+function TabTitle({ tool }: { tool: ToolDefinition | undefined }) {
+  const status = tool ? instances.value.get(tool.id)?.status.value : undefined;
+  const ongoing = statuses.value
+    .filter((entry) => entry.tool !== tool && entry.status?.ongoing)
+    .map((entry) => `${entry.status!.ongoing} — `)
+    .join('');
+  useEffect(() => {
+    if (!tool) {
+      document.title = `${ongoing}toolbox ${versionLabel}`;
+      setFavicon(toolboxIcon);
+      return;
+    }
+    const name = status?.title ? `${status.title} — ${tool.name}` : tool.name;
+    document.title = `${status?.unsaved ? '● ' : ''}${ongoing}${name} — toolbox`;
+    setFavicon(tool.icon);
+  });
+  return null;
+}
+
 export function App() {
   const current = route.value;
   const first = useRef(true);
   const activeTool =
     current.kind === 'tool' ? allTools().find((tool) => tool.id === current.id) : undefined;
-  const status = activeTool ? instances.value.get(activeTool.id)?.status.value : undefined;
-
-  // タブの題名とアイコン。ツールではそのツールのアイコン、保存していない作業があれば ● を付ける。
-  useEffect(() => {
-    if (!activeTool) {
-      document.title = `toolbox ${versionLabel}`;
-      setFavicon(toolboxIcon);
-      return;
-    }
-    const name = status?.title ? `${status.title} — ${activeTool.name}` : activeTool.name;
-    document.title = `${status?.unsaved ? '● ' : ''}${name} — toolbox`;
-    setFavicon(activeTool.icon);
-  });
 
   // 画面を移ったら、移った先の見出しへフォーカスを移す（読み上げで場所が分かるように）。
   useLayoutEffect(() => {
@@ -119,6 +130,7 @@ export function App() {
           </section>
         );
       })}
+      <TabTitle tool={activeTool} />
       <Chooser />
       <About />
       <AskHost />

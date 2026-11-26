@@ -31,6 +31,8 @@ export interface Intent {
 export interface ToolStatus {
   /** タブの題名にツール名と並べて出すもの（開いているファイル名など）。 */
   title?: string;
+  /** ほかの画面にいる間も動き続けているものの短い表示（タイマーの残り時間など）。どの画面でもタブの題名の先頭に出す。 */
+  ongoing?: string;
   /** 作業中の内容の短い説明。ホームのタイルと切り替えのメニューに出す。 */
   summary?: string;
   /** 保存していない作業がある。 */

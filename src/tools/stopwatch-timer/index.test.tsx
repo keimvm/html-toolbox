@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolInstance } from '../../app/tool';
 
 const toastMock = vi.fn().mockReturnValue(1);
+const dismissMock = vi.fn();
 
 vi.mock('../../app/frame', () => ({
   ToolFrame: ({ children }: { children: ComponentChildren }) => <div>{children}</div>,
@@ -13,7 +14,11 @@ vi.mock('../../app/frame', () => ({
 
 vi.mock('../../ui/components', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../ui/components')>();
-  return { ...original, toast: (...args: unknown[]) => toastMock(...args) };
+  return {
+    ...original,
+    toast: (...args: unknown[]) => toastMock(...args),
+    dismissToast: (...args: unknown[]) => dismissMock(...args),
+  };
 });
 
 let stopwatchTimer: typeof import('./index').stopwatchTimer;
@@ -38,11 +43,11 @@ beforeEach(() => {
       'clearInterval',
       'requestAnimationFrame',
       'cancelAnimationFrame',
-      'performance',
       'Date',
     ],
   });
   toastMock.mockClear();
+  dismissMock.mockClear();
   host = document.createElement('div');
   document.body.append(host);
   instance = stopwatchTimer.create();
@@ -79,6 +84,21 @@ const advance = (ms: number) =>
 function chooseTimer() {
   act(() => host.querySelector<HTMLInputElement>('input[value="timer"]')!.click());
 }
+function chooseStopwatch() {
+  act(() => host.querySelector<HTMLInputElement>('input[value="stopwatch"]')!.click());
+}
+/** 1分のタイマーを始める。 */
+function startOneMinute() {
+  chooseTimer();
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('.swt-presets button')]
+      .find((element) => element.textContent === '1分')!
+      .click(),
+  );
+  act(() => button('スタート').click());
+}
+/** PC のスリープのように、刻み（setTimeout など）を進めずに時計だけを進める。 */
+const sleep = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 test('ストップウォッチ：計る・ラップ・一時停止・リセット', () => {
   expect(digits()).toBe('00:00.00');
@@ -107,7 +127,8 @@ test('ストップウォッチ：計る・ラップ・一時停止・リセッ�
 
 test('ストップウォッチ：Space で動かし、L でラップを取る。ほかのツールを開いている間は反応しない', () => {
   press(' ');
-  advance(1000);
+  // 表示の刻み（偽の requestAnimationFrame は 16ms ごと）が 1 秒を過ぎるまで進める。
+  advance(1100);
   press('l');
   expect(host.querySelectorAll('.swt-laps tbody tr')).toHaveLength(2);
   expect(instance.status.value.title).toBe('00:01');
@@ -179,4 +200,49 @@ test('タイマー：ほかのツールを開いている間に時間になっ�
   expect(options.action.label).toBe('止める');
   act(() => options.action.run());
   expect(instance.status.value).toMatchObject({ summary: undefined, guard: false });
+});
+
+test('タイマー：ストップウォッチを見ている間に時間になったら知らせを出し、タイマーに切り替えると閉じる', () => {
+  startOneMinute();
+  chooseStopwatch();
+  advance(60_000);
+  expect(toastMock).toHaveBeenCalledTimes(1);
+  expect(instance.status.value.summary).toBe('タイマー 時間です');
+  chooseTimer();
+  expect(dismissMock).toHaveBeenCalledWith(1);
+  expect(host.querySelector('.swt-ring')?.textContent).toBe('時間です');
+});
+
+test('タブの題名：ほかの画面でも出し、一時停止中の時間も出す', () => {
+  startOneMinute();
+  show(false);
+  advance(10_000);
+  expect(instance.status.value).toMatchObject({ title: '残り 00:50', ongoing: '残り 00:50' });
+  show(true);
+  act(() => button('一時停止').click());
+  expect(instance.status.value.title).toBe('一時停止 00:50');
+  // 動いているストップウォッチを、一時停止中のタイマーより優先する。
+  chooseStopwatch();
+  act(() => button('スタート').click());
+  advance(2000);
+  expect(instance.status.value.title).toBe('00:02');
+});
+
+test('タイマー：スリープから戻ったら、終わりの setTimeout を待たずに時間切れにする', () => {
+  startOneMinute();
+  show(false);
+  sleep(120_000);
+  // 見えていない間の書き直しの刻み（500ms）で気づく。
+  advance(500);
+  expect(instance.status.value.title).toBe('時間です');
+  expect(toastMock).toHaveBeenCalledTimes(1);
+});
+
+test('タイマー：時間を過ぎた直後に一時停止を押したら、残り 0 で止めずに時間切れにする', () => {
+  startOneMinute();
+  sleep(60_000);
+  act(() => button('一時停止').click());
+  expect(host.querySelector('.swt-ring')?.textContent).toBe('時間です');
+  act(() => button('止める').click());
+  expect(digits()).toBe('01:00');
 });

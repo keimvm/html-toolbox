@@ -12,10 +12,10 @@
 
 | 担当 | 技術 | 役割・採用理由 |
 | --- | --- | --- |
-| 画面・状態 | Preact ＋ `@preact/signals` ＋ toolbox 共通部品（`ToolFrame`・`Button`・`Segmented`・`toast`・`dismissToast`、`.tb-chip`・`.tb-input`・`kbd`） | 他ツールと同じ部品で作る。毎フレーム変わる数字は `computed` の文字列を JSX に直接置き、その文字だけを書き換える（画面全体を描き直さない） |
-| 時刻 | `performance.now()` | 単調に進み、PC の時計の変更に影響されない。刻みを数えず時刻の差で求めるため、間引かれても時間がずれない |
+| 画面・状態 | Preact ＋ `@preact/signals` ＋ toolbox 共通部品（`ToolFrame`・`Button`・`Segmented`・`toast`・`dismissToast`、`.tb-chip`・`.tb-input`・`kbd`）、ツールの状態の `ongoing`（ほかの画面でもタブの題名に出す） | 他ツールと同じ部品で作る。毎フレーム変わる数字は `computed` の文字列を JSX に直接置き、その文字だけを書き換える（画面全体を描き直さない） |
+| 時刻 | `Date.now()` | PC のスリープ中も進む。Mac の Chrome の `performance.now()` はスリープ中に止まり、スリープした分だけタイマーが遅れるため使わない（PC の時計の変更でずれることは受け入れる）。刻みを数えず時刻の差で求めるため、間引かれても時間がずれない |
 | 表示の刻み | `requestAnimationFrame`（見えている間）・`setTimeout`（500ms、見えていない間） | 見えている間は画面の更新に合わせて描き、見えていない間はホームのタイルとタブの題名だけを書き直す。`visibilitychange` で切り替える |
-| タイマーの終わり | 1回の `setTimeout`（終わる時刻まで） | 裏のタブで5分を超えると、Chrome はつなげた刻みのタイマーを1分ごとにまとめる（intensive throttling）。つなげない1回のタイマーは対象外のため、表示の刻みとは分けて待つ |
+| タイマーの終わり | 1回の `setTimeout`（終わる時刻まで）と、表示の刻みでの確かめ | 裏のタブで5分を超えると、Chrome はつなげた刻みのタイマーを1分ごとにまとめる（intensive throttling）。つなげない1回のタイマーは対象外のため、表示の刻みとは分けて待つ。`setTimeout` の待ち時間はスリープ中に進まない場合があるため、表示の刻みでも時間を過ぎていないか確かめる |
 | 音 | Web Audio API（`AudioContext`・`OscillatorNode`・`GainNode`） | 1つの発振器の音量を時間で上げ下げしてピピピッを作る。音のファイルを埋め込まず、外部の読み込みもない |
 | 点滅 | CSS アニメーション | `prefers-reduced-motion: reduce` で止める |
 | 自動テスト | Vitest（node・jsdom）と偽のタイマー（`performance`・`requestAnimationFrame`・`setTimeout` など） | 状態（`clock.test.ts`）と画面操作（`index.test.tsx`）を、実時間を待たずに確かめる |
