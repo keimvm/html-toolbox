@@ -102,8 +102,7 @@ function create() {
       label: () => 'ここにフォルダを置いて開く',
       onDrop: (dropped) => {
         if (dropped.folder) void app?.openFolderHandle(dropped.folder);
-        else if (dropped.hasFolder)
-          toast('フォルダは1つずつ置いてください。', { tone: 'error' });
+        else if (dropped.hasFolder) toast('フォルダは1つずつ置いてください。', { tone: 'error' });
         else
           toast('フォルダを置いて開いてください。ファイルの添付は本文へドロップしてください。', {
             tone: 'error',

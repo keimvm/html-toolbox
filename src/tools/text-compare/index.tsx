@@ -621,7 +621,8 @@ function create() {
                   if (inputsCollapsed.value) inputsCollapsed.value = false;
                   const delta = event.key === 'ArrowUp' ? -32 : 32;
                   const currentEl = rootElement?.querySelector<HTMLElement>('.tc-inputs');
-                  const base = inputsHeight.value ?? currentEl?.getBoundingClientRect().height ?? 220;
+                  const base =
+                    inputsHeight.value ?? currentEl?.getBoundingClientRect().height ?? 220;
                   inputsHeight.value = Math.max(120, Math.min(520, Math.round(base + delta)));
                 }
               }}
@@ -629,7 +630,9 @@ function create() {
               <button
                 type="button"
                 class="tc-splitter-toggle"
-                title={collapsed ? '入力欄を開いて編集する（E）' : '入力欄を畳んで結果を広く見る（E）'}
+                title={
+                  collapsed ? '入力欄を開いて編集する（E）' : '入力欄を畳んで結果を広く見る（E）'
+                }
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => (inputsCollapsed.value = !inputsCollapsed.value)}
               >
@@ -653,7 +656,10 @@ function create() {
                       {changes ? `${changes.toLocaleString()} か所` : '一致'}
                     </span>
                     {changes > 0 && view && (
-                      <DiffBalance removed={view.stats.removedCount} added={view.stats.addedCount} />
+                      <DiffBalance
+                        removed={view.stats.removedCount}
+                        added={view.stats.addedCount}
+                      />
                     )}
                   </>
                 )}
@@ -741,9 +747,7 @@ function create() {
                 <div
                   class="tc-review-progress"
                   aria-hidden="true"
-                  style={
-                    { '--tc-progress': reviewedCount / changes } as JSX.CSSProperties
-                  }
+                  style={{ '--tc-progress': reviewedCount / changes } as JSX.CSSProperties}
                 />
               )}
             </div>
@@ -947,7 +951,12 @@ function ShortcutHelp() {
     [`${modKey}+V`, '欄外で貼り付け（空いている欄へ）'],
   ];
   return (
-    <Menu label="キーボード操作の案内" icon="keyboard" buttonClass="tb-small" class="tc-shortcuts-menu">
+    <Menu
+      label="キーボード操作の案内"
+      icon="keyboard"
+      buttonClass="tb-small"
+      class="tc-shortcuts-menu"
+    >
       <div class="tb-menu-label">キーボード操作（入力欄の外）</div>
       <dl class="tc-shortcuts-list">
         {items.map(([keys, desc]) => (
@@ -1050,11 +1059,7 @@ function ChangeListPanel({
                   data-list-change={item.id}
                   class={`tc-list-item${isCurrent ? ' is-current' : ''}${isDone ? ' is-reviewed' : ''}`}
                 >
-                  <button
-                    type="button"
-                    class="tc-list-jump"
-                    onClick={() => onSelect(item.id)}
-                  >
+                  <button type="button" class="tc-list-jump" onClick={() => onSelect(item.id)}>
                     <span class="tc-list-meta">
                       <span class={`tc-list-kind is-${item.kind}`}>
                         {CHANGE_KIND_LABEL[item.kind]}
@@ -1075,7 +1080,11 @@ function ChangeListPanel({
                     type="button"
                     class="tc-list-check"
                     aria-pressed={isDone}
-                    aria-label={isDone ? `#${item.id + 1} の確認済みを外す` : `#${item.id + 1} を確認済みにする`}
+                    aria-label={
+                      isDone
+                        ? `#${item.id + 1} の確認済みを外す`
+                        : `#${item.id + 1} を確認済みにする`
+                    }
                     title={isDone ? '確認済みを外す' : '確認済みにする'}
                     onClick={() => onToggleReview(item.id)}
                   >
@@ -1534,15 +1543,13 @@ function SplitRow({
           {row.beforeNumber ?? ''}
         </span>
         <span class="tc-code">
-          {row.beforeParts === null ? (
-            '\u200b'
-          ) : row.beforeParts.length === 0 ? (
-            '\u200b'
-          ) : (
-            row.beforeParts.map((part, i) => (
-              <PartView key={i} part={part} current={current} reviewed={reviewed} />
-            ))
-          )}
+          {row.beforeParts === null
+            ? '\u200b'
+            : row.beforeParts.length === 0
+              ? '\u200b'
+              : row.beforeParts.map((part, i) => (
+                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
+                ))}
         </span>
       </div>
       <div class={`tc-cell is-${row.afterTone}`}>
@@ -1550,15 +1557,13 @@ function SplitRow({
           {row.afterNumber ?? ''}
         </span>
         <span class="tc-code">
-          {row.afterParts === null ? (
-            '\u200b'
-          ) : row.afterParts.length === 0 ? (
-            '\u200b'
-          ) : (
-            row.afterParts.map((part, i) => (
-              <PartView key={i} part={part} current={current} reviewed={reviewed} />
-            ))
-          )}
+          {row.afterParts === null
+            ? '\u200b'
+            : row.afterParts.length === 0
+              ? '\u200b'
+              : row.afterParts.map((part, i) => (
+                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
+                ))}
         </span>
       </div>
     </div>

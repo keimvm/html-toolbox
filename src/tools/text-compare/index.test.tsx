@@ -7,7 +7,13 @@ import type { ToolInstance } from '../../app/tool';
 import { loadDiff } from '../../engine/diff';
 
 vi.mock('../../app/frame', () => ({
-  ToolFrame: ({ children, actions }: { children: ComponentChildren; actions?: ComponentChildren }) => (
+  ToolFrame: ({
+    children,
+    actions,
+  }: {
+    children: ComponentChildren;
+    actions?: ComponentChildren;
+  }) => (
     <div>
       <div class="mock-actions">{actions}</div>
       {children}
@@ -67,7 +73,9 @@ afterEach(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 function setText(side: 'before' | 'after', value: string) {
-  const area = host.querySelector<HTMLTextAreaElement>(`textarea[aria-labelledby="tc-${side}-title"]`)!;
+  const area = host.querySelector<HTMLTextAreaElement>(
+    `textarea[aria-labelledby="tc-${side}-title"]`,
+  )!;
   act(() => {
     area.value = value;
     area.dispatchEvent(new InputEvent('input', { bubbles: true }));

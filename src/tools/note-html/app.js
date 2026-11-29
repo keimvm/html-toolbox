@@ -1078,8 +1078,7 @@ export function createApp(
           /* 本文を保持したまま保存失敗を案内する。 */
         }
       }
-      if (!disposed)
-        notify(`保存できませんでした。${errorMessage(error, '保存')}`, '再試行', save);
+      if (!disposed) notify(`保存できませんでした。${errorMessage(error, '保存')}`, '再試行', save);
     } finally {
       if (!disposed) {
         state.busy = '';

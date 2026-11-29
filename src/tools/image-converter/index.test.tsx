@@ -233,7 +233,9 @@ test.each(['fit', '1', '2'])(
       await vi.waitFor(() => expect(host.querySelector('.ic-meta-primary')).not.toBeNull());
       act(() => host.querySelector<HTMLInputElement>('input[value="compare"]')!.click());
       act(() => {
-        host.querySelector<HTMLInputElement>(`[aria-label="表示倍率"] input[value="${zoom}"]`)!.click();
+        host
+          .querySelector<HTMLInputElement>(`[aria-label="表示倍率"] input[value="${zoom}"]`)!
+          .click();
       });
       const before = host.querySelector<HTMLCanvasElement>('canvas.ic-compare-view')!;
       const after = host.querySelector<HTMLImageElement>('img.ic-compare-view')!;

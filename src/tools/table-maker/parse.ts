@@ -97,11 +97,7 @@ export function parseMarkdownTable(
   if (!allRows.length) return null;
 
   // 見出しなし出力（空のヘッダー行）だった場合は空行を省いて hasHeader=false として復元する。
-  if (
-    headRows.length === 1 &&
-    bodyRows.length > 0 &&
-    headRows[0]!.every((cell) => cell === '')
-  ) {
+  if (headRows.length === 1 && bodyRows.length > 0 && headRows[0]!.every((cell) => cell === '')) {
     return {
       rows: bodyRows,
       alignments: alignments.length ? alignments : undefined,
@@ -211,8 +207,14 @@ export function parseHtmlTable(html: string): ParsedTable | null {
 
       const rawColSpan = Number.parseInt(cell.getAttribute('colspan') ?? '1', 10);
       const rawRowSpan = Number.parseInt(cell.getAttribute('rowspan') ?? '1', 10);
-      const colSpan = Math.min(MAX_COLS - col, Math.max(1, Number.isNaN(rawColSpan) ? 1 : rawColSpan));
-      const rowSpan = Math.min(MAX_ROWS - r, Math.max(1, Number.isNaN(rawRowSpan) ? 1 : rawRowSpan));
+      const colSpan = Math.min(
+        MAX_COLS - col,
+        Math.max(1, Number.isNaN(rawColSpan) ? 1 : rawColSpan),
+      );
+      const rowSpan = Math.min(
+        MAX_ROWS - r,
+        Math.max(1, Number.isNaN(rawRowSpan) ? 1 : rawRowSpan),
+      );
       for (let dr = 0; dr < rowSpan; dr += 1) {
         for (let dc = 0; dc < colSpan; dc += 1) {
           if (dr === 0 && dc === 0) continue;

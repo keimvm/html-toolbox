@@ -122,7 +122,9 @@ test('セル入力・Tab 移動・揃え変更・見出し切替を行い、Mark
   clickButtonByTitle('B列を右揃えにする');
 
   // A2 へ移動して改行入りの文字を入力する。
-  const row2Cells = host.querySelectorAll('tbody tr')[1]!.querySelectorAll<HTMLElement>('td.tm-cell');
+  const row2Cells = host
+    .querySelectorAll('tbody tr')[1]!
+    .querySelectorAll<HTMLElement>('td.tm-cell');
   act(() => {
     row2Cells[0]!.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
   });
@@ -146,9 +148,9 @@ test('セル入力・Tab 移動・揃え変更・見出し切替を行い、Mark
   copyTextMock.mockClear();
   clickButtonByTitle('Markdown 形式で表をコピー');
   await vi.waitFor(() => expect(copyTextMock).toHaveBeenCalledTimes(1));
-  expect((copyTextMock.mock.calls[0] as [string])[0].startsWith('|  |  |  |\n| --- | ---: | --- |')).toBe(
-    true,
-  );
+  expect(
+    (copyTextMock.mock.calls[0] as [string])[0].startsWith('|  |  |  |\n| --- | ---: | --- |'),
+  ).toBe(true);
 });
 
 test('サンプル挿入・転置・行/列の移動・Undo/Redo・すべてクリアが破綻なく動く', () => {
@@ -197,7 +199,13 @@ test('TSV の貼り付けで行列が自動拡張され、非アクティブ時�
 
   act(() => {
     document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'm', ctrlKey: true, metaKey: true, shiftKey: true, bubbles: true }),
+      new KeyboardEvent('keydown', {
+        key: 'm',
+        ctrlKey: true,
+        metaKey: true,
+        shiftKey: true,
+        bubbles: true,
+      }),
     );
   });
   expect(copyTextMock).not.toHaveBeenCalled();

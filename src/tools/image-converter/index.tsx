@@ -398,8 +398,7 @@ function create() {
     const errors = items.length - usable.length;
     const total = ready.reduce((sum, item) => sum + item.result!.blob.size, 0);
     const original = usable.reduce((sum, item) => sum + item.file.size, 0);
-    const showFoot =
-      items.length > 1 || Boolean(notice.value) || waiting > 0 || errors > 0;
+    const showFoot = items.length > 1 || Boolean(notice.value) || waiting > 0 || errors > 0;
     const list = useRef<HTMLOListElement>(null);
     const current = editor.current.value;
     // 開いた画像が列の外にあれば、列の中だけを動かして見せる（画面全体は動かさない）。

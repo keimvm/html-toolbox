@@ -1482,7 +1482,10 @@ function create() {
                 value: 'images',
                 label: (
                   <>
-                    画像{content && imageCount > 0 ? <span class="pe-tab-count">{imageCount}</span> : null}
+                    画像
+                    {content && imageCount > 0 ? (
+                      <span class="pe-tab-count">{imageCount}</span>
+                    ) : null}
                   </>
                 ),
               },
@@ -2021,11 +2024,7 @@ function create() {
                   画像変換で全ページを画像にする
                 </MenuItem>
                 <MenuSeparator />
-                <MenuItem
-                  icon="x"
-                  class="pe-menu-danger"
-                  onClick={() => void closeDocument()}
-                >
+                <MenuItem icon="x" class="pe-menu-danger" onClick={() => void closeDocument()}>
                   閉じる
                 </MenuItem>
               </Menu>

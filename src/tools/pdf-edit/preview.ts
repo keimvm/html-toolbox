@@ -85,15 +85,14 @@ export function hitElement(
     const { x: left, y: top, width, height } = element.bounds;
     const padX = width < MIN_HIT_SPAN ? (MIN_HIT_SPAN - width) / 2 : 0;
     const padY = height < MIN_HIT_SPAN ? (MIN_HIT_SPAN - height) / 2 : 0;
-    if (
-      x < left - padX ||
-      x > left + width + padX ||
-      y < top - padY ||
-      y > top + height + padY
-    )
+    if (x < left - padX || x > left + width + padX || y < top - padY || y > top + height + padY)
       continue;
     const area = Math.max(0, width) * Math.max(0, height);
-    if (!best || area < bestArea - 1e-9 || (Math.abs(area - bestArea) <= 1e-9 && element.index > best.index)) {
+    if (
+      !best ||
+      area < bestArea - 1e-9 ||
+      (Math.abs(area - bestArea) <= 1e-9 && element.index > best.index)
+    ) {
       best = element;
       bestArea = area;
     }

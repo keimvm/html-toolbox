@@ -43,7 +43,9 @@ export function normalizeTable(table: TableData): TableData {
     return align === 'center' || align === 'right' ? align : 'left';
   });
   const sourceRows =
-    table.rows.length > 0 ? table.rows.slice(0, MAX_ROWS) : [Array.from({ length: colCount }, () => '')];
+    table.rows.length > 0
+      ? table.rows.slice(0, MAX_ROWS)
+      : [Array.from({ length: colCount }, () => '')];
   const rows = sourceRows.map((row) =>
     Array.from({ length: colCount }, (_, col) => normalizeNewlines(row[col] ?? '')),
   );
@@ -177,13 +179,7 @@ export function deleteRow(table: TableData, index: number): TableData {
 }
 
 export function moveRow(table: TableData, from: number, to: number): TableData {
-  if (
-    from === to ||
-    from < 0 ||
-    to < 0 ||
-    from >= table.rows.length ||
-    to >= table.rows.length
-  ) {
+  if (from === to || from < 0 || to < 0 || from >= table.rows.length || to >= table.rows.length) {
     return table;
   }
   const rows = [...table.rows];
@@ -206,24 +202,14 @@ export function insertCol(
     'left',
     ...table.alignments.slice(index),
   ];
-  const rows = table.rows.map((cells) => [
-    ...cells.slice(0, index),
-    '',
-    ...cells.slice(index),
-  ]);
+  const rows = table.rows.map((cells) => [...cells.slice(0, index), '', ...cells.slice(index)]);
   return { table: { ...table, rows, alignments }, insertedAt: index, limited: false };
 }
 
 export function deleteCol(table: TableData, index: number): TableData {
   if (table.alignments.length <= 1 || index < 0 || index >= table.alignments.length) return table;
-  const alignments = [
-    ...table.alignments.slice(0, index),
-    ...table.alignments.slice(index + 1),
-  ];
-  const rows = table.rows.map((cells) => [
-    ...cells.slice(0, index),
-    ...cells.slice(index + 1),
-  ]);
+  const alignments = [...table.alignments.slice(0, index), ...table.alignments.slice(index + 1)];
+  const rows = table.rows.map((cells) => [...cells.slice(0, index), ...cells.slice(index + 1)]);
   return { ...table, rows, alignments };
 }
 

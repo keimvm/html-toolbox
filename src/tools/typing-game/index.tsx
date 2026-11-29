@@ -494,9 +494,7 @@ function create() {
                 }}
                 class="tb-input tg-text"
                 aria-labelledby="tg-sample-title"
-                placeholder={
-                  '練習したい文章を貼り付け（テキストファイルのドロップも可）'
-                }
+                placeholder={'練習したい文章を貼り付け（テキストファイルのドロップも可）'}
                 spellcheck={false}
                 autocomplete="off"
                 hidden={current !== 'setup'}

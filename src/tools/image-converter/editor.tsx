@@ -769,8 +769,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const point = pointOf(event);
     const before = snapshot(item.edits);
     const handle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle as
-      | Handle
-      | undefined;
+      Handle | undefined;
     const kind = tool.value;
     if (kind === 'crop') {
       startCrop(point, handle, before);
@@ -1159,7 +1158,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
               確定）
             </li>
             <li>
-              <kbd>{modKey}+Z</kbd> 戻す　<kbd>{modKey}+C</kbd> コピー　<kbd>{modKey}+S</kbd> 保存
+              <kbd>{modKey}+Z</kbd> 戻す{'　'}
+              <kbd>{modKey}+C</kbd> コピー{'　'}
+              <kbd>{modKey}+S</kbd> 保存
             </li>
           </ul>
         </div>
@@ -1364,7 +1365,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             ))}
           </div>
         )}
-        {deletable && (colorable || sizable) && <span class="ic-float-divider" aria-hidden="true" />}
+        {deletable && (colorable || sizable) && (
+          <span class="ic-float-divider" aria-hidden="true" />
+        )}
         {deletable && (
           <IconButton
             icon="trash"
@@ -1788,7 +1791,10 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
               <span>
                 画質
                 {forcesJpeg && (
-                  <span class="ic-tag" title="形式が自動でも、画質を 100% 未満にすると JPEG で保存します">
+                  <span
+                    class="ic-tag"
+                    title="形式が自動でも、画質を 100% 未満にすると JPEG で保存します"
+                  >
                     JPEG
                   </span>
                 )}

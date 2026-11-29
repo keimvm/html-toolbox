@@ -122,7 +122,9 @@
   font-size: 12px;
   font-weight: 600;
   user-select: none;
-  transition: background-color var(--tb-transition), color var(--tb-transition);
+  transition:
+    background-color var(--tb-transition),
+    color var(--tb-transition);
 }
 
 .tm-corner {
@@ -213,7 +215,9 @@
   background: transparent;
   color: var(--tb-muted);
   cursor: pointer;
-  transition: background-color var(--tb-transition), color var(--tb-transition);
+  transition:
+    background-color var(--tb-transition),
+    color var(--tb-transition);
 }
 .tm-add-col-btn:hover:not(:disabled) {
   background: var(--tb-tint);

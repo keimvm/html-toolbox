@@ -255,7 +255,8 @@ function create() {
           </Button>
         </div>
         <p class="swt-hint">
-          <kbd>Space</kbd> スタート・一時停止　<kbd>L</kbd> ラップ
+          <kbd>Space</kbd> スタート・一時停止{'　'}
+          <kbd>L</kbd> ラップ
         </p>
         {rows.length > 0 && (
           <div class="swt-laps-frame">
@@ -419,7 +420,8 @@ function create() {
           時間になったら音を鳴らす
         </label>
         <p class="swt-hint">
-          <kbd>Space</kbd> スタート・一時停止　<kbd>Esc</kbd> 音を止める
+          <kbd>Space</kbd> スタート・一時停止{'　'}
+          <kbd>Esc</kbd> 音を止める
         </p>
       </section>
     );
