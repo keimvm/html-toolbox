@@ -29,6 +29,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: 依存取得・整形・lint・テスト・ビルド・配布物のテスト
         run: node scripts/toolbox.mjs check
 

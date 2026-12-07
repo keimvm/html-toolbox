@@ -24,13 +24,16 @@ toolbox は、全ツールを1つの HTML に入れた1つのアプリです。�
 | `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip の作成（Node.js の標準機能だけ） |
 | `scripts/cdp.mjs` | `file://` の画面を確かめるための、Chrome を操作する小さな道具（自動テストには含めない） |
 | `tests/dist/` | ビルドした配布物のテスト |
-| `.github/workflows/` | `check.yml`（3 OS の総合検証。リリースの公開時と手動実行のみ）、`release.yml`（リリースの公開で Check を呼んでから検証・ビルドし zip を添付） |
+| `.github/workflows/` | `ci.yml`（PR と main への push で Linux の総合検証。集約ゲート `gate` が必須チェック）、`check.yml`（3 OS の総合検証。リリースの公開時と手動実行のみ）、`release.yml`（リリースの公開で Check を呼んでから検証・ビルドし zip を添付） |
+| `.factory/` | factory の採用記録（`adoption.yaml`）と、方針・スキル・検査のスナップショット。運用方針は [project.md](project.md) |
 
 `tools/` には、作り直す前の構成で作った検証画像などが Git 管理外で残っている場合があります。使いません。
 
 ## 開発する
 
 Node.js（`.node-version`、24.21.0 以降）と pnpm（`package.json` の `packageManager`）を使います。依存関係は直下の `package.json` に1つにまとめ、版を固定しています。
+
+総合検証は factory の採用記録の検査（`.factory/checks/adoption-record/check.py`）も実行するため、[uv](https://docs.astral.sh/uv/) も入れておきます。
 
 差分（タイピングゲーム・文章比較）は Rust で書いた WebAssembly のため、[rustup](https://rustup.rs/) で Rust も入れておきます。開発サーバー・テスト・ビルドのどれでも、Vite の起動時に `vite/rust.ts` が cargo でビルドします。Rust の版と target（wasm32-unknown-unknown）はクレートの `rust-toolchain.toml` で固定していて、初回に rustup が自動で入れます。出力（`target/`）は Git 管理外です。
 
@@ -49,7 +52,7 @@ pnpm dev
 | --- | --- | --- |
 | テスト | `node scripts/toolbox.mjs test` | 依存取得と単体テスト（`src/**/*.test.*`・`scripts/*.test.mjs`）。ビルドはしない |
 | ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版を付けたビルド・zip 作成。テスト・lint はしない |
-| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check` |
+| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・採用記録の検査・`git diff --check` |
 | 検証付きの zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版を付けてビルドし zip を作る。GitHub には公開しない |
 
 `package.json` のスクリプトも直接使えます：`pnpm test`（単体テスト）、`pnpm test:dist`（ビルド済みの配布物のテスト。ビルドは始めない）、`pnpm build`（型チェックとビルド。版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`（総合検証）、`pnpm format`（整形）。整形は Prettier（printWidth 100）で、Markdown・`fixtures/`・`designs/` は対象外です。
@@ -149,10 +152,11 @@ await b.close();
 
 | 契機 | 内容 |
 | --- | --- |
+| PR、main への push | ci（`ci.yml`）：Linux で総合検証（`node scripts/toolbox.mjs check`）。集約ゲート `gate` が、検証の失敗・skip・中断をすべて不合格にする |
 | Check の「Run workflow」（手動） | Linux・macOS・Windows で総合検証（`node scripts/toolbox.mjs check`） |
 | リリースの公開 | Check と同じ3 OS の総合検証が成功したあと、Linux で版番号を検査し、総合検証・版を付けたビルド・zip 作成を行い、リリースに `toolbox-<版>.zip` を添付 |
 
-push・PR では CI を動かしません。公開前に GitHub 上で確かめたいときは、Check を手動で実行します。push・PR で Check が動かないため、ブランチ保護の必須チェックには Check を指定しません。
+main への変更は PR 経由とし、ruleset で `gate` を必須チェックにしています（[project.md のマージ・反映方針](project.md#マージ反映方針)）。3 OS の Check は PR では動かさないため必須チェックに指定しません。OS に依存する変更やリリースの前は、Check を手動で実行します。
 
 pnpm は `pnpm/action-setup` が `packageManager` の版を、Node.js は `.node-version` を使います。Rust は GitHub のランナーにある rustup が、クレートの `rust-toolchain.toml` の版と target を入れます（GitHub 上では未確認）。
 
