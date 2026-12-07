@@ -1,0 +1,48 @@
+# factory の CI 雛形（.factory/adoption.yaml）を具体化したもの。
+# PR と main への push で、必要な検証（node scripts/toolbox.mjs check）を Linux だけで実行する。
+# 3 OS の検証は check.yml（リリースの公開時と手動実行）が行う。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: 依存取得・整形・lint・テスト・ビルド・配布物のテスト・採用記録の検査
+        run: node scripts/toolbox.mjs check
+
+  # 必須チェックにはこのjobを指定する。needsの全結果がsuccessの場合だけ合格する。
+  # 検査を追加したら needs にも追加する。
+  # 条件付きの検査は、jobをskipさせず、job内で対象外と判定した理由を出力して成功させる。
+  gate:
+    if: always()
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null

@@ -33,6 +33,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: 版番号が日付形式か確認
         run: node scripts/toolbox.mjs check-version "$VERSION"
       - name: 検証・版を付けたビルド・zip の作成
