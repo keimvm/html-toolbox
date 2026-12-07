@@ -5,6 +5,7 @@
 """check.py の単体テスト。実行: uv run test_check.py"""
 
 import copy
+import io
 import sys
 import tempfile
 import unittest
@@ -156,6 +157,29 @@ class MainTest(unittest.TestCase):
             record.parent.mkdir()
             record.write_text("assets: [", encoding="utf-8")
             self.assertEqual(check.main(["--repo-root", tmp]), 2)
+
+    def test_output_does_not_depend_on_console_encoding(self):
+        # Windows の既定の出力（cp1252）でも、判定結果を書けずに失敗しない。
+        buffer = io.BytesIO()
+        original = sys.stdout
+        sys.stdout = io.TextIOWrapper(buffer, encoding="cp1252")
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "Makefile").touch()
+                (root / ".factory" / "docs").mkdir(parents=True)
+                (root / ".factory" / "docs" / "software-factory-design.md").touch()
+                (root / "docs").mkdir()
+                (root / "docs" / "project.md").touch()
+                (root / ".factory" / "adoption.yaml").write_text(
+                    check.yaml.safe_dump(RECORD), encoding="utf-8"
+                )
+                self.assertEqual(check.main(["--repo-root", tmp]), 0)
+            sys.stdout.flush()
+            output = buffer.getvalue().decode("utf-8")
+        finally:
+            sys.stdout = original
+        self.assertIn("OK:", output)
 
 
 if __name__ == "__main__":
