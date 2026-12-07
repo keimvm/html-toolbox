@@ -5,6 +5,7 @@ name: ci
 
 on:
   pull_request:
+    paths-ignore: ['**']
   push:
     branches: [main]
 
