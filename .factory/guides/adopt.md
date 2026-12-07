@@ -64,7 +64,7 @@ git -C "$FACTORY" archive "${SHA}:templates/base" | tar -x -C "$TEMPLATES"
 | `AGENTS.md` | 読む順序、作業境界、コマンドの正本、採用したスキルへの相対リンク。採用しなかったスキルの行は削除する |
 | `docs/project.md` | プレースホルダーを現行の内容に置き換える。該当しない節は理由を書く |
 | コマンドの正本 | 準備・起動・軽い検証・必要な検証の入口を定義する。必要な検証から `uv run .factory/checks/adoption-record/check.py` を呼ぶ |
-| `.github/workflows/ci.yml` | `<必要な検証の入口コマンド>` を正本の入口に置き換え、必要なランタイムの準備を追加する。検証の実装をCI内だけに書かない |
+| `.github/workflows/ci.yml` | `<必要な検証の入口コマンド>` を正本の入口に置き換え、必要なランタイムの準備を追加する。検証の実装をCI内だけに書かない。既存のworkflow（リリース等）が同じ入口を呼ぶ場合は、そちらにも `uv` 等の準備を加える |
 | `.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md` | 既存の雛形があれば、目的・受入条件・影響・検証・判断点を記録できるかを確認して再利用する |
 
 ## 4. 採用記録を作る

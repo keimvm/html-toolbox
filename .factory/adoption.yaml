@@ -3,7 +3,7 @@
 schema_version: 1
 factory:
   repository: 'https://github.com/keimvm/factory'
-  commit: '77d6fe8d52f004c83eaf04375f0416273aae235c'
+  commit: 'a26e4b9b7c30824f7d5228b9ae4997340622e65b'
   release: null # タグがある場合に記載
 command_source: 'scripts/toolbox.mjs'
 
