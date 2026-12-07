@@ -45,6 +45,18 @@ export function lapRows(laps: readonly number[]): LapRow[] {
     .reverse();
 }
 
+/**
+ * ラップのコピー用の文章。見出しの行と、古い順のラップを、タブ区切り・改行区切りで並べる（表計算ソフトに貼れる）。
+ * 時間は画面と同じ形（0.01 秒まで、切り捨て）で書く。ラップがなければ空文字。
+ */
+export function lapsText(laps: readonly number[]): string {
+  if (laps.length === 0) return '';
+  const rows = lapRows(laps)
+    .reverse()
+    .map((row) => [row.number, formatStopwatch(row.split), formatStopwatch(row.total)].join('\t'));
+  return [['ラップ', '区間', '合計'].join('\t'), ...rows].join('\n') + '\n';
+}
+
 // ── タイマー ──
 
 /** idle：時間を決める、running：動いている、paused：一時停止、ringing：時間になった。 */

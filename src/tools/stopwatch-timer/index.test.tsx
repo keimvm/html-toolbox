@@ -6,6 +6,9 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolInstance } from '../../app/tool';
 
 const toastMock = vi.fn().mockReturnValue(1);
+const copyTextMock = vi.fn();
+
+vi.mock('../../lib/clipboard', () => ({ copyText: (text: string) => copyTextMock(text) }));
 const dismissMock = vi.fn();
 
 vi.mock('../../app/frame', () => ({
@@ -48,6 +51,7 @@ beforeEach(() => {
   });
   toastMock.mockClear();
   dismissMock.mockClear();
+  copyTextMock.mockReset();
   host = document.createElement('div');
   document.body.append(host);
   instance = stopwatchTimer.create();
@@ -123,6 +127,39 @@ test('ストップウォッチ：計る・ラップ・一時停止・リセッ�
   expect(digits()).toBe('00:00.00');
   expect(host.querySelector('.swt-laps')).toBeNull();
   expect(instance.status.value.guard).toBe(false);
+});
+
+test('ストップウォッチ：取ったラップを古い順にコピーする。計っている途中の区間は入れない', async () => {
+  const copyButton = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (element) => element.textContent === 'ラップをコピー',
+    );
+  expect(copyButton()).toBeUndefined();
+  act(() => button('スタート').click());
+  advance(1000);
+  act(() => button('ラップ').click());
+  advance(2000);
+  act(() => button('ラップ').click());
+  advance(500);
+  copyTextMock.mockResolvedValue(true);
+  await act(async () => copyButton()!.click());
+  expect(copyTextMock).toHaveBeenCalledTimes(1);
+  const [header, first, second, ...rest] = (copyTextMock.mock.calls[0]![0] as string).split('\n');
+  expect(header).toBe('ラップ\t区間\t合計');
+  expect(first).toMatch(/^1\t00:01\.\d\d\t00:01\.\d\d$/);
+  expect(second).toMatch(/^2\t00:0[12]\.\d\d\t00:03\.\d\d$/);
+  expect(rest).toEqual(['']);
+  expect(toastMock).toHaveBeenLastCalledWith('ラップをコピーしました。', { tone: 'success' });
+  // 止めた後もコピーでき、書き込めなければ知らせる。
+  act(() => button('一時停止').click());
+  copyTextMock.mockResolvedValue(false);
+  await act(async () => copyButton()!.click());
+  expect(toastMock).toHaveBeenLastCalledWith(
+    'コピーできませんでした。クリップボードの権限を確認してください。',
+    { tone: 'error' },
+  );
+  act(() => button('リセット').click());
+  expect(copyButton()).toBeUndefined();
 });
 
 test('ストップウォッチ：Space で動かし、L でラップを取る。ほかのツールを開いている間は反応しない', () => {

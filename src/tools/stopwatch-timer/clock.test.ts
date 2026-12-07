@@ -6,6 +6,7 @@ import {
   formatStopwatch,
   joinDuration,
   lapRows,
+  lapsText,
   lapStopwatch,
   MAX_DURATION,
   pauseCountdown,
@@ -42,6 +43,16 @@ test('ラップは動いている間だけ取り、区間と合計を新しい�
     { number: 2, split: 1800, total: 3000 },
     { number: 1, split: 1200, total: 1200 },
   ]);
+});
+
+test('ラップのコピー用の文章は、見出しと古い順のラップをタブ区切りで並べる', () => {
+  expect(lapsText([])).toBe('');
+  expect(lapsText([1234, 3000, 3_723_450])).toBe(
+    'ラップ\t区間\t合計\n' +
+      '1\t00:01.23\t00:01.23\n' +
+      '2\t00:01.76\t00:03.00\n' +
+      '3\t1:02:00.45\t1:02:03.45\n',
+  );
 });
 
 test('タイマーは終わる時刻から残りを求め、一時停止で残りを持ち越す', () => {

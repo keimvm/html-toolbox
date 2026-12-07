@@ -1,11 +1,12 @@
 // タイマー。ラップ付きのストップウォッチと、時間になると音と表示で知らせるタイマー。
 // 時間は刻みを数えず時刻の差（Date.now()）で求め、画面が見えている間だけ毎フレーム描き直す。
-// ほかのツールに移っても、タブが裏にあっても動き続ける。計った時間・ラップ・決めた時間は保存しない。
+// ほかのツールに移っても、タブが裏にあっても動き続ける。計った時間・ラップ・決めた時間は保存しない（ラップはコピーできる）。
 import { batch, computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { ToolDefinition } from '../../app/tool';
+import { copyText } from '../../lib/clipboard';
 import { isEditable } from '../../lib/platform';
 import { Button, dismissToast, Segmented, toast } from '../../ui/components';
 import { createAlarm } from './alarm';
@@ -16,6 +17,7 @@ import {
   formatStopwatch,
   joinDuration,
   lapRows,
+  lapsText,
   lapStopwatch,
   pauseCountdown,
   pauseStopwatch,
@@ -167,6 +169,13 @@ function create() {
     watch.value = stopwatchIdle();
     tick();
   }
+  /** 取ったラップを古い順にコピーする。計っている途中の区間は入れない。 */
+  async function copyLaps() {
+    if (await copyText(lapsText(watch.value.laps)))
+      toast('ラップをコピーしました。', { tone: 'success' });
+    else
+      toast('コピーできませんでした。クリップボードの権限を確認してください。', { tone: 'error' });
+  }
 
   function toggleTimer() {
     const current = countdown.value;
@@ -286,6 +295,11 @@ function create() {
               </tbody>
             </table>
           </div>
+        )}
+        {rows.length > 0 && (
+          <Button size="small" icon="copy" onClick={copyLaps}>
+            ラップをコピー
+          </Button>
         )}
       </section>
     );
