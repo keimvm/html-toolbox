@@ -33,8 +33,6 @@ toolbox は、全ツールを1つの HTML に入れた1つのアプリです。�
 
 Node.js（`.node-version`、24.21.0 以降）と pnpm（`package.json` の `packageManager`）を使います。依存関係は直下の `package.json` に1つにまとめ、版を固定しています。
 
-総合検証は factory の採用記録の検査（`.factory/checks/adoption-record/check.py`）も実行するため、[uv](https://docs.astral.sh/uv/) も入れておきます。
-
 差分（タイピングゲーム・文章比較）は Rust で書いた WebAssembly のため、[rustup](https://rustup.rs/) で Rust も入れておきます。開発サーバー・テスト・ビルドのどれでも、Vite の起動時に `vite/rust.ts` が cargo でビルドします。Rust の版と target（wasm32-unknown-unknown）はクレートの `rust-toolchain.toml` で固定していて、初回に rustup が自動で入れます。出力（`target/`）は Git 管理外です。
 
 ```bash

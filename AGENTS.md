@@ -29,7 +29,7 @@
 
 ## factory の方針
 
-- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。共通の最低条件は [.factory/docs/software-factory-design.md](.factory/docs/software-factory-design.md) の第2章（`SF-01`〜`SF-10`）、採用した版と例外は [.factory/adoption.yaml](.factory/adoption.yaml) を読む。
+- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。共通の最低条件は factory の共通方針 [.factory/docs/policy.md](.factory/docs/policy.md) の第2章（`SF-01`〜`SF-10`）、採用した版と例外は [.factory/adoption.yaml](.factory/adoption.yaml) を読む。
 - `.factory/` の `docs/`・`guides/`・`skills/`・`checks/` は factory のスナップショットで、直接編集しない。更新は [.factory/guides/update.md](.factory/guides/update.md) に従う。
 - 保護対象（`docs/project.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。
 - スキルは自動で読み込まれない場合、ファイルを明示して読む。

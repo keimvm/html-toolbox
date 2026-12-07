@@ -1,5 +1,5 @@
 # factory の CI 雛形（.factory/adoption.yaml）を具体化したもの。
-# PR と main への push で、必要な検証（node scripts/toolbox.mjs check）を Linux だけで実行する。
+# PR と main への push で、必要な検証（node scripts/toolbox.mjs check）と factory の採用記録の検査を Linux だけで実行する。
 # 3 OS の検証は check.yml（リリースの公開時と手動実行）が行う。
 name: ci
 
@@ -28,16 +28,26 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: 依存取得・整形・lint・テスト・ビルド・配布物のテスト・採用記録の検査
+      - name: 依存取得・整形・lint・テスト・ビルド・配布物のテスト
         run: node scripts/toolbox.mjs check
+
+  # factoryの構成検査（採用記録の形式・例外の期限）。アプリの必要な検証には含めず、Linuxでだけ実行する。
+  adoption-record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run .factory/checks/adoption-record/check.py
 
   # 必須チェックにはこのjobを指定する。needsの全結果がsuccessの場合だけ合格する。
   # 検査を追加したら needs にも追加する。
   # 条件付きの検査は、jobをskipさせず、job内で対象外と判定した理由を出力して成功させる。
   gate:
     if: always()
-    needs: [verify]
+    needs: [verify, adoption-record]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

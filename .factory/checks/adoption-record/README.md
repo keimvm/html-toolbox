@@ -1,12 +1,12 @@
 # adoption-record
 
-採用記録 `.factory/adoption.yaml` の形式要件を検査する（`SF-10`、設計書 5.3・10.3）。
+採用記録 `.factory/adoption.yaml` の形式要件を検査する（`SF-10`、[共通方針](../../docs/policy.md) 5.3・10.3）。
 
-> 状態：factory内の単体テストのみ実施。適用先での利用は未検証。
+> 状態：factory内の単体テストに加え、html-toolbox の総合検証（Linux・macOS・Windows）で実行している。アプリの検証から分けた別のjobでの実行（雛形の CI）は未検証。
 
 ## 実行
 
-適用先リポジトリのルートで実行する。
+適用先リポジトリのルートで実行する。PRのCIでは雛形の `adoption-record` job が実行し、`gate` に含める。アプリの必要な検証の入口からは呼ばない（共通方針 4.2）。導入・更新・診断では、同じコマンドを直接実行する。
 
 ```sh
 uv run .factory/checks/adoption-record/check.py
