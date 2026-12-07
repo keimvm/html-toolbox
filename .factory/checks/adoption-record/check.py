@@ -155,6 +155,10 @@ def validate(record, root: Path, today: date) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows の既定の出力（cp1252 等）では日本語を書けず、合否と無関係に失敗するため UTF-8 にそろえる。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="適用先リポジトリのルート")
     parser.add_argument(
