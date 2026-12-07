@@ -158,7 +158,7 @@ await b.close();
 
 main への変更は PR 経由とし、ruleset で `gate` を必須チェックにしています（[project.md のマージ・反映方針](project.md#マージ反映方針)）。3 OS の Check は PR では動かさないため必須チェックに指定しません。OS に依存する変更やリリースの前は、Check を手動で実行します。
 
-pnpm は `pnpm/action-setup` が `packageManager` の版を、Node.js は `.node-version` を使います。Rust は GitHub のランナーにある rustup が、クレートの `rust-toolchain.toml` の版と target を入れます（GitHub 上では未確認）。
+pnpm は `pnpm/action-setup` が `packageManager` の版を、Node.js は `.node-version` を使います。Rust は GitHub のランナーにある rustup が、クレートの `rust-toolchain.toml` の版と target を入れます。2026.11.29.2 のリリース（[Release の実行](https://github.com/keimvm/html-toolbox/actions/runs/46267477501)）で、3 OS の Check と Linux のビルドが GitHub 上で成功しています。
 
 ## GitHub に版を公開する
 
@@ -203,6 +203,5 @@ node scripts/toolbox.mjs build 2026.10.18
 ## 未確認のこと
 
 - 会社の PC（Windows・Edge、Mac・Chrome）で、ネットにつながない状態で zip を解凍し、`file://` でホームと全ツールが動くこと。最小の対応版（Chrome・Edge 129）そのもの。
-- GitHub 上での Check・Release ワークフローの実行（Rust の WebAssembly のビルドを含む）。
 
 検証の結果は [verification.md](verification.md) を参照してください。
