@@ -72,7 +72,8 @@ gh api --method POST repos/{owner}/{repo}/rulesets --input ruleset.json
 gh api repos/{owner}/{repo}/rulesets/{ruleset_id}   # 反映された値を確認する
 ```
 
-- 必須チェックの発行元を限定する場合は、`required_status_checks` の各要素に `integration_id` を加える。値は、実際のチェックの発行元から確認する：`gh api repos/{owner}/{repo}/commits/{sha}/check-runs --jq '.check_runs[] | {name, app: .app.id}'`。
+- 必須チェックの発行元を限定する場合は、`required_status_checks` の各要素に `integration_id` を加える。値は、実際のチェックの発行元から確認する：`gh api repos/{owner}/{repo}/commits/{sha}/check-runs --jq '.check_runs[] | {name, app: .app.id}'`。GitHub Actions は `15368` だった（2026-12-07、html-toolbox）。
+- 必須チェックのjobは、rulesetを作る前に一度実行しておく。実行前でも設定はできるが、チェック名と発行元を実物で確認できない。
 - 発行元の限定は、実行された検証定義の信頼性とは別の確認である（設計書 8.3）。
 - 単独管理者本人による設定解除までは防げない。この範囲は保証に含めない。
 
@@ -84,10 +85,13 @@ gh api repos/{owner}/{repo}/rulesets/{ruleset_id}   # 反映された値を確�
 | ---- | ------------ | ---- |
 | 正常な変更のPR | 集約ゲートが成功し、マージできる | A-03 |
 | 検証が失敗するPR | マージできない | A-04 |
-| 検査jobを削除、または `needs` から外したPR | 保護対象の変更として管理者の確認へ進む。集約ゲートだけでは検出できない | A-05 |
+| 検査jobの実行内容を空にする、または検査を `needs` から外して別の検査を残すPR | 集約ゲートは成功し、マージできてしまう。保護対象の変更として管理者が確認する | A-05 |
+| `needs` を空にしたPR | 集約ゲートが失敗する（`length > 0`） | A-04 |
 | 検査jobがskipされるPR | 集約ゲートが失敗する | A-04 |
+| 実行中の検査を中断（`gh run cancel`）したPR | 集約ゲートは `if: always()` で実行され、失敗する | A-04 |
 | workflowが起動しないPR（トリガー条件から外れる等） | 必須チェックが未報告のままマージできない | A-04 |
 | 既定ブランチへの直接push | 拒否される | A-06 |
+| 管理者の強制マージ（`gh pr merge --admin`） | bypassが空なら拒否される。管理者はrulesetを編集できるため、迂回不能の根拠にはしない | A-06 |
 | 開発主体によるruleset変更の試行 | 拒否される | A-06 |
 
 阻止を確認できなかった項目は「強制を実証済み」としない。例外として記録するか、手動で補う範囲として明記する。
