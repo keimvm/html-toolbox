@@ -1,8 +1,8 @@
 # 更新ガイド
 
-適用先が採用しているfactoryの版を新しい版へ更新する手順（[設計書](../docs/software-factory-design.md) 10.2）。**旧採用版、新しいfactory版、適用先の現状**の三つを比較する。エージェントは [factory-configure](../skills/factory-configure/SKILL.md) から使う。
+適用先が採用しているfactoryの版を新しい版へ更新する手順（[共通方針](../docs/policy.md) 10.2）。**旧採用版、新しいfactory版、適用先の現状**の三つを比較する。エージェントは [factory-configure](../skills/factory-configure/SKILL.md) から使う。
 
-> 状態：未検証。最初の更新PR（B-02）の結果を受けて改訂する。
+> 状態：html-toolbox の更新PR（B-02）で使用した（2026-12-07）。結果は factory の検証記録（`docs/validation.md`。適用先へは配布しない）。
 
 ## factory側の準備
 
@@ -20,7 +20,7 @@ OLD=<.factory/adoption.yaml の factory.commit>
 NEW=$(git -C "$FACTORY" rev-parse <新しく採用するコミットまたはタグ>)
 ```
 
-以下の `<snapshotのsource>` は、採用記録で `management: snapshot` とした資材の `source` を空白区切りで並べたものに置き換える。
+以下の `<snapshotのsource>` は、採用記録で `management: snapshot` とした資材の `source` を空白区切りで並べたものに置き換える。変数にまとめる場合、zsh は `$SRC` を単語分割しないため、配列（`SRC=(guides skills/repo-design …)` と `"${SRC[@]}"`）を使う。
 
 ### 1. 変更内容を確認する
 

@@ -33,8 +33,6 @@ toolbox は、全ツールを1つの HTML に入れた1つのアプリです。�
 
 Node.js（`.node-version`、24.21.0 以降）と pnpm（`package.json` の `packageManager`）を使います。依存関係は直下の `package.json` に1つにまとめ、版を固定しています。
 
-総合検証は factory の採用記録の検査（`.factory/checks/adoption-record/check.py`）も実行するため、[uv](https://docs.astral.sh/uv/) も入れておきます。
-
 差分（タイピングゲーム・文章比較）は Rust で書いた WebAssembly のため、[rustup](https://rustup.rs/) で Rust も入れておきます。開発サーバー・テスト・ビルドのどれでも、Vite の起動時に `vite/rust.ts` が cargo でビルドします。Rust の版と target（wasm32-unknown-unknown）はクレートの `rust-toolchain.toml` で固定していて、初回に rustup が自動で入れます。出力（`target/`）は Git 管理外です。
 
 ```bash
@@ -52,7 +50,7 @@ pnpm dev
 | --- | --- | --- |
 | テスト | `node scripts/toolbox.mjs test` | 依存取得と単体テスト（`src/**/*.test.*`・`scripts/*.test.mjs`）。ビルドはしない |
 | ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版を付けたビルド・zip 作成。テスト・lint はしない |
-| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・採用記録の検査・`git diff --check` |
+| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check`。factory の採用記録の検査は含めない（[project.md の必要な検証](project.md#必要な検証)） |
 | 検証付きの zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版を付けてビルドし zip を作る。GitHub には公開しない |
 
 `package.json` のスクリプトも直接使えます：`pnpm test`（単体テスト）、`pnpm test:dist`（ビルド済みの配布物のテスト。ビルドは始めない）、`pnpm build`（型チェックとビルド。版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`（総合検証）、`pnpm format`（整形）。整形は Prettier（printWidth 100）で、Markdown・`fixtures/`・`designs/` は対象外です。

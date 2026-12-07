@@ -28,8 +28,8 @@ RECORD = {
     "command_source": "Makefile",
     "assets": [
         {
-            "source": "docs/software-factory-design.md",
-            "target": ".factory/docs/software-factory-design.md",
+            "source": "docs/policy.md",
+            "target": ".factory/docs/policy.md",
             "management": "snapshot",
         },
         {
@@ -58,7 +58,7 @@ class ValidateTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for path in ("Makefile", ".factory/docs/software-factory-design.md", "docs/project.md"):
+        for path in ("Makefile", ".factory/docs/policy.md", "docs/project.md"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             (self.root / path).touch()
         self.record = copy.deepcopy(RECORD)
@@ -168,7 +168,7 @@ class MainTest(unittest.TestCase):
                 root = Path(tmp)
                 (root / "Makefile").touch()
                 (root / ".factory" / "docs").mkdir(parents=True)
-                (root / ".factory" / "docs" / "software-factory-design.md").touch()
+                (root / ".factory" / "docs" / "policy.md").touch()
                 (root / "docs").mkdir()
                 (root / "docs" / "project.md").touch()
                 (root / ".factory" / "adoption.yaml").write_text(

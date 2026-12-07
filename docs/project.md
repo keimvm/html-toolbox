@@ -29,7 +29,8 @@ factory（[採用記録](../.factory/adoption.yaml)）の最低条件に対す�
 ## 必要な検証
 
 - 軽い検証（開発中）：`node scripts/toolbox.mjs test`（単体テスト）。
-- 必要な検証（PR）：`node scripts/toolbox.mjs check`。整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check`・採用記録の検査。CI の `ci.yml` が PR と main への push で Linux だけ実行し、集約ゲート `gate` が必須チェック。
+- 必要な検証（PR）：`node scripts/toolbox.mjs check`。整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check`。CI の `ci.yml` が PR と main への push で Linux だけ実行し、集約ゲート `gate` が必須チェック。
+- factory の構成検査：採用記録の検査（`.factory/checks/adoption-record/check.py`）は、アプリの検証に含めず `ci.yml` の `adoption-record` job（Linux）で実行し、`gate` の `needs` に入れる。手元で確かめるときは [uv](https://docs.astral.sh/uv/) で `uv run .factory/checks/adoption-record/check.py`。
 - 影響に応じた追加検証：OS・ブラウザーに依存する変更とリリース前は、Check（3 OS、手動実行）を GitHub で実行する。画面の変更は `scripts/cdp.mjs` で `file://` の表示を確かめる。会社の PC での確認は [development.md の未確認のこと](development.md#未確認のこと)。
 - 無人の修正処理の上限：使わない。
 
@@ -42,9 +43,10 @@ factory（[採用記録](../.factory/adoption.yaml)）の最低条件に対す�
 ## マージ・反映方針
 
 - 統合経路：PR経由。必須チェック：`gate`（`ci.yml` の集約ゲート）。
-- 自動マージ：無効（変更対象から独立した判定・権限を実証するまで有効にしない）。
-- GitHub の保護設定：既定ブランチの ruleset `default-branch`（削除・強制 push の禁止、PR必須、`gate` 必須、bypass なし）。通過・阻止の確認結果は factory の検証記録に残す。
-- 開発・検証主体の権限：CI の `GITHUB_TOKEN` は読み取りだけ（`release.yml` の添付 job だけ `contents: write`）。エージェントは keimvm の `gh` 認証（管理権限あり）で動くため、管理権限を分離できていない。この範囲は[採用記録](../.factory/adoption.yaml)の例外を参照。
+- 必要な承認：エージェントが作るPRは keimvm の承認1件を必須にし、承認後に push があれば承認を無効にする。keimvm が作るPRは自分で承認できないため、`gate` の成功後に管理者として承認の条件だけを迂回してマージする。
+- 自動マージ：無効（変更対象から独立した判定・権限を実証するまで有効にしない。自動マージ機能の無効化だけでは通常のマージは止まらないため、承認を必須にする）。
+- GitHub の保護設定：既定ブランチの ruleset `default-branch`（削除・強制 push の禁止、PR必須、`gate` 必須、bypass なし）と `default-branch-approval`（承認1件、push で承認を無効化、管理者のロールだけPRでの迂回可）。通過・阻止の確認結果は factory の検証記録に残す。
+- 開発・検証主体の権限：CI の `GITHUB_TOKEN` は読み取りだけ（`release.yml` の添付 job だけ `contents: write`）。エージェント専用のユーザー `factory-agent` で動くエージェントは GitHub App の認証で、作業ブランチへの push と PR の作成はできるが、ruleset の変更、CI 定義の push、承認のないマージはできない。keimvm のユーザーで動くエージェントは keimvm の `gh` 認証（管理権限あり）を使えるため、管理権限を分離できていない。この範囲は[採用記録](../.factory/adoption.yaml)の例外を参照。
 
 ## 環境
 

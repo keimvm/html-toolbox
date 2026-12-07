@@ -1,16 +1,16 @@
-# factoryの採用記録（SF-10）。項目の意味は .factory/docs/software-factory-design.md の 5.3・10.3 を参照。
+# factoryの採用記録（SF-10）。項目の意味は .factory/docs/policy.md の 5.3・10.3 を参照。
 # 秘密情報の値は書かない。環境や担当者などの現行情報は docs/project.md に置く。
 schema_version: 1
 factory:
   repository: 'https://github.com/keimvm/factory'
-  commit: '8356918666db6cdd00cfebf8154b6267f7a46f2f'
+  commit: '5063761fa342969689d24eeb8b36cf9ca34e4b6d'
   release: null # タグがある場合に記載
 command_source: 'scripts/toolbox.mjs'
 
 # 採用した資材だけを残す。snapshot は原本保持、project は適用先で編集する。
 assets:
-  - source: docs/software-factory-design.md
-    target: .factory/docs/software-factory-design.md
+  - source: docs/policy.md
+    target: .factory/docs/policy.md
     management: snapshot
   - source: guides
     target: .factory/guides
@@ -58,7 +58,7 @@ local_changes:
     change: 要件・設計・コマンドの節を既存文書（docs/requirements.md、software-requirements.md、software-stack.md、development.md）への参照にした
     reason: 同じ事実を複数文書の正本にしないため
   - asset: templates/base/.github/workflows/ci.yml
-    change: Node.js・pnpm・uv の準備を加え、node scripts/toolbox.mjs check を呼ぶ。既存の check.yml（3 OS、手動とリリース時）は残す
+    change: verify に Node.js・pnpm の準備を加え、node scripts/toolbox.mjs check を呼ぶ。既存の check.yml（3 OS、手動とリリース時）は残す
     reason: PR では Linux だけで必要な検証を行い、OS 依存の確認はリリース前の Check に任せるため
 
 # 該当する最低条件を満たせない場合に記録する。「該当しない」は例外ではない。
@@ -71,16 +71,16 @@ local_changes:
 #   review_by: 2027-01-31 # 期限。または review_when: <具体的な再検討条件>
 exceptions:
   - condition: SF-06
-    scope: エージェントが keimvm の gh 認証（リポジトリの管理権限）で動き、ruleset の変更・無効化ができる
-    reason: 個人アカウントのリポジトリで、エージェント用に権限を絞った認証を用意していない。エージェントの誤操作で保護設定が外れ得る
-    mitigation: AGENTS.md で GitHub の設定変更を指示時だけに限る。自動マージは無効。ruleset の状態を factory-configure の診断で確認する
+    scope: keimvm の macOS ユーザーで動くエージェントが keimvm の gh 認証（リポジトリの管理権限）を使え、ruleset の変更・無効化と、承認の ruleset の迂回ができる
+    reason: エージェント専用の認証（GitHub App keimvm-factory-agent）と実行環境（factory-agent）は用意したが、日常のエージェントはまだ移していない。管理者の認証で動くエージェントの誤操作で保護設定が外れ得る
+    mitigation: AGENTS.md で GitHub の設定変更を指示時だけに限る。自動マージは無効。factory-agent で動くエージェントの PR は人間の承認なしにマージできない（default-branch-approval）。ruleset の状態を factory-configure の診断で確認する
     decided_by: keimvm（2026-12-07 の導入の作業指示時。例外の内容は導入PRで確認を依頼）
     evidence: docs/project.md の「マージ・反映方針」
-    review_when: エージェント用に権限を絞ったトークン（fine-grained PAT 等）を用意したとき
+    review_when: 日常のエージェントを factory-agent（GitHub App の認証）へ移し、権限の分離を日常の運用で確認したとき
   - condition: SF-05
     scope: 保護対象（CI定義・実行入口・必須検査）を変えるPRを、通常の変更と機械的に区別していない
     reason: 一人で作成・確認するため、レビュー必須やCODEOWNERSで止められない。ゲートを弱める変更が gate を通過し得る
-    mitigation: PR雛形の確認欄と docs/project.md の保護対象の一覧で、管理者が差分を確認してマージする。自動マージは無効
+    mitigation: PR雛形の確認欄と docs/project.md の保護対象の一覧で、管理者が差分を確認してマージする。自動マージは無効。エージェント（factory-agent）が作るPRは、管理者の承認がマージの条件
     decided_by: keimvm（2026-12-07 の導入の作業指示時。例外の内容は導入PRで確認を依頼）
     evidence: docs/project.md の「人間判断と保護対象」
     review_when: 独立した判定（別主体のレビューや保護対象の差分を止める仕組み）を用意したとき
