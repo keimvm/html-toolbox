@@ -175,10 +175,10 @@ flowchart TD
 - **CI ランナーのツール版**：pnpm は `pnpm/action-setup` が `packageManager` を、Node.js は `.node-version` を、Rust はランナーの `rustup` が `rust-toolchain.toml` を参照して版を揃える。2026.11.29.2 のリリース（[Release 実行](https://github.com/keimvm/html-toolbox/actions/runs/46267477501)）で 3 OS Check と Linux ビルド・添付の成功を確認済み。
 - **マージ方針と GitHub ruleset（現状）**：
   - `main` への統合は PR 経由のみ。自動マージは無効（変更対象から独立した判定・権限を実証するまで有効にしない）。
-  - 既定ブランチの ruleset：`default-branch`（削除・強制 push 禁止、PR 必須、`gate` 必須チェック、bypass なし）と `default-branch-approval`（承認 1 件、push で承認無効化、管理者ロールのみ PR での迂回可）。3 OS の `Check` は PR で動かさないため必須チェックにはしない。
-  - エージェント作成 PR は keimvm の承認 1 件を必須とする。keimvm 自身が作成した PR は自己承認できないため、`gate` 成功後に管理者として承認条件のみ迂回してマージする。
+  - `default-branch` は既定ブランチの削除・強制 push を禁止し、PR 経由の統合と必須チェック `gate` の成功を全員に求める。3 OS の `Check` は手動実行とリリース時に使う。
+  - エージェント作成分を含め、すべての PR でレビュー承認は任意とする。承認専用の `default-branch-approval` は無効。マージ権限があれば、`gate` の成功後に自分の PR も通常の操作でマージできる。
 - **実行主体の権限境界**：
-  - 専用ユーザー `factory-agent` で動くエージェント：GitHub App 認証により作業ブランチ push と PR 作成のみ可能。ruleset 変更・CI 定義の push・未承認マージは不可。
+  - 専用ユーザー `factory-agent` で動くエージェント：GitHub App 認証で作業ブランチへの push と PR 作成を行う。ruleset の変更や CI 定義の push はできない。
   - keimvm ユーザーで動くエージェント：手元の `gh` 認証（管理権限）を使えるため、現状は管理権限を分離できていない（ルールと人間確認で補う）。
 - **人間判断が必要な変更と保護対象**：
   - **判断者の判断が必要**：公開範囲、依存の追加、利用者データ（フォルダ・IndexedDB・`localStorage`）の形式・保存先変更、CSP 緩和。
@@ -214,4 +214,3 @@ flowchart TD
 
 - **ローカル実行エージェントの管理権限未分離（現状の制約）**：keimvm ユーザーで動くエージェントは手元の `gh` 管理権限を利用できる状態にある。専用ユーザー（`factory-agent`）経由へ完全移行するか、現行の人間確認運用を続けるかは運用負荷を見て判断する。
 - **9 ツール構成での配布サイズ・起動時間および Rust 差分 WASM の実行時間（未計測）**：起動時間・配布サイズの実測は 2026-10-18（6 ツール時点）のものであり、現在の 9 ツールでの再計測と Rust 差分 WASM の計算時間計測は未実施。体感劣化や問題が出た時点で `scripts/cdp.mjs` 等で計測する。
-- **GitHub ruleset の設定状態（文書記録ベース）**：`default-branch`・`default-branch-approval` の設定方針は反映済みとして運用しているが、本設計書整理時点（2026-12-09）での GitHub API による再照会は実施していない。設定変更時や異常時はリポジトリ管理者が GitHub 管理画面・API で確認する。
