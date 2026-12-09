@@ -37,7 +37,7 @@
 
 ## PDF の処理
 
-PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で行う。Worker は最初に PDF を扱うときに作り、PDFium の WASM と日本語フォントは配布物の末尾から取り出す（[toolbox の技術構成](../../../../docs/software-stack.md#1つの-html-にまとめる仕組み)）。
+PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で行う。Worker は最初に PDF を扱うときに作り、PDFium の WASM と日本語フォントは配布物の末尾から取り出す（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。
 
 - **PDF → 画像**：PDF編集と同じく、エンジンの公開 API（`openDocumentBuffer`・`renderPageRaw`）でページを 200 dpi 相当で描画し、Worker の `OffscreenCanvas` で PNG にして一覧に加える。フォントを含まない日本語は、エンジンのフォントの代替（`fontFallback`）で Noto Sans JP を使う。
 - **画像 → PDF**：PDFium の `FPDF_CreateNewDocument`・`FPDFPage_New`・`FPDFPageObj_NewImageObj`・`FPDFImageObj_SetMatrix`・`FPDFPage_InsertObject`・`FPDFPage_GenerateContent` と、EmbedPDF が PDFium に加えた `EPDFImageObj_SetJpeg`（JPEG をそのまま DCTDecode で入れる）・`EPDFImageObj_SetPng`（PNG を展開して Flate で入れる、透過は SMask）を使い、`PDFiumExt_SaveAsCopy` で保存する。ページの大きさは画像に合わせる（1 px = 0.75 pt、一辺 14,400 pt まで）。

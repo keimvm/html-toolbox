@@ -1,12 +1,12 @@
 # エージェント向け作業ガイド
 
-- 最初に [README.md](README.md)、[開発・リリース手順](docs/development.md)、`docs/` の要件を読む。各ツールの作業では、`src/tools/<id>/` にある README・AGENTS.md にも従う。ツールの AGENTS.md には、このガイドに加えるそのツール固有の約束だけを書く。
+- 最初に [README.md](README.md)、[開発・リリース手順](docs/development.md)、[全体の要求](docs/requirements.md)、[設計方針](docs/system-design.md)を読む。各ツールの作業では、`src/tools/<id>/` にある README・AGENTS.md にも従う。ツールの AGENTS.md には、このガイドに加えるそのツール固有の約束だけを書く。
 - 応答・説明・画面文言・コミットメッセージは日本語で書く。
 
 ## 文書
 
 - 直下の README はツールを使う人向けにする。開発・検証・ツール追加・リリースの手順は `docs/development.md` を正本とし、ほかの文書では繰り返さずリンクする。
-- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。検証記録と企画書（`requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
+- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。直下の `docs/requirements.md` は全体の要求、`docs/system-design.md` は全体の設計方針（技術構成・配布・データ・開発運用・復旧）の正本として更新する。各ツールの検証記録と企画書（`src/tools/<id>/docs/` の `verification.md`・`VERIFICATION.md`・`requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
 
 ## 実装
 
@@ -25,15 +25,9 @@
 - 指示された操作に応じ、テストは `node scripts/toolbox.mjs test`、ローカルビルドは `node scripts/toolbox.mjs build <版>`、総合検証は `node scripts/toolbox.mjs check`、検証付きの zip 作成は `release <版>` を使う（[コマンド](docs/development.md#コマンド)）。どれも全ツールを対象にする。
 - ローカル版は今日の日付（例：`2026.10.03`）とし、同日中は枝番を付けず上書きする。配布物は自動で作り直さない。
 - コミットを指示されたら、日本語のメッセージで作成する。push・マージ・GitHub のリリース公開も指示時のみ行う（[GitHub に版を公開する](docs/development.md#github-に版を公開する)）。
-- Playwright スキル・CLI はユーザーが明示的に使用を指示した場合だけ使う。`file://` での画面の確認には、Node.js 標準だけで Chrome を操作する `scripts/cdp.mjs` を使える（[画面を確かめる](docs/development.md#画面を確かめる)）。自動テスト（模擬 API を含む）、ローカル HTTP、`file://`、完全オフライン、対象 OS・ブラウザーでの確認を区別し、未実施の確認は検証記録に残す。
+- Playwright スキル・CLI はユーザーが明示的に使用を指示した場合だけ使う。`file://` での画面の確認には、Node.js 標準だけで Chrome を操作する `scripts/cdp.mjs` を使える（[画面を確かめる](docs/development.md#画面を確かめる)）。自動テスト（模擬 API を含む）、ローカル HTTP、`file://`、完全オフライン、対象 OS・ブラウザーでの確認を区別し、未実施の確認は該当ツールの検証記録、または全体に関わるものは `docs/system-design.md` に残す。
 
-## factory の方針
+## 開発運用
 
-- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。共通の最低条件は factory の共通方針 [.factory/docs/policy.md](.factory/docs/policy.md) の第2章（`SF-01`〜`SF-10`）、採用した版と例外は [.factory/adoption.yaml](.factory/adoption.yaml) を読む。
-- `.factory/` の `docs/`・`guides/`・`skills/`・`checks/` は factory のスナップショットで、直接編集しない。更新は [.factory/guides/update.md](.factory/guides/update.md) に従う。
-- 保護対象（`docs/project.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。
-- スキルは自動で読み込まれない場合、ファイルを明示して読む。
-  - [repo-design](.factory/skills/repo-design/SKILL.md) — リポジトリ・検証・開発運用を設計する。
-  - [factory-configure](.factory/skills/factory-configure/SKILL.md) — 決めた方針を適用し、診断・修復・更新する。
-  - [decision-review](.factory/skills/decision-review/SKILL.md) — 変更に対して、人間が判断するための材料を作る。
-  - [incident-recovery](.factory/skills/incident-recovery/SKILL.md) — 障害時に復旧方法を選び、復旧と整合性確認を支援する。
+- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/system-design.md](docs/system-design.md#開発検証統合運用) を正本とする。
+- 保護対象（`docs/system-design.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。

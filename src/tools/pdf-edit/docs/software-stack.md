@@ -99,7 +99,7 @@ ViteにはWorkerを埋め込む機能があり、EmbedPDFにはWebAssemblyのデ
 ## toolbox の1つのアプリへの移行と要素の削除（2026-10-18）
 
 - toolbox を1つのアプリに作り直したのに合わせ、PDF の処理を画像変換と共有の PDF エンジン（`src/engine/pdf/`）にした。旧 `src/pdf/runtime.ts` と画像変換の処理を合わせたもの（`runtime.ts`）で、全ツールが同じ Worker を使う。ページは `{ sourceId, sourceIndex, rotation }` で指し、要素の種類は英語の名前（`text`・`path`・`image`・`shading`・`form`・`other`）で返す。文書 id は `crypto.randomUUID()` で作り、ツールの間で重ならないようにする。
-- PDFium の WASM と日本語フォントは、`?url&inline` で JavaScript に入れる形をやめ、toolbox の配布物の末尾に gzip で置いて Worker の中で展開する（[toolbox の技術構成](../../../../docs/software-stack.md#1つの-html-にまとめる仕組み)）。文書を読み終える前に取り出すと途中までのデータになるため、PDF エンジンは文書を読み終えてから Worker に渡す（再読み込み直後の復元で起きた不具合を直した）。
+- PDFium の WASM と日本語フォントは、`?url&inline` で JavaScript に入れる形をやめ、toolbox の配布物の末尾に gzip で置いて Worker の中で展開する（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。文書を読み終える前に取り出すと途中までのデータになるため、PDF エンジンは文書を読み終えてから Worker に渡す（再読み込み直後の復元で起きた不具合を直した）。
 - ページの並び・回転・取り消し（`editor.ts`）、倍率とスクロールに合わせた選択（`preview.ts`）、復元用データ（`session-store.ts`）は旧コードとテストを移した。画面は Preact の部品で作り直した。
 - 復元用データは、配置 URL ではなく固定のキー（DB `toolbox-pdf-edit`）で持ち、版をまたいで読めるようにした。旧版の記録（DB `pdf-edit-session`）は読まない。
 - **要素の削除**：[RFP](RFP.md) の「扱うもの」にありながら初版で保留していた、画像・図形・文字などの要素の削除を足した。PDFium の公開 API（`FPDF_ImportPages` で対象のページだけを新しい文書へ写し、`FPDFPage_RemoveObject`・`FPDFPageObj_Destroy` で要素を除き、`FPDFPage_GenerateContent` で内容を作り直して保存）で、要素を除いた1ページの PDF を作り、新しい元の文書として開いてページを差し替える。元の PDF は変わらず、取り消し・復元・保存はページの差し替えだけで済む。対象はページ直下の要素で、グループ（Form XObject）は中身ごと取り除く。Markdown 変換と OCR は引き続き扱わない。

@@ -4,7 +4,7 @@
 
 ## 選定に関わる制約
 
-- toolbox 共通の制約（[要件の制約](../../../../docs/software-requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
+- toolbox 共通の制約（[要件の制約](../../../../docs/requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
 - 貼った文章・結果・確認状態は保存しない。外部へも送らない。
 
 ## 採用する技術

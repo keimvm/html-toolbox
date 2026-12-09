@@ -65,4 +65,4 @@
 
 ## 制約
 
-- toolbox 共通の制約（[toolbox の要件](../../../../docs/software-requirements.md#制約)）に従う。
+- toolbox 共通の制約（[toolbox の要件](../../../../docs/requirements.md#制約)）に従う。
