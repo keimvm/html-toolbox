@@ -25,7 +25,6 @@ toolbox は、全ツールを1つの HTML に入れた1つのアプリです。�
 | `scripts/cdp.mjs` | `file://` の画面を確かめるための、Chrome を操作する小さな道具（自動テストには含めない） |
 | `tests/dist/` | ビルドした配布物のテスト |
 | `.github/workflows/` | `ci.yml`（PR と main への push で Linux の総合検証。集約ゲート `gate` が必須チェック）、`check.yml`（3 OS の総合検証。リリースの公開時と手動実行のみ）、`release.yml`（リリースの公開で Check を呼んでから検証・ビルドし zip を添付） |
-| `.factory/` | factory の採用記録（`adoption.yaml`）と、方針・スキル・検査のスナップショット。運用方針は [project.md](project.md) |
 
 `tools/` には、作り直す前の構成で作った検証画像などが Git 管理外で残っている場合があります。使いません。
 
@@ -50,7 +49,7 @@ pnpm dev
 | --- | --- | --- |
 | テスト | `node scripts/toolbox.mjs test` | 依存取得と単体テスト（`src/**/*.test.*`・`scripts/*.test.mjs`）。ビルドはしない |
 | ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版を付けたビルド・zip 作成。テスト・lint はしない |
-| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check`。factory の採用記録の検査は含めない（[project.md の必要な検証](project.md#必要な検証)） |
+| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check` |
 | 検証付きの zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版を付けてビルドし zip を作る。GitHub には公開しない |
 
 `package.json` のスクリプトも直接使えます：`pnpm test`（単体テスト）、`pnpm test:dist`（ビルド済みの配布物のテスト。ビルドは始めない）、`pnpm build`（型チェックとビルド。版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`（総合検証）、`pnpm format`（整形）。整形は Prettier（printWidth 100）で、Markdown・`fixtures/`・`designs/` は対象外です。

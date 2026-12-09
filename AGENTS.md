@@ -27,13 +27,7 @@
 - コミットを指示されたら、日本語のメッセージで作成する。push・マージ・GitHub のリリース公開も指示時のみ行う（[GitHub に版を公開する](docs/development.md#github-に版を公開する)）。
 - Playwright スキル・CLI はユーザーが明示的に使用を指示した場合だけ使う。`file://` での画面の確認には、Node.js 標準だけで Chrome を操作する `scripts/cdp.mjs` を使える（[画面を確かめる](docs/development.md#画面を確かめる)）。自動テスト（模擬 API を含む）、ローカル HTTP、`file://`、完全オフライン、対象 OS・ブラウザーでの確認を区別し、未実施の確認は検証記録に残す。
 
-## factory の方針
+## 開発運用
 
-- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。共通の最低条件は factory の共通方針 [.factory/docs/policy.md](.factory/docs/policy.md) の第2章（`SF-01`〜`SF-10`）、採用した版と例外は [.factory/adoption.yaml](.factory/adoption.yaml) を読む。
-- `.factory/` の `docs/`・`guides/`・`skills/`・`checks/` は factory のスナップショットで、直接編集しない。更新は [.factory/guides/update.md](.factory/guides/update.md) に従う。
+- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。
 - 保護対象（`docs/project.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。
-- スキルは自動で読み込まれない場合、ファイルを明示して読む。
-  - [repo-design](.factory/skills/repo-design/SKILL.md) — リポジトリ・検証・開発運用を設計する。
-  - [factory-configure](.factory/skills/factory-configure/SKILL.md) — 決めた方針を適用し、診断・修復・更新する。
-  - [decision-review](.factory/skills/decision-review/SKILL.md) — 変更に対して、人間が判断するための材料を作る。
-  - [incident-recovery](.factory/skills/incident-recovery/SKILL.md) — 障害時に復旧方法を選び、復旧と整合性確認を支援する。
