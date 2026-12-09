@@ -97,7 +97,7 @@ toolbox 全体の要求の正本。全体の設計・技術構成・開発運用
 | ホームと全ツールの利用中に、外部サーバーへの通信や外部ファイルの読み込みが発生しない（反例） | 配布物テストで単一 HTML・CSP・参照先を検査し、オフラインのブラウザーでコンソールと通信ログの外部通信 0 件を確認する |
 | ダウンロード保存型のツールは元ファイルを上書きせず、フォルダ正本ツールも保存確定前に元ファイルを書き換えない（反例） | 画像変換・PDF編集での保存後に元ファイルが変わらないこと、プロンプト集・ローカルノートで未保存のまま閉じたときに元ファイルが変わらないことを確認する |
 | 1 つのツール内で描画エラーが起きても、ほかのツールやホームの操作が止まらない（反例） | ツール内でエラーが発生した際にエラー画面と「もう一度表示する」「ホームへ戻る」が出て、別ツールを引き続き開けることを確認する |
-| 配色・ホームの並び・背景の流れ・フォルダ記録・復元用データ・操作設定が新しい版（別フォルダの zip）でも引き継がれ、前の版へ戻しても既存データが壊れない | 異なる版の zip を同じブラウザープロファイルで順に開き、設定・記録の保持と切り戻し後の動作を確認する（[verification.md](verification.md)） |
+| 配色・ホームの並び・背景の流れ・フォルダ記録・復元用データ・操作設定が新しい版（別フォルダの zip）でも引き継がれ、前の版へ戻しても既存データが壊れない | 異なる版の zip を同じブラウザープロファイルで順に開き、設定・記録の保持と切り戻し後の動作を確認する（訓練実績は [system-design.md](system-design.md#リリース切り戻し復旧)） |
 | 会社の Windows PC（Edge）と Mac（Chrome）で、ネット未接続のまま zip 解凍からホーム・全ツールの主要操作まで動く | 会社支給の実機（Windows / Edge、Mac / Chrome）でオフライン確認を行う（※現状は未確認） |
 
 ## 制約
@@ -120,7 +120,6 @@ toolbox 全体の要求の正本。全体の設計・技術構成・開発運用
 
 - 設計方針・技術構成・開発運用・保護対象・復旧方針：[docs/system-design.md](system-design.md)
 - 開発・ビルド・リリース手順：[docs/development.md](development.md)
-- 検証記録・復旧訓練記録：[docs/verification.md](verification.md)
 - 利用者向け案内：[README.md](../README.md)
 - 各ツールの要求・仕様：`src/tools/<id>/docs/`（`software-requirements.md`・`SPEC.md`・`RFP.md`）
 - 配布物・保存処理の確認に参照した実装：[src/tools/index.ts](../src/tools/index.ts)、[src/app/App.tsx](../src/app/App.tsx)、[src/app/Home.tsx](../src/app/Home.tsx)、[src/app/frame.tsx](../src/app/frame.tsx)、[src/app/deliver.ts](../src/app/deliver.ts)、[src/tools/typing-game/shortcuts.tsx](../src/tools/typing-game/shortcuts.tsx)、[tests/dist/distribution.test.ts](../tests/dist/distribution.test.ts)

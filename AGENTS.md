@@ -6,7 +6,7 @@
 ## 文書
 
 - 直下の README はツールを使う人向けにする。開発・検証・ツール追加・リリースの手順は `docs/development.md` を正本とし、ほかの文書では繰り返さずリンクする。
-- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。直下の `docs/requirements.md` は全体の要求、`docs/system-design.md` は全体の設計方針（技術構成・配布・データ・開発運用・復旧）の正本として更新する。検証記録と各ツールの企画書（`src/tools/<id>/docs/` の `requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
+- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。直下の `docs/requirements.md` は全体の要求、`docs/system-design.md` は全体の設計方針（技術構成・配布・データ・開発運用・復旧）の正本として更新する。各ツールの検証記録と企画書（`src/tools/<id>/docs/` の `verification.md`・`VERIFICATION.md`・`requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
 
 ## 実装
 
@@ -25,7 +25,7 @@
 - 指示された操作に応じ、テストは `node scripts/toolbox.mjs test`、ローカルビルドは `node scripts/toolbox.mjs build <版>`、総合検証は `node scripts/toolbox.mjs check`、検証付きの zip 作成は `release <版>` を使う（[コマンド](docs/development.md#コマンド)）。どれも全ツールを対象にする。
 - ローカル版は今日の日付（例：`2026.10.03`）とし、同日中は枝番を付けず上書きする。配布物は自動で作り直さない。
 - コミットを指示されたら、日本語のメッセージで作成する。push・マージ・GitHub のリリース公開も指示時のみ行う（[GitHub に版を公開する](docs/development.md#github-に版を公開する)）。
-- Playwright スキル・CLI はユーザーが明示的に使用を指示した場合だけ使う。`file://` での画面の確認には、Node.js 標準だけで Chrome を操作する `scripts/cdp.mjs` を使える（[画面を確かめる](docs/development.md#画面を確かめる)）。自動テスト（模擬 API を含む）、ローカル HTTP、`file://`、完全オフライン、対象 OS・ブラウザーでの確認を区別し、未実施の確認は検証記録に残す。
+- Playwright スキル・CLI はユーザーが明示的に使用を指示した場合だけ使う。`file://` での画面の確認には、Node.js 標準だけで Chrome を操作する `scripts/cdp.mjs` を使える（[画面を確かめる](docs/development.md#画面を確かめる)）。自動テスト（模擬 API を含む）、ローカル HTTP、`file://`、完全オフライン、対象 OS・ブラウザーでの確認を区別し、未実施の確認は該当ツールの検証記録、または全体に関わるものは `docs/system-design.md` に残す。
 
 ## 開発運用
 

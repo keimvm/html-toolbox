@@ -2,7 +2,7 @@
 
 開発・保守・配布を行う人向けの手順です。利用方法は [README](../README.md) を参照してください。
 
-目的と要件は [requirements.md](requirements.md)、全体の設計方針（技術構成・配布物の作り・記録の置き場所・CI・保護設定・復旧方針・未確認事項）は [system-design.md](system-design.md)、過去の検証記録は [verification.md](verification.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
+目的と要件は [requirements.md](requirements.md)、全体の設計方針（技術構成・配布物の作り・記録の置き場所・CI・保護設定・復旧方針・未確認事項）は [system-design.md](system-design.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
 
 ## 構成
 
@@ -100,7 +100,7 @@ pnpm dev
 | `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`。開く・閉じる・描画・文字と要素の一覧・画像の取り出し・保存（結合と回転）・要素の削除・画像から PDF |
 | `src/engine/diff/` | `loadDiff()` で読み込み、`diffChars()`（コードポイント）・`diffTokens()`（行・書記素などの文字列の並び）・`diffCodes()`（数の並び）で同期で差分を取る。編集の数が最小で、期限（`timeout`）で打ち切ると `undefined` |
 
-- 配色は、ライトがアイボリーの地に深いエバーグリーン（`--tb-accent`）、ダークが黒に近い地にシャンパン色（同）です。真鍮色の `--tb-gold` は選択中の細い縁・区切りの短い線・フォーカス枠など細部の差し色に限ります。大きな見出しは OS の明朝体（`--tb-font-display`）です。
+- 配色は、ライトがアイボリーの地に深いエバーグリーン（`--tb-accent`）、ダークが黒に近い地にシャンパン色（同）です。真鍮色の `--tb-gold` は選択中の細い縁・区切りの短い線・フォーカス枠など細部の差し色に限ります（コントラスト目安：本文 14 以上、補助文字 4.9 以上、主色・リンク・警告色 5.5 以上、真鍮色はライトで 3.7 以上）。大きな見出しは OS の明朝体（`--tb-font-display`）です。
 - 色はすべて `light-dark()` で持ちます。切り替えボタンで選んだ配色は `:root[data-tb-theme]` で `color-scheme` を上書きします。ツールの CSS で `prefers-color-scheme` を使うと切り替えが効かないため、色は `--tb-*` か `light-dark()` で書きます。印刷と、ツールが書き出す文書は常にライトです。
 - 動きは控えめにし、`prefers-reduced-motion: reduce` では止めます（`theme.css` が全体で短くする）。
 - 1つの HTML に同居するため、ツールの CSS はクラス名に接頭辞（`pl-`・`ic-`・`pe-` など）を付けるか、ツールの枠のクラス（ローカルノートは `.nh`）の中に閉じます。`body` や `:root` に直接書きません。
@@ -147,7 +147,8 @@ GitHub の版は `2026.10.03` のような日付形式にします。同日の�
 ## ツールを追加する
 
 1. `src/tools/<id>/` を作る。`id` は英数字と `-` だけにする。
-2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png`（128×128、角丸のエバーグリーン地にアイボリーの図柄と真鍮色の差し色）を置く。画面は `ToolFrame` で包み、配色は `--tb-*`、部品は共通部品を使う。ファイルの受け取り・ダウンロード・確認は共通部品を使う。
+2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png` を置く。画面は `ToolFrame` で包み、配色は `--tb-*`、部品は共通部品を使う。ファイルの受け取り・ダウンロード・確認は共通部品を使う。
+   - アイコンの仕様：128×128 の PNG（8 bit、背景透過）。地はエバーグリーン（`#16302a`）の角丸正方形（キャンバスの 94%、角半径は一辺の約 20%、外側は透明。ホーム用の `src/app/toolbox-icon.png` のみ不透明な正方形）、図柄はアイボリー（`#f3ecdc`）、差し色は真鍮色（`#c7ab74`）。SVG を 512×512 で描いて ImageMagick（`magick`）の Lanczos 縮小や macOS 標準の `sips -Z 128` などで縮小して作り、新しい npm 依存は増やさない。
 3. 受け取れるもの（`intents`）を決める。ホームに置いた・貼り付けたものを受け取れるなら、`accepts` と `mayAccept` を書く。
 4. `src/tools/index.ts` に加える（この順にホームへ並ぶ）。新しい依存は直下の `package.json` に版を固定して加え、採用理由を [system-design.md](system-design.md#技術選定) に残す。
 5. テストは同じフォルダに `*.test.ts`（または `.tsx`・`.js`）で置く。直下の README に利用者向けの紹介を加え、ツールの README・AGENTS.md・`docs/` を書く。
@@ -166,4 +167,4 @@ node scripts/toolbox.mjs build 2026.10.18
 
 `out/toolbox-2026.10.18.zip` と、同じ中身のフォルダ（`out/toolbox-2026.10.18/index.html`）を作ります。テスト未実行でも生成できるため、ビルド成功と検証成功は区別してください。全検証付きの zip 作成を指示された場合は `node scripts/toolbox.mjs release <版>` を使います。同じ版の古い出力は消してから作るため、途中で失敗しても同じ版の古い zip は残りません。`dist/` と `out/` は Git 管理対象外です。
 
-未確認事項は [system-design.md の未決事項・未確認事項・現状の制約](system-design.md#未決事項未確認事項現状の制約)、検証の結果は [verification.md](verification.md) を参照してください。
+未確認事項は [system-design.md の未決事項・未確認事項・現状の制約](system-design.md#未決事項未確認事項現状の制約) を参照してください。
