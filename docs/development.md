@@ -113,6 +113,7 @@ pnpm dev
 | プロンプト集の保存先のフォルダ | IndexedDB `toolbox-prompt-library` |
 | PDF編集の復元用データ | IndexedDB `toolbox-pdf-edit` |
 | ローカルノートの前回のフォルダ・レイアウト・表示設定 | IndexedDB `local-notes-session`（キー `toolbox#session`・`toolbox#layout`・`toolbox#display`） |
+| タイピングゲームの開始・終了ショートカットキー | `localStorage` の `toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut` |
 
 `file://` の Chrome・Edge は保存領域を共有するため、どれも版（解凍先のフォルダ）をまたいで同じ記録を読みます。配置 URL をキーに含めません。
 
