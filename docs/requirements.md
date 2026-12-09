@@ -1,6 +1,6 @@
 # toolbox の要求
 
-toolbox 全体の要求の正本。技術構成と採用理由は [software-stack.md](software-stack.md)、開発・リリース手順は [development.md](development.md)、開発運用と承認方針は [project.md](project.md) を参照。
+toolbox 全体の要求の正本。全体の設計・技術構成・開発運用方針は [system-design.md](system-design.md)、開発・リリース手順は [development.md](development.md) を参照。
 
 ## 目的と成功条件
 
@@ -30,7 +30,7 @@ toolbox 全体の要求の正本。技術構成と採用理由は [software-stac
 - 配布対象の全 9 ツール（プロンプト集・画像変換・PDF編集・文章比較・表作成・ローカルノート・文字コード変換・タイピングゲーム・タイマー）と、ツール間の作業の受け渡し
 - 開いたツールの作業内容を、ホームや別ツールへ移っても保持すること
 - ホームと全ツールで揃えた見た目（配色・文字・部品）、ライト／ダーク表示の切り替え、ファイルのドロップ・ダウンロードの基本動作
-- リリース公開時に検証・ビルド・zip 添付を自動実行する仕組み（PR・リリース時の検証手順の正本は [development.md](development.md) と [project.md](project.md)）
+- リリース公開時に検証・ビルド・zip 添付を自動実行する仕組み（PR・リリース時の検証・運用の正本は [system-design.md](system-design.md) と [development.md](development.md)）
 
 ### 今は扱わないこと
 
@@ -83,7 +83,7 @@ toolbox 全体の要求の正本。技術構成と採用理由は [software-stac
 
 - toolbox 全体で 1 つの日付形式の版番号（`YYYY.MM.DD`、同日の 2 回目以降は `YYYY.MM.DD.2` のように枝番を付与）を持ち、リリース作成時に指定した版をビルド時に埋め込んでホーム上部と各ツール右下に表示する。
 - GitHub でリリースを公開すると、版番号形式の検査 → 3 OS での総合検証 → 版を付けたビルド → zip 作成 → リリースへの添付が自動で進む。いずれかが失敗したら zip は添付せず、失敗が GitHub 上で分かるようにする。
-- 開発時の検証・ローカルビルド・PR チェックのコマンドと運用手順は [development.md](development.md) と [project.md](project.md) に従う。
+- 開発時の検証・ローカルビルド・PR チェックのコマンドと運用方針は [development.md](development.md) と [system-design.md](system-design.md) に従う。
 
 ## 受け入れ条件
 
@@ -108,7 +108,7 @@ toolbox 全体の要求の正本。技術構成と採用理由は [software-stac
 - **外部通信と機密情報の扱い**：外部通信は CSP で遮断する。リポジトリと配布物には秘密情報（API キー・パスワードなど）、会社・個人の情報、業務ファイルを入れない。
 - **公開範囲とライセンス**：リポジトリは public とし、MIT ライセンス（[LICENSE](../LICENSE)）で公開する。リリースに添付した zip も誰でもダウンロードできる。ただし、要求・サポートの主対象は本人と数人の同僚とする。社内サーバーは使わない。
 - **実装方針**：OS・ブラウザー・Node.js の標準機能、既存ライブラリの公開 API、共通部品を優先し、自前実装は固有要件に必要な部分へ絞る（[実装方針](development.md#実装方針)）。
-- **起動・配布サイズへの配慮**：PDF エンジンやフォントなどの重いデータでホームの初期表示を妨げない（具体的な構成と実測値は [software-stack.md](software-stack.md) を参照。上限の数値目標は設けていない）。
+- **起動・配布サイズへの配慮**：PDF エンジンやフォントなどの重いデータでホームの初期表示を妨げない（具体的な構成と実測値は [system-design.md](system-design.md#単一-html-へのまとめ方) を参照。上限の数値目標は設けていない）。
 
 ## 仮定・未決事項
 
@@ -118,9 +118,8 @@ toolbox 全体の要求の正本。技術構成と採用理由は [software-stac
 
 ## 根拠・関連文書
 
-- 技術構成・採用理由・1 アプリ化の経緯と実測値：[docs/software-stack.md](software-stack.md)
-- 開発・ビルド・リリース手順・記録の置き場所：[docs/development.md](development.md)
-- 開発運用・承認・保護対象・復旧方針：[docs/project.md](project.md)
+- 設計方針・技術構成・開発運用・保護対象・復旧方針：[docs/system-design.md](system-design.md)
+- 開発・ビルド・リリース手順：[docs/development.md](development.md)
 - 検証記録・復旧訓練記録：[docs/verification.md](verification.md)
 - 利用者向け案内：[README.md](../README.md)
 - 各ツールの要求・仕様：`src/tools/<id>/docs/`（`software-requirements.md`・`SPEC.md`・`RFP.md`）

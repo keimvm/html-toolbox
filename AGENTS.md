@@ -1,12 +1,12 @@
 # エージェント向け作業ガイド
 
-- 最初に [README.md](README.md)、[開発・リリース手順](docs/development.md)、`docs/` の要件を読む。各ツールの作業では、`src/tools/<id>/` にある README・AGENTS.md にも従う。ツールの AGENTS.md には、このガイドに加えるそのツール固有の約束だけを書く。
+- 最初に [README.md](README.md)、[開発・リリース手順](docs/development.md)、[全体の要求](docs/requirements.md)、[設計方針](docs/system-design.md)を読む。各ツールの作業では、`src/tools/<id>/` にある README・AGENTS.md にも従う。ツールの AGENTS.md には、このガイドに加えるそのツール固有の約束だけを書く。
 - 応答・説明・画面文言・コミットメッセージは日本語で書く。
 
 ## 文書
 
 - 直下の README はツールを使う人向けにする。開発・検証・ツール追加・リリースの手順は `docs/development.md` を正本とし、ほかの文書では繰り返さずリンクする。
-- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。直下の `docs/requirements.md` は全体の要求の正本として更新する。検証記録と各ツールの企画書（`src/tools/<id>/docs/` の `requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
+- 各ツールの README は使い方とそのツール固有の開発情報（ファイル配置・テストなど）、`docs/` は要件・技術構成・検証記録を書く。直下の `docs/requirements.md` は全体の要求、`docs/system-design.md` は全体の設計方針（技術構成・配布・データ・開発運用・復旧）の正本として更新する。検証記録と各ツールの企画書（`src/tools/<id>/docs/` の `requirements.md`・`RFP.md`）は経緯の記録として残し、過去の記述を書き換えない。
 
 ## 実装
 
@@ -29,5 +29,5 @@
 
 ## 開発運用
 
-- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/project.md](docs/project.md) を正本とする。
-- 保護対象（`docs/project.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。
+- 役割・必要な検証・人間判断と保護対象・マージ／反映方針は [docs/system-design.md](docs/system-design.md#開発検証統合運用) を正本とする。
+- 保護対象（`docs/system-design.md` に列挙）を変えるPRは、PR雛形の確認欄に印を付け、リポジトリ管理者の確認を待つ。ruleset・権限などの GitHub の設定は、指示がない限り変えない。

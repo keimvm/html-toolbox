@@ -2,7 +2,7 @@
 
 開発・保守・配布を行う人向けの手順です。利用方法は [README](../README.md) を参照してください。
 
-目的と要件は [requirements.md](requirements.md)、技術構成と採用理由は [software-stack.md](software-stack.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
+目的と要件は [requirements.md](requirements.md)、全体の設計方針（技術構成・配布物の作り・記録の置き場所・CI・保護設定・復旧方針・未確認事項）は [system-design.md](system-design.md)、過去の検証記録は [verification.md](verification.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
 
 ## 構成
 
@@ -60,7 +60,7 @@ pnpm dev
 
 1. **標準機能を確認する。** ブラウザーのファイル選択・保存・印刷、`dialog`・`popover`・CSS のアンカー配置、File System Access、Canvas・`OffscreenCanvas`、`DecompressionStream`、View Transitions、Node.js の標準 API を優先します。独自のファイル選択画面、印刷処理、メニューの開閉などを作り直しません。Windows・Mac、Chrome・Edge 129 以降、オフライン・`file://` の条件を満たす範囲で選びます。
 2. **既存部品とライブラリを使う。** まず共通部品（`src/ui/`・`src/lib/`・`src/engine/`・`src/app/`）と依存関係の公開 API を調べます。PDF の処理は EmbedPDF/PDFium、Markdown の解析・出力は markdown-it、文書の編集・選択・取り消し・表は ProseMirror、文字・行の差分は Rust の WebAssembly（`src/engine/diff/`）、画面は Preact と @preact/signals を使います。
-3. **不足する場合はライブラリを検討する。** 同じ役割を自作する前に、要件に合うライブラリを検討します。既存機能では不足する点、保守状況、ライセンス、配布サイズ、1つの HTML への埋め込み、外部通信の有無を確認し、採用理由を [software-stack.md](software-stack.md) に残します。
+3. **不足する場合はライブラリを検討する。** 同じ役割を自作する前に、要件に合うライブラリを検討します。既存機能では不足する点、保守状況、ライセンス、配布サイズ、1つの HTML への埋め込み、外部通信の有無を確認し、採用理由を [system-design.md](system-design.md#技術選定) に残します。
 4. **自前実装は固有要件に絞る。** 標準機能やライブラリで満たせない部分だけを実装し、不足点と担当範囲を関連する仕様・技術文書に記録します。現在必要なものだけを作り、一般化のための独自基盤や不要な互換層を増やしません。
 5. **同じ部品は共通化して使う。** 複数ツールで役割・振る舞いが同じ処理は共通部品にまとめ、既存の利用箇所も置き換えます。共通 CSS は配色・部品、ツール側の CSS は画面配置や固有の調整を担当します。データ形式や保存方針が異なる処理まで統合しません。
 
@@ -104,27 +104,7 @@ pnpm dev
 - 色はすべて `light-dark()` で持ちます。切り替えボタンで選んだ配色は `:root[data-tb-theme]` で `color-scheme` を上書きします。ツールの CSS で `prefers-color-scheme` を使うと切り替えが効かないため、色は `--tb-*` か `light-dark()` で書きます。印刷と、ツールが書き出す文書は常にライトです。
 - 動きは控えめにし、`prefers-reduced-motion: reduce` では止めます（`theme.css` が全体で短くする）。
 - 1つの HTML に同居するため、ツールの CSS はクラス名に接頭辞（`pl-`・`ic-`・`pe-` など）を付けるか、ツールの枠のクラス（ローカルノートは `.nh`）の中に閉じます。`body` や `:root` に直接書きません。
-
-### 記録の置き場所
-
-| 記録 | 置き場所 |
-| --- | --- |
-| 配色・ホームの並び・背景の流れ | `localStorage` の `toolbox-theme`・`toolbox-cards`・`toolbox-flow` |
-| プロンプト集の保存先のフォルダ | IndexedDB `toolbox-prompt-library` |
-| PDF編集の復元用データ | IndexedDB `toolbox-pdf-edit` |
-| ローカルノートの前回のフォルダ・レイアウト・表示設定 | IndexedDB `local-notes-session`（キー `toolbox#session`・`toolbox#layout`・`toolbox#display`） |
-| タイピングゲームの開始・終了ショートカットキー | `localStorage` の `toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut` |
-
-`file://` の Chrome・Edge は保存領域を共有するため、どれも版（解凍先のフォルダ）をまたいで同じ記録を読みます。配置 URL をキーに含めません。
-
-## 配布物の作り
-
-- `vite build` は `vite-plugin-singlefile` で JavaScript と CSS を `dist/index.html` に入れます。本体の script は普通の script（IIFE）にし、重いデータより前に置いて画面を先に出します。
-- 差分の WebAssembly（Rust、約20 KB。タイピングゲームと文章比較が使う）は小さいため、Vite の `?init` で Base64 にして本体の JavaScript に入れます。
-- PDFium の WebAssembly と Noto Sans JP は、gzip と Base64 にして HTML の末尾の `<script type="application/octet-stream" id="tb-payload-…">` に置きます。PDF を初めて使うとき、文書を読み終えてから Worker に渡し、Worker の中で `DecompressionStream` で展開します（`vite/toolbox.ts`・`src/engine/pdf/`）。
-- CSP（`vite/toolbox.ts` の `CONTENT_SECURITY_POLICY`）で外部との通信と外部の読み込みを止めます。Worker は `blob:`、WebAssembly は `'wasm-unsafe-eval'` で動かします。
-- 配布物に実際に入ったパッケージのライセンス文を集めて HTML の末尾に置き、「このアプリについて」で表示します。パッケージに入っていない PDFium の wasm の中のライブラリと Rust の標準ライブラリの分は `vite/licenses/` から足します。`@embedpdf/pdfium` か Rust の版を上げると、確かめ直すまでビルドが止まります（[手順](../vite/licenses/README.md)）。
-- 配布物のテスト（`tests/dist/`）は、1ファイルであること・CSP・script の並び・埋め込み・ライセンスを確かめます。
+- 記録の置き場所と版またぎ互換性の方針は [system-design.md のデータの所在と版またぎ互換性](system-design.md#データの所在と版またぎ互換性)、1つの HTML にまとめる仕組み（埋め込み・CSP・ライセンス収集）は [system-design.md の単一 HTML へのまとめ方](system-design.md#単一-html-へのまとめ方) を参照してください。
 
 ## 画面を確かめる
 
@@ -146,21 +126,9 @@ await b.close();
 - フォルダの選択は自動化できないため、`Page.addScriptToEvaluateOnNewDocument` でメモリー上のフォルダ（File System Access の模擬）を `showDirectoryPicker` に差し込んで確かめます。`file://` では OPFS は使えません。
 - Claude の内蔵ブラウザーはローカルファイルを静的な写しで表示するため、`file://` の確認には使えません。
 
-## CI
-
-| 契機 | 内容 |
-| --- | --- |
-| PR、main への push | ci（`ci.yml`）：Linux で総合検証（`node scripts/toolbox.mjs check`）。集約ゲート `gate` が、検証の失敗・skip・中断をすべて不合格にする |
-| Check の「Run workflow」（手動） | Linux・macOS・Windows で総合検証（`node scripts/toolbox.mjs check`） |
-| リリースの公開 | Check と同じ3 OS の総合検証が成功したあと、Linux で版番号を検査し、総合検証・版を付けたビルド・zip 作成を行い、リリースに `toolbox-<版>.zip` を添付 |
-
-main への変更は PR 経由とし、ruleset で `gate` を必須チェックにしています（[project.md のマージ・反映方針](project.md#マージ反映方針)）。3 OS の Check は PR では動かさないため必須チェックに指定しません。OS に依存する変更やリリースの前は、Check を手動で実行します。
-
-pnpm は `pnpm/action-setup` が `packageManager` の版を、Node.js は `.node-version` を使います。Rust は GitHub のランナーにある rustup が、クレートの `rust-toolchain.toml` の版と target を入れます。2026.11.29.2 のリリース（[Release の実行](https://github.com/keimvm/html-toolbox/actions/runs/46267477501)）で、3 OS の Check と Linux のビルドが GitHub 上で成功しています。
-
 ## GitHub に版を公開する
 
-公開の指示を受けてから実行します。ローカルの `build`・`release` では公開しません。
+公開の指示を受けてから実行します。ローカルの `build`・`release` では公開しません。CI・マージ条件・保護設定の方針は [system-design.md の CI・保護設定・権限](system-design.md#ci保護設定権限) を参照してください。
 
 1. push・マージの指示に従って対象の変更を GitHub の main に反映する。公開操作には push・マージを組み込まない。
 2. 公開対象の push 済みコミットの完全な SHA、日付形式の版、日本語のリリース説明ファイルを指定する。
@@ -181,7 +149,7 @@ GitHub の版は `2026.10.03` のような日付形式にします。同日の�
 1. `src/tools/<id>/` を作る。`id` は英数字と `-` だけにする。
 2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png`（128×128、角丸のエバーグリーン地にアイボリーの図柄と真鍮色の差し色）を置く。画面は `ToolFrame` で包み、配色は `--tb-*`、部品は共通部品を使う。ファイルの受け取り・ダウンロード・確認は共通部品を使う。
 3. 受け取れるもの（`intents`）を決める。ホームに置いた・貼り付けたものを受け取れるなら、`accepts` と `mayAccept` を書く。
-4. `src/tools/index.ts` に加える（この順にホームへ並ぶ）。新しい依存は直下の `package.json` に版を固定して加え、採用理由を [software-stack.md](software-stack.md) に残す。
+4. `src/tools/index.ts` に加える（この順にホームへ並ぶ）。新しい依存は直下の `package.json` に版を固定して加え、採用理由を [system-design.md](system-design.md#技術選定) に残す。
 5. テストは同じフォルダに `*.test.ts`（または `.tsx`・`.js`）で置く。直下の README に利用者向けの紹介を加え、ツールの README・AGENTS.md・`docs/` を書く。
 
 追加後のコミット、総合検証、PR 作成は、それぞれ指示時に行います。CI・リリースの設定へのツール名の追記は不要です。
@@ -198,8 +166,4 @@ node scripts/toolbox.mjs build 2026.10.18
 
 `out/toolbox-2026.10.18.zip` と、同じ中身のフォルダ（`out/toolbox-2026.10.18/index.html`）を作ります。テスト未実行でも生成できるため、ビルド成功と検証成功は区別してください。全検証付きの zip 作成を指示された場合は `node scripts/toolbox.mjs release <版>` を使います。同じ版の古い出力は消してから作るため、途中で失敗しても同じ版の古い zip は残りません。`dist/` と `out/` は Git 管理対象外です。
 
-## 未確認のこと
-
-- 会社の PC（Windows・Edge、Mac・Chrome）で、ネットにつながない状態で zip を解凍し、`file://` でホームと全ツールが動くこと。最小の対応版（Chrome・Edge 129）そのもの。
-
-検証の結果は [verification.md](verification.md) を参照してください。
+未確認事項は [system-design.md の未決事項・未確認事項・現状の制約](system-design.md#未決事項未確認事項現状の制約)、検証の結果は [verification.md](verification.md) を参照してください。
