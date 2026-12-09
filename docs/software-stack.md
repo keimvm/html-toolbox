@@ -1,6 +1,6 @@
 # toolbox 技術構成
 
-元の企画書：[requirements.md](requirements.md)。何を満たすかは [software-requirements.md](software-requirements.md)、構成と手順は [development.md](development.md) を参照。
+何を満たすかは [requirements.md](requirements.md)、構成と手順は [development.md](development.md) を参照。
 
 ## 採用する技術と役割
 

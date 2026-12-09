@@ -6,7 +6,7 @@
 
 | 内容 | 正本 |
 | --- | --- |
-| 目的・要件・扱わないこと | [requirements.md](requirements.md)（企画書）、[software-requirements.md](software-requirements.md) |
+| 目的・要件・扱わないこと | [requirements.md](requirements.md) |
 | 技術・構成・採用理由 | [software-stack.md](software-stack.md)、[development.md の構成](development.md#構成) |
 | 検証の記録 | [verification.md](verification.md) |
 

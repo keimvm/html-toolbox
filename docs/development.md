@@ -2,7 +2,7 @@
 
 開発・保守・配布を行う人向けの手順です。利用方法は [README](../README.md) を参照してください。
 
-目的と要件は [requirements.md](requirements.md)（企画書）、[software-requirements.md](software-requirements.md)、技術構成と採用理由は [software-stack.md](software-stack.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
+目的と要件は [requirements.md](requirements.md)、技術構成と採用理由は [software-stack.md](software-stack.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
 
 ## 構成
 

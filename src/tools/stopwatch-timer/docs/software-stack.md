@@ -4,7 +4,7 @@
 
 ## 選定に関わる制約
 
-- toolbox 共通の制約（[要件の制約](../../../../docs/software-requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
+- toolbox 共通の制約（[要件の制約](../../../../docs/requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
 - 新しい npm 依存を追加せず、ブラウザー標準 API・共通部品を使う。
 - 計った時間・設定は保存しない。外部へも送らない。
 
