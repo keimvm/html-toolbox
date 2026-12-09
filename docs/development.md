@@ -1,114 +1,101 @@
 # toolbox の開発・リリース手順
 
-開発・保守・配布を行う人向けの手順です。利用方法は [README](../README.md) を参照してください。
-
-目的と要件は [requirements.md](requirements.md)、全体の設計方針（技術構成・配布物の作り・記録の置き場所・CI・保護設定・復旧方針・未確認事項）は [system-design.md](system-design.md) を参照してください。以下のコマンドとパスは、特に記載がなければリポジトリ直下を基準にしています。
+開発・保守・配布を行う人向けの手順です。利用方法は [README](../README.md)、要求は [requirements.md](requirements.md)、設計方針・CI・復旧方針・未確認事項は [system-design.md](system-design.md) を参照してください。コマンドとパスはリポジトリ直下基準です。
 
 ## 構成
 
-toolbox は、全ツールを1つの HTML に入れた1つのアプリです。配布物は `toolbox-<版>/index.html` の1ファイルだけです。
-
 | 場所 | 役割 |
 | --- | --- |
-| `index.html`・`src/main.tsx` | アプリの入口。保存した配色を反映し、ツールを登録して画面を作る |
-| `src/app/` | アプリの枠：ホーム（`Home.tsx`）、ツールの枠（`frame.tsx` の `ToolFrame`）、画面の切り替えと開いているツール（`workspace.ts`）、受け渡し（`deliver.ts`・`Chooser.tsx`）、このアプリについて（`About.tsx`）、ツールの約束事（`tool.ts`） |
-| `src/tools/<id>/` | 各ツール。`index.tsx` に定義（`ToolDefinition`）、処理・テスト・文書・アイコン（`icon.png`）を同じフォルダに置く |
-| `src/tools/index.ts` | 配布物に入れるツールの一覧。この順にホームへ並ぶ |
-| `src/ui/` | 共通の見た目と部品：配色と部品の CSS（`theme.css`）、ボタン・ダイアログ・メニュー・知らせ・確認（`components.tsx`）、アイコン（`icons.tsx`）、ファイルのドロップ（`drop.ts`） |
-| `src/lib/` | 共通の処理：ファイルの受け取りと判定（`files.ts`）、ダウンロード（`download.ts`）、IndexedDB の1件の記録（`idb.ts`）、`localStorage`（`storage.ts`）、配色（`theme.ts`）、クリップボード・数や大きさの表示・OS の違い |
-| `src/engine/pdf/` | PDF エンジン。PDF編集と画像変換が同じ Worker（PDFium）を使う |
-| `src/engine/diff/` | 差分。タイピングゲームと文章比較が同じ Rust の WebAssembly（`wasm/`）を使う |
-| `vite/toolbox.ts` | 1つの HTML にまとめる Vite のプラグイン（重いデータの埋め込み・ライセンスの収集・CSP） |
-| `vite/licenses/` | パッケージに入っていないライセンス文（PDFium の wasm の中のライブラリ、Rust の標準ライブラリ）。入手元と確かめ直す手順は [README](../vite/licenses/README.md) |
-| `vite/rust.ts` | Rust のクレート（いまは差分の `src/engine/diff/wasm/`）を、Vite の起動時に cargo で WebAssembly にビルドするプラグイン |
-| `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip の作成（Node.js の標準機能だけ） |
-| `scripts/cdp.mjs` | `file://` の画面を確かめるための、Chrome を操作する小さな道具（自動テストには含めない） |
-| `tests/dist/` | ビルドした配布物のテスト |
-| `.github/workflows/` | `ci.yml`（PR と main への push で Linux の総合検証。集約ゲート `gate` が必須チェック）、`check.yml`（3 OS の総合検証。リリースの公開時と手動実行のみ）、`release.yml`（リリースの公開で Check を呼んでから検証・ビルドし zip を添付） |
-
-`tools/` には、作り直す前の構成で作った検証画像などが Git 管理外で残っている場合があります。使いません。
+| `index.html`・`src/main.tsx` | アプリの入口（配色反映、ツール登録、描画開始） |
+| `src/app/` | アプリ枠（ホーム、`ToolFrame`、画面遷移、受け渡し、`ToolDefinition` 型） |
+| `src/tools/<id>/` | 各ツール本体（`index.tsx`、処理、テスト、文書、`icon.png`） |
+| `src/tools/index.ts` | 配布対象のツール一覧（この順にホームへ並ぶ） |
+| `src/ui/` | 共通 CSS・UI 部品・アイコン・ドロップ監視 |
+| `src/lib/` | 共通処理（ファイル・ダウンロード・クリップボード・IndexedDB・`localStorage`・配色・OS 差・表示整形） |
+| `src/engine/pdf/`・`diff/` | 共有エンジン（PDFium Worker、Rust 製差分 WASM） |
+| `vite/` | 単一 HTML 化・CSP・ライセンス収集（`toolbox.ts`）、Rust WASM ビルド（`rust.ts`）、追加ライセンス文（[licenses/README.md](../vite/licenses/README.md)） |
+| `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip 作成（Node.js 標準のみ） |
+| `scripts/cdp.mjs` | `file://` 画面確認用の Chrome 操作スクリプト（自動テスト外） |
+| `tests/dist/` | ビルド済み配布物の検査 |
+| `.github/workflows/` | PR 検証・3 OS 検証・リリース添付（詳細は [system-design.md](system-design.md#ci保護設定権限)） |
 
 ## 開発する
 
-Node.js（`.node-version`、24.21.0 以降）と pnpm（`package.json` の `packageManager`）を使います。依存関係は直下の `package.json` に1つにまとめ、版を固定しています。
-
-差分（タイピングゲーム・文章比較）は Rust で書いた WebAssembly のため、[rustup](https://rustup.rs/) で Rust も入れておきます。開発サーバー・テスト・ビルドのどれでも、Vite の起動時に `vite/rust.ts` が cargo でビルドします。Rust の版と target（wasm32-unknown-unknown）はクレートの `rust-toolchain.toml` で固定していて、初回に rustup が自動で入れます。出力（`target/`）は Git 管理外です。
+前提ツール：Node.js（`.node-version`）・pnpm（`package.json` の `packageManager`）・[rustup](https://rustup.rs/)（差分エンジンの Rust WASM 用。版と `wasm32-unknown-unknown` は `rust-toolchain.toml` に従い自動適用され、Vite 起動時に `vite/rust.ts` がビルドします）。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-開発サーバーは `http://127.0.0.1:5173/` で開きます。CSP と重いデータの埋め込みは配布物にだけ付き、開発中の版の表示は「開発版」です。ツールを直接開くには `#/<ツールの id>`（例：`#/pdf-edit`）を付けます。
+開発サーバーは `http://127.0.0.1:5173/` で起動します。特定ツールは `#/<ツールの id>`（例：`#/pdf-edit`）で直接開けます。CSP と重いデータの埋め込みは配布物のみに付き、開発時の版表示は「開発版」です。
 
 ### コマンド
 
-エージェントの作業の進め方（テスト・ビルド・コミットは指示時のみ、テストの方針）は [AGENTS.md](../AGENTS.md#作業の流れ) に従います。
-
-| 指示する操作 | リポジトリ直下のコマンド | 実行する内容 |
+| 操作 | コマンド | 内容 |
 | --- | --- | --- |
-| テスト | `node scripts/toolbox.mjs test` | 依存取得と単体テスト（`src/**/*.test.*`・`scripts/*.test.mjs`）。ビルドはしない |
-| ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版を付けたビルド・zip 作成。テスト・lint はしない |
-| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物のテスト・`git diff --check` |
-| 検証付きの zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版を付けてビルドし zip を作る。GitHub には公開しない |
+| テスト | `node scripts/toolbox.mjs test` | 依存取得・単体テスト（`src/**/*.test.*`・`scripts/*.test.mjs`）。ビルドなし |
+| ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版付きビルド・zip 作成。テスト・lint なし |
+| 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物テスト・`git diff --check` |
+| 検証付き zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版付きビルドと zip 作成（GitHub 公開はしない） |
 
-`package.json` のスクリプトも直接使えます：`pnpm test`（単体テスト）、`pnpm test:dist`（ビルド済みの配布物のテスト。ビルドは始めない）、`pnpm build`（型チェックとビルド。版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`（総合検証）、`pnpm format`（整形）。整形は Prettier（printWidth 100）で、Markdown・`fixtures/`・`designs/` は対象外です。
+`package.json` のスクリプトも直接使えます：`pnpm test`、`pnpm test:dist`（ビルド済み配布物のテスト）、`pnpm build`（版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`、`pnpm format`（Prettier、`printWidth: 100`。Markdown・`fixtures/`・`designs/` は対象外）。
 
 ### 実装方針
 
-なるべく OS・ブラウザーの標準の仕組みを使い、ライブラリと共通部品を積極的に活用します。追加・改修・レビューのすべてで、次を確認してください。
+追加・改修・レビューでは次を優先します。
 
-1. **標準機能を確認する。** ブラウザーのファイル選択・保存・印刷、`dialog`・`popover`・CSS のアンカー配置、File System Access、Canvas・`OffscreenCanvas`、`DecompressionStream`、View Transitions、Node.js の標準 API を優先します。独自のファイル選択画面、印刷処理、メニューの開閉などを作り直しません。Windows・Mac、Chrome・Edge 129 以降、オフライン・`file://` の条件を満たす範囲で選びます。
-2. **既存部品とライブラリを使う。** まず共通部品（`src/ui/`・`src/lib/`・`src/engine/`・`src/app/`）と依存関係の公開 API を調べます。PDF の処理は EmbedPDF/PDFium、Markdown の解析・出力は markdown-it、文書の編集・選択・取り消し・表は ProseMirror、文字・行の差分は Rust の WebAssembly（`src/engine/diff/`）、画面は Preact と @preact/signals を使います。
-3. **不足する場合はライブラリを検討する。** 同じ役割を自作する前に、要件に合うライブラリを検討します。既存機能では不足する点、保守状況、ライセンス、配布サイズ、1つの HTML への埋め込み、外部通信の有無を確認し、採用理由を [system-design.md](system-design.md#技術選定) に残します。
-4. **自前実装は固有要件に絞る。** 標準機能やライブラリで満たせない部分だけを実装し、不足点と担当範囲を関連する仕様・技術文書に記録します。現在必要なものだけを作り、一般化のための独自基盤や不要な互換層を増やしません。
-5. **同じ部品は共通化して使う。** 複数ツールで役割・振る舞いが同じ処理は共通部品にまとめ、既存の利用箇所も置き換えます。共通 CSS は配色・部品、ツール側の CSS は画面配置や固有の調整を担当します。データ形式や保存方針が異なる処理まで統合しません。
+1. **標準機能を使う**：ファイル選択・保存・印刷、`dialog`・`popover`・CSS アンカー配置、File System Access、Canvas・`OffscreenCanvas`、`DecompressionStream`、View Transitions、Node.js 標準 API を優先し、独自実装を避ける。
+2. **共通部品と既存ライブラリを使う**：まず `src/ui/`・`src/lib/`・`src/engine/`・`src/app/` と採用済みライブラリ（[system-design.md](system-design.md#技術選定)）の公開 API を調べる。
+3. **不足時はライブラリを検討する**：自作前に不足点・保守状況・ライセンス・配布サイズ・単一 HTML 埋め込み・外部通信の有無を確認し、採用理由を [system-design.md](system-design.md#技術選定) に残す。
+4. **自前実装は固有要件に絞る**：不足点と担当範囲を関連技術文書に記録し、現在不要な一般化や互換層を増やさない。
+5. **同じ処理は共通化する**：複数ツールで役割・振る舞いが同じ処理は共通部品へまとめ、既存箇所も置き換える（データ形式や保存方針が異なる処理は無理に統合しない）。共通 CSS は配色・部品、ツール CSS は画面配置・固有調整を担当する。
 
-レビューでは、独自処理の必要性、共通部品の重複・利用漏れ、ライブラリの公開 API で置き換えられる処理を確認します。標準 API の対応ブラウザーを変える場合は利用条件も更新し、自動テストと実ブラウザーでの操作確認を分けて記録します。
+標準 API の対応ブラウザーを変える場合は利用条件も更新し、自動テストと実ブラウザー確認を区別して記録します。
 
 ## アプリの約束事
 
 ### ツールの定義
 
-各ツールは `src/tools/<id>/index.tsx` で次の形の定義を書き、`src/tools/index.ts` に並べます（型は `src/app/tool.ts`）。
+各ツールは `src/tools/<id>/index.tsx` に `ToolDefinition`（型は `src/app/tool.ts`）を定義し、`src/tools/index.ts` に登録します。
 
 | 項目 | 内容 |
 | --- | --- |
-| `id` | URL（`#/<id>`）とホームの並び順の記録に使う名前。英数字と `-` だけ。旧構成のフォルダ名と同じにし、記録を引き継ぐ |
-| `name`・`description`・`icon` | ホームのタイルとヘッダーに出す名前・説明・アイコン（128×128 の `icon.png`） |
-| `intents` | ホームに置いた・貼り付けたもの、ほかのツールから渡したもの（`Incoming`：ファイル・フォルダ・文章）のうち、受け取れるもの。`accepts` で判定し、`mayAccept` でドラッグ中（種類と数だけ分かる）に受け取れそうかを返す |
-| `create()` | 最初に開いたときに一度だけ呼ぶ。`View`（画面）、`status`（状態）、`receive(intent, input)`（受け取り）を返す |
+| `id` | URL（`#/<id>`）と並び順記録のキー。英数字と `-` のみ |
+| `name`・`description`・`icon` | ホームのタイルとヘッダーの表示情報（`icon.png` は 128×128） |
+| `intents` | 受け取れる入力（`Incoming`：ファイル・フォルダ・文章）。`accepts` で確定判定、`mayAccept` でドラッグ中の事前判定を返す |
+| `create()` | 初回表示時に一度だけ呼ばれ、`View`・`status`・`receive(intent, input)` を返す |
 
-- **画面（`View`）**：`active` を受け取ります。一度開いたツールは画面を移っても消さず、見えていない間は隠します。見えていない間はキー操作・貼り付け・ドロップに反応しないでください（`active` を見る）。モーダルの `dialog` は見えていない間は閉じておきます（隠れた画面のモーダルがほかの画面の操作を止めるため）。画面は `ToolFrame` で包みます。
-- **状態（`status`）**：`title`（タブの題名にツール名と並べる）、`ongoing`（ほかの画面で動き続けているものの短い表示。ホームやほかのツールにいる間もタブの題名の先頭に出す）、`summary`（ホームのタイルと切り替えメニュー）、`unsaved`（保存していない作業の印）、`guard`（閉じる前にブラウザーの確認を出す）。
-- **受け取り（`receive`）**：ホームやほかのツールから `openTool(id, { intent, input })`（`src/app/workspace.ts`）で渡されたものを受け取ります。受け取れるツールが2つ以上なら、ホームが「何をしますか？」で選ばせます（`src/app/deliver.ts`）。`receive` が例外を投げたら、`openTool` がツール名を添えた知らせを出します（開いた画面はそのまま使える）。ツールの側で分かる失敗は、ツールの言葉で知らせてください。
-- **ツールの枠（`ToolFrame`）**：左上の一角は全ツールで同じ（ホーム・アイコンと名前＝ほかのツールへ移るメニュー・配色の切り替え）。`center` にファイル名など、`actions` にツール固有の操作を置きます。右下に版番号を出します。
-- **循環させない**：`src/app/` から `src/tools/` を import しません。ツールの一覧は `main.tsx` が `registerTools()` で登録し、`src/app/registry.ts` の `allTools()`・`toolById()` で読みます。モジュールの読み込み時に一覧を使う処理を書きません。
+- **非表示時の制御（`View`）**：一度開いたツールは破棄せず隠して保持します。`active` が `false` の間はキー操作・貼り付け・ドロップに反応せず、モーダルの `dialog` も閉じます。画面は `ToolFrame` で包みます。
+- **状態（`status`）**：`title`（タブ題名）、`ongoing`（他画面でもタブ題名の先頭に出す進行表示）、`summary`（ホームのタイルと切替メニュー）、`unsaved`（未保存印）、`guard`（離脱確認）。
+- **受け取り（`receive`）**：`openTool(id, { intent, input })`（`src/app/workspace.ts`）から呼ばれます。ツール側で把握できる失敗はツールの言葉で知らせ、未捕捉の例外は `openTool` がツール名付きで通知します。
+- **ツールの枠（`ToolFrame`）**：左上の共通部（ホーム・ツール切替・配色切替）と右下の版番号は固定。`center` にファイル名等、`actions` にツール固有操作を置きます。
+- **循環禁止**：`src/app/` から `src/tools/` を import せず、`src/app/registry.ts` の `allTools()`・`toolById()` を使います（モジュール読込時には参照しない）。
 
 ### 共通部品
 
-| 部品 | 使い方 |
+| 部品 | 主な API・役割 |
 | --- | --- |
-| `src/ui/theme.css` | 配色・文字・角丸のトークン（`--tb-*`）と部品のクラス（`.tb-button` に `.tb-primary`・`.tb-secondary`・`.tb-danger`・`.tb-icon-button`、`.tb-input`、`.tb-dialog`、`.tb-popover`、`.tb-chip`、`.tb-badge`、`.tb-empty`、`.tb-progress` など）。部品は `:where()` で詳細度を 0 にしているため、ツールの CSS で上書きできる |
-| `src/ui/components.tsx` | `Button`・`IconButton`・`Dialog`（標準の `dialog`）・`Menu`／`MenuItem`（`popover` とアンカー配置）・`Field`・`Segmented`・`EmptyState`。知らせは `toast()`、確認は `ask()`・`confirmAction()`（選択肢の `start` は押した直後に同期で呼ぶため、ブラウザーの許可の要求に使える） |
-| `src/ui/drop.ts` | `useDropZone()` で受け付ける場所を登録する。画面全体で1か所がドラッグを見張り、どの場所にも入らないファイルでブラウザーが画面を離れないようにする。入れ子は内側が優先 |
-| `src/lib/files.ts` | `pickFiles()`（ファイル選択）、`readDrop()`（ドロップの中身。フォルダは File System Access のハンドル）、`droppedFiles()`、`canUseFolders()`、`isPdf()`・`isImage()`・`isTextFile()`、`errorName()`・`errorText()`（例外の名前・文言） |
-| `src/lib/platform.ts` | `isMac`・`modKey`・`hasMod()`（⌘ と Ctrl の違い）、`isEditable()`（キー操作・貼り付けの対象が入力欄・編集領域か）、`prefersReducedMotion` |
-| `src/lib/download.ts` | `downloadBlob(blob, ファイル名, { signal })`。blob URL とリンクでダウンロードさせ、60秒後か中断で解放する。`safeFileName()` |
-| `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`。IndexedDB の1つのキーに値を1つ置く。停止・ブロック・中断では待ち続けず拒否する |
-| `src/lib/storage.ts`・`theme.ts` | `localStorage` の読み書き（保存できない環境でも画面の中では覚える）と配色（`toolbox-theme`） |
-| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`。開く・閉じる・描画・文字と要素の一覧・画像の取り出し・保存（結合と回転）・要素の削除・画像から PDF |
-| `src/engine/diff/` | `loadDiff()` で読み込み、`diffChars()`（コードポイント）・`diffTokens()`（行・書記素などの文字列の並び）・`diffCodes()`（数の並び）で同期で差分を取る。編集の数が最小で、期限（`timeout`）で打ち切ると `undefined` |
+| `src/ui/theme.css` | 配色・文字・角丸トークン（`--tb-*`）と詳細度 0（`:where()`）の部品クラス（`.tb-button`・`.tb-input`・`.tb-dialog`・`.tb-popover`・`.tb-chip`・`.tb-badge`・`.tb-empty`・`.tb-progress` 等） |
+| `src/ui/components.tsx` | `Button`・`IconButton`・`Dialog`・`Menu`／`MenuItem`・`Field`・`Segmented`・`EmptyState`、`toast()`、`ask()`・`confirmAction()`（選択肢の `start` は押下と同期実行でき、フォルダ許可要求に使える） |
+| `src/ui/drop.ts` | `useDropZone()`。画面全体で 1 か所がドラッグを監視し、受付外ドロップでの画面遷移を防ぐ（入れ子は内側優先） |
+| `src/lib/files.ts` | `pickFiles()`、`readDrop()`、`droppedFiles()`、`canUseFolders()`、`isPdf()`・`isImage()`・`isTextFile()`、`errorName()`・`errorText()` |
+| `src/lib/platform.ts` | `isMac`・`modKey`・`hasMod()`、`isEditable()`、`prefersReducedMotion` |
+| `src/lib/clipboard.ts` | `copyText()`・`copyHtml()`（HTML＋TSV、非対応時はテキストへフォールバック）・`copyImage()` |
+| `src/lib/download.ts` | `downloadBlob(blob, ファイル名, { signal })`（60 秒後または中断で解放）、`safeFileName()` |
+| `src/lib/format.ts` | `formatBytes()`・`baseName()`・`number()` |
+| `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`（1 キー 1 レコード。停止・ブロック時は待ち続けず拒否） |
+| `src/lib/storage.ts`・`theme.ts` | 書込不可時フォールバック付き `localStorage` 操作と配色切替（`toolbox-theme`） |
+| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF） |
+| `src/engine/diff/` | `loadDiff()`、`diffChars()`・`diffTokens()`・`diffCodes()`（最小編集数、`timeout` 超過で `undefined`） |
 
-- 配色は、ライトがアイボリーの地に深いエバーグリーン（`--tb-accent`）、ダークが黒に近い地にシャンパン色（同）です。真鍮色の `--tb-gold` は選択中の細い縁・区切りの短い線・フォーカス枠など細部の差し色に限ります（コントラスト目安：本文 14 以上、補助文字 4.9 以上、主色・リンク・警告色 5.5 以上、真鍮色はライトで 3.7 以上）。大きな見出しは OS の明朝体（`--tb-font-display`）です。
-- 色はすべて `light-dark()` で持ちます。切り替えボタンで選んだ配色は `:root[data-tb-theme]` で `color-scheme` を上書きします。ツールの CSS で `prefers-color-scheme` を使うと切り替えが効かないため、色は `--tb-*` か `light-dark()` で書きます。印刷と、ツールが書き出す文書は常にライトです。
-- 動きは控えめにし、`prefers-reduced-motion: reduce` では止めます（`theme.css` が全体で短くする）。
-- 1つの HTML に同居するため、ツールの CSS はクラス名に接頭辞（`pl-`・`ic-`・`pe-` など）を付けるか、ツールの枠のクラス（ローカルノートは `.nh`）の中に閉じます。`body` や `:root` に直接書きません。
-- 記録の置き場所と版またぎ互換性の方針は [system-design.md のデータの所在と版またぎ互換性](system-design.md#データの所在と版またぎ互換性)、1つの HTML にまとめる仕組み（埋め込み・CSP・ライセンス収集）は [system-design.md の単一 HTML へのまとめ方](system-design.md#単一-html-へのまとめ方) を参照してください。
+- **配色**：ライトはアイボリー地にエバーグリーン（`--tb-accent`）、ダークは暗色地にシャンパン色。真鍮色（`--tb-gold`）は選択枠・区切り線・フォーカス枠など細部の差し色に限ります（コントラスト目安：本文 14 以上、補助文字 4.9 以上、主色・リンク・警告 5.5 以上、真鍮色はライトで 3.7 以上）。見出しは `--tb-font-display`。
+- **テーマ切替と印刷**：色は `--tb-*` または `light-dark()` で指定します（`prefers-color-scheme` を使うと手動切替が効かない）。印刷と書き出し文書は常にライトとし、`prefers-reduced-motion: reduce` では動きを止めます。
+- **CSS スコープ**：単一 HTML で競合しないよう、クラス名に接頭辞（`pl-`・`ic-`・`pe-` 等）を付けるか枠クラス（例：`.nh`）内へ閉じ、`body` や `:root` に直接書きません。
 
 ## 画面を確かめる
 
-`scripts/cdp.mjs` は、Node.js の標準機能だけでヘッドレス Chrome を操作し、配布物を本物の `file://`・ネット遮断で開いて、画面の撮影・操作・コンソールのエラー・外部への通信を確かめる道具です（macOS の Chrome の場所を前提にしています）。自動テストには含めません。
+`scripts/cdp.mjs` は、Node.js 標準だけでヘッドレス Chrome を操作し、配布物を `file://`・オフラインで開いて描画・操作・コンソールエラー・外部通信を確認する道具です（macOS の Chrome パス前提、自動テスト外）。
 
 ```js
 import { launch } from './scripts/cdp.mjs';
@@ -121,50 +108,43 @@ console.log(b.logs); // コンソール・例外・外部への通信
 await b.close();
 ```
 
-- `Input.insertText`（確定した文字）、`Input.dispatchKeyEvent`（キー）、`Input.imeSetComposition`（変換中の模擬）が使えます。実際の日本語 IME の動きとは違う場面があります。
-- `waitFor` に DOM の要素をそのまま返す式を渡さず、`!!` で真偽値にします（ProseMirror の要素などは値として返せません）。
-- フォルダの選択は自動化できないため、`Page.addScriptToEvaluateOnNewDocument` でメモリー上のフォルダ（File System Access の模擬）を `showDirectoryPicker` に差し込んで確かめます。`file://` では OPFS は使えません。
-- Claude の内蔵ブラウザーはローカルファイルを静的な写しで表示するため、`file://` の確認には使えません。
+- `Input.insertText`・`Input.dispatchKeyEvent`・`Input.imeSetComposition` が使えますが、実機の日本語 IME とは挙動が異なる場合があります。
+- `waitFor` には DOM 要素自体ではなく `!!` で真偽値を返す式を渡します。
+- フォルダ選択は自動化できないため、`Page.addScriptToEvaluateOnNewDocument` で `showDirectoryPicker` にメモリ上の模擬フォルダを差し込んで確認します（`file://` では OPFS 不可）。
 
 ## GitHub に版を公開する
 
-公開の指示を受けてから実行します。ローカルの `build`・`release` では公開しません。CI・マージ条件・保護設定の方針は [system-design.md の CI・保護設定・権限](system-design.md#ci保護設定権限) を参照してください。
+公開の指示を受けてから実行します。CI・保護設定・切り戻し方針は [system-design.md](system-design.md#ci保護設定権限) を参照してください。
 
-1. push・マージの指示に従って対象の変更を GitHub の main に反映する。公開操作には push・マージを組み込まない。
-2. 公開対象の push 済みコミットの完全な SHA、日付形式の版、日本語のリリース説明ファイルを指定する。
+1. push・マージの指示に従い、対象変更を `main` へ反映する（公開操作に組み込まない）。
+2. push 済みコミットの完全な SHA・日付形式の版・日本語のリリース説明を指定してリリースを作成する。
 
    ```sh
    gh release create <版> --target <公開対象SHA> --title <版> --notes-file <説明ファイル>
    ```
 
-3. Release ワークフローの成功と、リリースへの `toolbox-<版>.zip` の添付を確認する。
-4. zip をダウンロードして同僚に渡す。
+3. Actions の Release ワークフロー成功と、`toolbox-<版>.zip` の添付を確認して配布する。
 
-GitHub の版は `2026.10.03` のような日付形式にします。同日の追加公開には `2026.10.03.2` のように枝番を付け、未使用のタグで公開します。既存タグを指定した場合は `--target` ではそのタグの参照先を変えられないため、別コミットの公開に既存タグを流用しません。
-
-公開を契機に、タグのソースで3 OS の総合検証を行い、成功したら Linux で検証・ビルドを行い、zip を添付します。リリースの作成と zip の添付は別の処理です。版番号・検証・ビルドが不正ならリリース自体は存在していても、zip は添付されません。コマンドの成功だけで完了扱いにせず、Actions と添付結果まで確認してください。修正後は新しい版で公開します。
+- 版は `YYYY.MM.DD`（同日の追加公開は `YYYY.MM.DD.2` のように枝番を付与）。既存タグは `--target` で付け替えられないため流用しません。
+- リリース作成と zip 添付は別処理です。検証・ビルド失敗時は zip が添付されないため、コマンド成功だけで完了扱いにせず Actions と添付結果まで確認し、修正後は新しい版で公開します。
 
 ## ツールを追加する
 
-1. `src/tools/<id>/` を作る。`id` は英数字と `-` だけにする。
-2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png` を置く。画面は `ToolFrame` で包み、配色は `--tb-*`、部品は共通部品を使う。ファイルの受け取り・ダウンロード・確認は共通部品を使う。
-   - アイコンの仕様：128×128 の PNG（8 bit、背景透過）。地はエバーグリーン（`#16302a`）の角丸正方形（キャンバスの 94%、角半径は一辺の約 20%、外側は透明。ホーム用の `src/app/toolbox-icon.png` のみ不透明な正方形）、図柄はアイボリー（`#f3ecdc`）、差し色は真鍮色（`#c7ab74`）。SVG を 512×512 で描いて ImageMagick（`magick`）の Lanczos 縮小や macOS 標準の `sips -Z 128` などで縮小して作り、新しい npm 依存は増やさない。
-3. 受け取れるもの（`intents`）を決める。ホームに置いた・貼り付けたものを受け取れるなら、`accepts` と `mayAccept` を書く。
-4. `src/tools/index.ts` に加える（この順にホームへ並ぶ）。新しい依存は直下の `package.json` に版を固定して加え、採用理由を [system-design.md](system-design.md#技術選定) に残す。
-5. テストは同じフォルダに `*.test.ts`（または `.tsx`・`.js`）で置く。直下の README に利用者向けの紹介を加え、ツールの README・AGENTS.md・`docs/` を書く。
-
-追加後のコミット、総合検証、PR 作成は、それぞれ指示時に行います。CI・リリースの設定へのツール名の追記は不要です。
+1. `src/tools/<id>/` を作る（`id` は英数字と `-` のみ）。
+2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png` を置く（`ToolFrame`・`--tb-*`・[共通部品](#共通部品) を使う）。
+   - **アイコン仕様**：128×128 の PNG（8 bit、背景透過）。エバーグリーン（`#16302a`）の角丸正方形（キャンバスの 94%、角半径約 20%、外側透明。ホーム用 `src/app/toolbox-icon.png` のみ不透明正方形）にアイボリー（`#f3ecdc`）の図柄と真鍮色（`#c7ab74`）の差し色。SVG を 512×512 で描画して `magick`（Lanczos）や macOS 標準 `sips -Z 128` 等で縮小し、新しい npm 依存は増やさない。
+3. ホームからのドロップ・貼り付けを受け取るなら `intents`（`accepts`・`mayAccept`）を書く。
+4. `src/tools/index.ts` に追加する。新規依存を加える場合は直下 `package.json` で版を固定し、採用理由を [system-design.md](system-design.md#技術選定) に残す。
+5. テスト（`*.test.ts` / `.tsx` / `.js`）とツールの README・AGENTS.md・`docs/` を置き、直下 [README.md](../README.md) に紹介を足す。CI・リリース設定へのツール名追記は不要です。
 
 ## 手元で zip を作る
 
-ローカルビルドの指示を受けてから実行します。macOS または Linux で、Node.js・pnpm・`zip` コマンドを用意します。
+macOS または Linux（`zip` コマンドが必要）で実行します。
 
 ```bash
 node scripts/toolbox.mjs build 2026.10.18
 ```
 
-版は今日の日付（`YYYY.MM.DD`）だけにします。同じ日に作り直すときも枝番を付けず、同じ版で上書きします。実装やコミットのたびには作り直しません。
-
-`out/toolbox-2026.10.18.zip` と、同じ中身のフォルダ（`out/toolbox-2026.10.18/index.html`）を作ります。テスト未実行でも生成できるため、ビルド成功と検証成功は区別してください。全検証付きの zip 作成を指示された場合は `node scripts/toolbox.mjs release <版>` を使います。同じ版の古い出力は消してから作るため、途中で失敗しても同じ版の古い zip は残りません。`dist/` と `out/` は Git 管理対象外です。
-
-未確認事項は [system-design.md の未決事項・未確認事項・現状の制約](system-design.md#未決事項未確認事項現状の制約) を参照してください。
+- 版は今日の日付（`YYYY.MM.DD`）とし、同日中は枝番なしで上書きします。
+- `out/toolbox-<版>.zip` と `out/toolbox-<版>/index.html` を生成します（`dist/`・`out/` は Git 管理外）。同版の古い出力は先に消すため、失敗時に古い zip は残りません。
+- `build` はテスト・lint を実行しないため、検証成功とは区別します。全検証付きで zip を作る場合は `node scripts/toolbox.mjs release <版>` を使います。
