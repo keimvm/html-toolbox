@@ -104,6 +104,20 @@ class PromptMissingError extends Error {
   override name = 'PromptMissingError';
 }
 
+/** 編集を始めた後に、ほかの画面で同じプロンプトが変更されていた。latest は保存ファイルの今の内容。 */
+class PromptChangedError extends Error {
+  override name = 'PromptChangedError';
+  constructor(readonly latest: Prompt) {
+    super();
+  }
+}
+
+const sameContent = (a: Prompt, b: Prompt) =>
+  a.title === b.title &&
+  a.summary === b.summary &&
+  a.body === b.body &&
+  a.tags.join('\n') === b.tags.join('\n');
+
 /** 開く・読み込むときの失敗の案内。 */
 function describeOpenError(error: unknown, folder: FileSystemHandle): string {
   if (error instanceof LibraryFormatError) {
@@ -357,6 +371,15 @@ function create() {
       if (done) toast(typeof done === 'string' ? done : done(), { tone: 'success' });
       return true;
     } catch (error) {
+      if (error instanceof PromptChangedError && draft.value?.target) {
+        // 次に「保存」を押したら、今の保存ファイルの内容を承知のうえで上書きする。
+        draft.value = {
+          ...draft.value,
+          target: error.latest,
+          error: `このプロンプトは、編集を始めた後にほかの画面で変更されています（今のタイトル：「${error.latest.title}」）。この内容で上書きする場合は、もう一度「保存」を押してください。`,
+        };
+        return false;
+      }
       const message =
         error instanceof PromptMissingError
           ? 'このプロンプトはほかの画面で削除されています。残したい場合は、本文をコピーしてから「新しいプロンプト」で追加してください。'
@@ -389,9 +412,10 @@ function create() {
     const saved = await save(
       (library) => {
         if (!target) return addPrompt(library, input, id);
-        const next = updatePrompt(library, target.id, input);
-        if (!next) throw new PromptMissingError();
-        return next;
+        const latest = library.prompts.find((prompt) => prompt.id === target.id);
+        if (!latest) throw new PromptMissingError();
+        if (!sameContent(latest, target)) throw new PromptChangedError(latest);
+        return updatePrompt(library, target.id, input)!;
       },
       target ? `「${input.title}」を保存しました。` : `「${input.title}」を追加しました。`,
     );

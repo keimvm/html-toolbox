@@ -112,6 +112,16 @@ describe('保存ファイルへの書き込み', () => {
     expect(await readLibrary(file)).toEqual(next);
   });
 
+  test('ほかのタブと同時に書き込んでも、読み直しから書き込みまでを重ねず両方の変更を残す', async () => {
+    const file = new MemoryFile(serializeLibrary(library(['要約'])));
+    const add = (title: string) => (latest: Library) => ({
+      ...latest,
+      prompts: [...latest.prompts, { ...library([title]).prompts[0]!, id: title }],
+    });
+    await Promise.all([changeLibrary(file, add('翻訳')), changeLibrary(file, add('校正'))]);
+    expect((await readLibrary(file)).prompts.map((p) => p.title)).toEqual(['要約', '翻訳', '校正']);
+  });
+
   test('変更の処理が例外なら書き込まない', async () => {
     const file = new MemoryFile(serializeLibrary(library(['要約'])));
     await expect(

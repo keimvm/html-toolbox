@@ -178,18 +178,74 @@ test('ほかの画面に開くのを止められた接続を使い回さず、�
   expect((await new SessionStore('blocked', () => factory).load())?.state).toEqual(state);
 });
 
-test('別の画面が記録を削除した後の保存でもPDF本体を欠落させない', async () => {
+test('別の画面で閉じた記録を、古い画面の保存で作り直さない', async () => {
   const session = store();
   const { state, sources } = data();
   await session.save(state, sources);
-  await store().clear();
+  const other = store();
+  await other.load();
+  await other.clear();
   state.zoom = 200;
-  await session.save(state, sources);
+  expect(await session.save(state, sources)).toBe(false);
+  expect(session.detached).toBe(true);
+  expect(await store().load()).toBeUndefined();
+  // 閉じれば、この画面でも次に開いたPDFから保存し直す。
+  await session.clear();
+  expect(await session.save(state, sources)).toBe(true);
+  expect((await store().load())?.state.zoom).toBe(200);
+});
+
+test('別の画面が開いたPDFの記録を、古い画面から上書きも削除もしない', async () => {
+  const session = store();
+  const first = data();
+  await session.save(first.state, first.sources);
+  const second = data();
+  second.state.filename = '別の文書.pdf';
+  second.state.sourceIds = ['b'];
+  second.sources[0]!.id = 'b';
+  await store().save(second.state, second.sources);
+  expect(await session.save(first.state, first.sources)).toBe(false);
+  await session.clear();
   const restored = await store().load();
-  expect(restored?.state.zoom).toBe(200);
-  expect(await restored?.sources[0]?.data.arrayBuffer()).toEqual(
-    await sources[0]!.data.arrayBuffer(),
-  );
+  expect(restored?.state.filename).toBe('別の文書.pdf');
+  // 前のPDF本体は、別のPDFを開いた時点で消える。
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const request = factory.open(SESSION_DATABASE, 1);
+    request.onsuccess = () => resolve(request.result);
+  });
+  const keys = await new Promise<IDBValidKey[]>((resolve) => {
+    const request = db.transaction('sources').objectStore('sources').getAllKeys();
+    request.onsuccess = () => resolve(request.result);
+  });
+  expect(keys).toEqual([['file:///PDF編集.html', 'b']]);
+  db.close();
+});
+
+test('世代を持たない旧版の記録も読み込み、閉じると消せる', async () => {
+  const { state, sources } = data();
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const request = factory.open(SESSION_DATABASE, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('sessions');
+      request.result.createObjectStore('sources').createIndex('session', 'session');
+    };
+    request.onsuccess = () => resolve(request.result);
+  });
+  const key = 'file:///PDF編集.html';
+  await new Promise<void>((resolve) => {
+    const transaction = db.transaction(['sessions', 'sources'], 'readwrite');
+    transaction.objectStore('sessions').put(state, key);
+    transaction.objectStore('sources').put({ ...sources[0], session: key }, [key, 'a']);
+    transaction.oncomplete = () => resolve();
+  });
+  db.close();
+  const session = store();
+  expect((await session.load())?.state).toEqual(state);
+  state.zoom = 200;
+  expect(await session.save(state, sources)).toBe(true);
+  expect((await store().load())?.state).toEqual(state);
+  await session.clear();
+  expect(await store().load()).toBeUndefined();
 });
 
 test('対応外の復元形式や欠けたPDFを検出する', async () => {

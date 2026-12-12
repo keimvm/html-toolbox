@@ -13,13 +13,24 @@ vi.mock('./folder-memory', () => ({
 
 async function openLibrary(prompts: Prompt[]) {
   const { host, instance } = mountTool(promptLibrary);
-  const text = serializeLibrary({ ...emptyLibrary(), prompts });
-  const createWritable = vi.fn();
+  const file = { text: serializeLibrary({ ...emptyLibrary(), prompts }) };
+  const createWritable = vi.fn(async () => {
+    let pending = '';
+    return {
+      write: async (data: string) => {
+        pending += data;
+      },
+      close: async () => {
+        file.text = pending;
+      },
+      abort: async () => {},
+    };
+  });
   const folder = {
     name: '保存先',
     queryPermission: async () => 'granted',
     getFileHandle: async () => ({
-      getFile: async () => ({ text: async () => text }),
+      getFile: async () => ({ text: async () => file.text }),
       createWritable,
     }),
   } as unknown as FileSystemDirectoryHandle;
@@ -28,7 +39,7 @@ async function openLibrary(prompts: Prompt[]) {
   });
   const click = (selector: string) =>
     act(() => host.querySelector<HTMLButtonElement>(selector)!.click());
-  return { host, click, createWritable };
+  return { host, click, createWritable, file };
 }
 
 const first = {
@@ -88,4 +99,37 @@ test('空の保存先で見本を開いても、追加を確定するまで書�
     host.querySelector('.pl-example p')?.textContent,
   );
   expect(createWritable).not.toHaveBeenCalled();
+});
+
+test('編集中にほかの画面で変わったプロンプトは、確かめてからでないと上書きしない', async () => {
+  const { host, click, createWritable, file } = await openLibrary([first, second]);
+  const dialog = host.querySelector('dialog')!;
+  dialog.showModal = () => (dialog.open = true);
+  click('.pl-preview-head button');
+  const body = host.querySelector<HTMLTextAreaElement>('#pl-body')!;
+  act(() => {
+    body.value = '自分の変更';
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // ほかのタブで同じプロンプトのタイトルが変わった。
+  file.text = serializeLibrary({
+    ...emptyLibrary(),
+    prompts: [{ ...first, title: 'ほかの画面の変更' }, second],
+  });
+  const save = async () => {
+    await act(async () => {
+      host.querySelector<HTMLFormElement>('#pl-form')!.requestSubmit();
+    });
+    await vi.waitFor(() => expect(host.querySelector('.pl-editor [aria-busy]')).toBeNull());
+  };
+  await save();
+  expect(createWritable).not.toHaveBeenCalled();
+  expect(host.querySelector('.pl-alert')?.textContent).toContain('ほかの画面で変更されています');
+  await save();
+  await vi.waitFor(() => expect(createWritable).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(file.text).prompts[0]).toMatchObject({
+    id: 'a',
+    title: '要約',
+    body: '自分の変更',
+  });
 });

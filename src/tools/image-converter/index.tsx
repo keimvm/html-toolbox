@@ -8,6 +8,7 @@ import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { openTool } from '../../app/workspace';
 import { pdfEngine } from '../../engine/pdf/client';
+import { MAX_PDF_BYTES, renderPixels } from '../../engine/pdf/limits';
 import type { Rotation } from '../../engine/pdf/types';
 import { downloadBlob } from '../../lib/download';
 import { errorText, isImage, isPdf, pickFiles } from '../../lib/files';
@@ -34,6 +35,12 @@ import './style.css';
 
 /** PDF のページを画像にするときの細かさ。サイズの設定で、ここから縮める。 */
 const PAGE_DPI = 200;
+/**
+ * 1つの PDF から画像にするページ数と、合計の画素数（200 dpi の A4 で約100ページ分）の上限。
+ * 画像にしたページはすべて一覧に持つため、大きな PDF でメモリーを使い切らないようにする。
+ */
+const MAX_PDF_PAGES = 100;
+const MAX_PDF_PIXELS = 400_000_000;
 /** 「すべて保存」で、ダウンロードを始める間隔（ミリ秒）。 */
 const SAVE_INTERVAL = 300;
 const COMBINED_NAME = '画像まとめ.pdf';
@@ -97,11 +104,21 @@ function create() {
     const added: Item[] = [];
     notice.value = `${label}を読み込んでいます…`;
     try {
+      if (file.size > MAX_PDF_BYTES)
+        throw new Error(`${formatBytes(MAX_PDF_BYTES)}を超えるPDFは読み込めません。`);
       const engine = pdfEngine();
       const content = await file.arrayBuffer();
       const doc = await engine.call('open', { id, content }, [content]);
       const count = doc.pages.length;
       try {
+        const pixels = doc.pages.reduce(
+          (sum, page) => sum + renderPixels(page.size, PAGE_DPI / 72),
+          0,
+        );
+        if (count > MAX_PDF_PAGES || pixels > MAX_PDF_PIXELS)
+          throw new Error(
+            `画像にできるのは1つのPDFで${MAX_PDF_PAGES}ページ（200 dpi の A4 相当）までです。PDF編集で必要なページだけを保存してから開いてください。`,
+          );
         const digits = Math.max(2, String(count).length);
         for (const [index, page] of doc.pages.entries()) {
           notice.value = `${label}を画像化しています（${index + 1} / ${count}）`;

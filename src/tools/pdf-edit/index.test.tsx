@@ -4,8 +4,14 @@ import { act } from 'preact/test-utils';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { mountTool } from '../../app/tool.test-support';
 import * as files from '../../lib/files';
+import * as components from '../../ui/components';
 import { pdfEdit } from './index';
 import { SessionStore } from './session-store';
+
+vi.mock('../../ui/components', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../ui/components')>();
+  return { ...original, ask: vi.fn(original.ask), toast: vi.fn(original.toast) };
+});
 
 vi.mock('../../engine/pdf/client', () => ({
   pdfEngine: () => ({
@@ -37,7 +43,13 @@ beforeAll(() => {
   vi.stubGlobal('ResizeObserver', Observer);
   vi.stubGlobal('IntersectionObserver', Observer);
   vi.spyOn(SessionStore.prototype, 'load').mockResolvedValue(undefined);
-  vi.spyOn(SessionStore.prototype, 'save').mockResolvedValue(undefined);
+  vi.spyOn(SessionStore.prototype, 'save').mockImplementation(async function (this: SessionStore) {
+    this.hasData = true;
+    return true;
+  });
+  vi.spyOn(SessionStore.prototype, 'clear').mockImplementation(async function (this: SessionStore) {
+    this.hasData = false;
+  });
 });
 afterAll(() => vi.restoreAllMocks());
 
@@ -113,4 +125,19 @@ test('ページ整理で Shift を押して選んだ複数のページを1回で
   await click('.pe-undo');
   expect(host.querySelectorAll('.pe-thumb-card')).toHaveLength(3);
   expect(instance.status.value.unsaved).toBe(false);
+});
+
+test('復元用データを消せずに閉じられなかったら、新しいPDFを前の文書に加えない', async () => {
+  const { instance } = await openPdf();
+  await vi.waitFor(() => expect(instance.status.value.guard).toBe(false));
+  vi.mocked(components.ask).mockResolvedValueOnce({ value: 'replace' });
+  vi.spyOn(SessionStore.prototype, 'clear').mockRejectedValueOnce(new Error('使用不可'));
+  await act(async () => {
+    await instance.receive!('open', { kind: 'files', files: [pdfFile('別の文書.pdf')] });
+  });
+  expect(instance.status.value.summary).toBe('文書.pdf・3ページ');
+  expect(vi.mocked(components.toast)).toHaveBeenCalledWith(
+    expect.stringContaining('使用不可'),
+    expect.objectContaining({ tone: 'error' }),
+  );
 });

@@ -85,7 +85,7 @@ flowchart TD
 | 配色・ホームの並びと表示 | `localStorage`（`toolbox-theme`・`toolbox-cards`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
 | タイピングゲームの開始・終了キー | `localStorage`（`toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut`） | 操作設定 | 固定キーで版をまたいで共有 |
 | プロンプト集の保存先フォルダ | IndexedDB `toolbox-prompt-library`（ストア `folders`、キー `library-folder`） | フォルダハンドル記憶 | 固定キーで版をまたいで共有。失われてもフォルダ再選択で復旧可 |
-| PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
+| PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。PDF を開くたびに世代（`generation`）を記録し、別のタブが閉じた・開き直した記録を古いタブから書き戻したり消したりしない（2026-12-12 に項目を追加。世代のない記録も読める）。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
 | ローカルノートの前回フォルダ・レイアウト・表示設定 | IndexedDB `local-notes-session`（キー `toolbox#session`・`toolbox#layout`・`toolbox#display`） | フォルダハンドル・UI 設定 | 固定キーで版をまたいで共有。旧構成からの初回移行時のみフォルダ再選択が必要 |
 
 - **IndexedDB の堅牢性**：`src/lib/idb.ts`（`createRecordStore`）は 1 キー 1 レコードに絞り、`blocked`・中断・停止時に待ち続けず拒否する。
@@ -196,6 +196,12 @@ flowchart TD
 - 幅 375・640・681・990・1024px でも作業状況の有無で高さが変わらず、説明が折り返す幅でも全段が揃った。ライト／ダーク、ストップウォッチとの同時表示、並べ替え画面、長いファイル名の省略、ドラッグ中の案内も確認した。貼り付け・ドラッグと長いファイル名は模擬。
 - `build 2026.12.12` で型チェック・ビルド・ZIP 作成が成功した。ZIP の整合性と、展開後の HTML と `dist/index.html` の SHA-256 の一致を確認した。展開後の HTML を同じ Chrome で通信を遮断して `file://` で開き、上記 6 種類の幅で通常時と作業中の全タイルの高さが一致した。コンソールエラー・外部通信は検出されなかった。自動テスト、ローカル HTTP、Windows／Edge は未確認。
 
+#### セキュリティレビューの指摘への対応（2026-12-12）
+
+- PDF編集の閉じる処理と復元用データの世代、画像変換の PDF の上限、表作成の Excel コピーでの数式の扱い、プロンプト集の同時の書き込みと編集の競合を直し、単体テストを足した。`markdown-it` を 14.3.3 に上げ、`pnpm audit --prod` で配布物の依存に既知の脆弱性がないことを確かめた。開発用の依存（ESLint 経由の `cross-spawn` など）の監査結果は残っている。リリースのワークフローは、ビルドと添付を別の job に分け、Actions を SHA で固定した。
+- macOS のヘッドレス Chrome で、`file://` のページから Web Locks（`navigator.locks.request`）が使えることを確かめた。
+- 単体テスト・lint・型チェック・ビルド・配布物テスト、画面での確認、リリースのワークフローの実行、Excel・Google スプレッドシートへの貼り付け、PDF編集の旧版での新しい復元用データの読み込みは未実施。
+
 ### CI・保護設定・権限
 
 ワークフローは `.github/workflows/` に 3 つ置く。
@@ -204,8 +210,9 @@ flowchart TD
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | PR、`main` への push | Linux で `node scripts/toolbox.mjs check`。集約 job `gate` が失敗・skip・中断をすべて不合格とする | `contents: read` |
 | [check.yml](../.github/workflows/check.yml) | 手動実行、`release.yml` からの呼出 | Linux・macOS・Windows で `node scripts/toolbox.mjs check`。集約 job `Check result` で成否判定 | `contents: read` |
-| [release.yml](../.github/workflows/release.yml) | GitHub Release 公開 | `check.yml`（3 OS）成功後、Linux で版番号形式検査 → `node scripts/toolbox.mjs release "$VERSION"` → `gh release upload` で `toolbox-<版>.zip` を添付 | 既定 `contents: read`、添付 job のみ `contents: write` |
+| [release.yml](../.github/workflows/release.yml) | GitHub Release 公開 | `check.yml`（3 OS）成功後、job `build` が Linux で版番号形式検査 → `node scripts/toolbox.mjs release "$VERSION"` → zip を Actions の artifact に置き、job `attach` が `gh release upload` で `toolbox-<版>.zip` を添付 | 既定 `contents: read`。`contents: write` は、リポジトリのコードも依存も動かさない `attach` だけ |
 
+- **Actions の固定と認証情報**：外部の Actions はすべてコミット SHA で固定し（コメントに版）、checkout は認証情報を残さない（`persist-credentials: false`）。リリースのビルドは依存のキャッシュを使わない。版を上げるときは、タグが指すコミットを確かめて SHA を書き換える。
 - **CI ランナーのツール版**：pnpm は `pnpm/action-setup` が `packageManager` を、Node.js は `.node-version` を、Rust はランナーの `rustup` が `rust-toolchain.toml` を参照して版を揃える。2026.11.29.2 のリリース（[Release 実行](https://github.com/keimvm/html-toolbox/actions/runs/46267477501)）で 3 OS Check と Linux ビルド・添付の成功を確認済み。
 - **マージ方針と GitHub ruleset（現状）**：
   - `main` への統合は PR 経由のみ。自動マージは無効（変更対象から独立した判定・権限を実証するまで有効にしない）。

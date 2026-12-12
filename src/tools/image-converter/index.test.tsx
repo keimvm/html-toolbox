@@ -3,6 +3,7 @@
 import { act } from 'preact/test-utils';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { mountTool } from '../../app/tool.test-support';
+import { pdfEngine } from '../../engine/pdf/client';
 import { imageConverter } from './index';
 
 vi.mock('../../engine/pdf/client', () => ({ pdfEngine: vi.fn() }));
@@ -288,3 +289,38 @@ test.each(['fit', '1', '2'])(
     expect(parseFloat(before.style.height)).toBe(height);
   },
 );
+
+test('大きすぎるPDFは、読み込む前やページを画像にする前に止める', async () => {
+  const call = vi.fn(async (method: string) => {
+    if (method === 'open')
+      return {
+        pages: Array.from({ length: 101 }, (_, index) => ({
+          index,
+          rotation: 0,
+          size: { width: 595, height: 842 },
+        })),
+      };
+    return true;
+  });
+  vi.mocked(pdfEngine).mockReturnValue({ call } as unknown as ReturnType<typeof pdfEngine>);
+  const { host, instance: tool } = mountTool(imageConverter);
+  const pdf = (name: string, size: number) => {
+    const file = new File(['pdf'], name, { type: 'application/pdf' });
+    Object.defineProperty(file, 'size', { value: size });
+    // jsdom の File には arrayBuffer() がない。
+    file.arrayBuffer = async () => new ArrayBuffer(3);
+    return file;
+  };
+
+  await act(async () => {
+    await tool.receive!('add', { kind: 'files', files: [pdf('巨大.pdf', 151 * 1024 * 1024)] });
+  });
+  await vi.waitFor(() => expect(host.textContent).toContain('「巨大.pdf」を開けません。'));
+  expect(call).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await tool.receive!('add', { kind: 'files', files: [pdf('多い.pdf', 1024)] });
+  });
+  await vi.waitFor(() => expect(host.textContent).toContain('100ページ'));
+  expect(call.mock.calls.map(([method]) => method)).toEqual(['open', 'close']);
+});

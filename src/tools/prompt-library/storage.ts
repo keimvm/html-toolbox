@@ -42,15 +42,24 @@ export async function openLibraryFile(
   return { file, library };
 }
 
+/** 読み直しから書き込みまでを、ほかのタブと重ねないための Web Locks の名前。 */
+export const LIBRARY_LOCK = 'toolbox-prompt-library';
+
 /**
  * 書き込む直前に保存ファイルを読み直し、変更を当てて書き込む。
  * ほかのタブでの変更を消さないよう、画面に持っている一覧ではなくファイルの最新の内容に当てる。
+ * 読み直してから書き終えるまでは Web Locks でほかのタブの書き込みを待たせ、間に入った変更を上書きしない。
  */
 export async function changeLibrary(
   file: FileHandle,
   change: (library: Library) => Library,
 ): Promise<Library> {
-  const next = change(await readLibrary(file));
-  await writeLibrary(file, next);
-  return next;
+  const run = async () => {
+    const next = change(await readLibrary(file));
+    await writeLibrary(file, next);
+    return next;
+  };
+  // jsdom の navigator は Web Locks を持たない。対象の Chrome・Edge は file:// でも使える。
+  const locks = (navigator as Partial<Navigator>).locks;
+  return locks ? locks.request(LIBRARY_LOCK, run) : run();
 }

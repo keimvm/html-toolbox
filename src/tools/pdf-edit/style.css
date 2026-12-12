@@ -157,6 +157,7 @@
   color: var(--tb-success);
 }
 .pe-recovery[data-state='error'],
+.pe-recovery[data-state='detached'],
 .pe-menu-danger {
   color: var(--tb-danger);
 }

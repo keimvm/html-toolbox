@@ -32,15 +32,28 @@ export function toMarkdown(table: TableData): string {
   return [emptyHeader, separator, ...body].join('\n');
 }
 
+/** Excel・スプレッドシートが数式として読む先頭の文字（全角は日本語版 Excel が半角に直して読む）。 */
+const FORMULA_START = /^[=+\-@\t\r\n＝＋－＠]/u;
+/** 符号付きの数値。数式の印は付けず、数値のまま貼れるようにする。 */
+const SIGNED_NUMBER = /^[+-](?:\d[\d,]*(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/iu;
+
+/**
+ * 数式として読まれる文字列の先頭に ' を付け、貼り付け先で文字列として扱わせる（' は表示されない）。
+ * 取り込んだ CSV などに =HYPERLINK(…) のような式があっても、貼り付けた時点で計算・実行させない。
+ */
+function asText(value: string): string {
+  return FORMULA_START.test(value) && !SIGNED_NUMBER.test(value) ? `'${value}` : value;
+}
+
 function escapeTsvCell(value: string): string {
-  const normalized = normalizeNewlines(value);
+  const normalized = asText(normalizeNewlines(value));
   if (/[\t\n"]/u.test(normalized)) {
     return `"${normalized.replace(/"/gu, '""')}"`;
   }
   return normalized;
 }
 
-/** Excel・スプレッドシートへそのまま貼れる RFC 4180 準拠の TSV（タブ区切り）を生成する。 */
+/** Excel・スプレッドシートへそのまま貼れる RFC 4180 準拠の TSV（タブ区切り）を生成する。数式は文字列にする。 */
 export function toTsv(table: TableData): string {
   return table.rows.map((row) => row.map(escapeTsvCell).join('\t')).join('\n');
 }
@@ -55,7 +68,7 @@ function escapeHtml(value: string): string {
 }
 
 function formatExcelCellHtml(value: string): string {
-  return escapeHtml(normalizeNewlines(value)).replace(
+  return escapeHtml(asText(normalizeNewlines(value))).replace(
     /\n/gu,
     '<br style="mso-data-placement:same-cell;">',
   );
@@ -77,7 +90,7 @@ function formatExcelRowHtml(
 
 /**
  * Excel・スプレッドシート・Teams 等への貼り付け用 HTML テーブルを生成する。
- * セル内改行には mso-data-placement:same-cell を付け、Excel で行分割されるのを防ぐ。
+ * セル内改行には mso-data-placement:same-cell を付け、Excel で行分割されるのを防ぐ。数式は文字列にする。
  */
 export function toExcelHtml(table: TableData): string {
   if (table.hasHeader) {

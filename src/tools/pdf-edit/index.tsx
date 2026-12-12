@@ -9,6 +9,7 @@ import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { openTool } from '../../app/workspace';
 import { pdfEngine } from '../../engine/pdf/client';
+import { MAX_PDF_BYTES } from '../../engine/pdf/limits';
 import type { Inspection, PageElement, PageRef } from '../../engine/pdf/types';
 import { copyText } from '../../lib/clipboard';
 import { downloadBlob, safeFileName } from '../../lib/download';
@@ -48,8 +49,6 @@ import { Start } from './Start';
 import icon from './icon.png';
 import './style.css';
 
-/** この大きさを超える PDF は読み込まない（ブラウザーのメモリーを使い切らないため）。 */
-const MAX_FILE_SIZE = 150 * 1024 * 1024;
 /** ページ一覧の見本の長い辺（CSS px）。 */
 const THUMBNAIL_SIDE = 192;
 
@@ -75,6 +74,7 @@ const RECOVERY_LABELS = {
   saved:
     '再読み込みやタブを閉じたあとも続きから開けます（ブラウザーの中の復元用データは「閉じる」で消します）',
   error: '復元用の保存に失敗',
+  detached: '別の画面で閉じたため復元用に残していません',
 } as const;
 
 const KIND_LABELS: Record<PageElement['kind'], string> = {
@@ -167,7 +167,7 @@ function create() {
   const layout = signal<'preview' | 'organize'>('preview');
   const stageWidth = signal(0);
   const busy = signal(false);
-  const recovery = signal<'none' | 'saving' | 'saved' | 'error'>('none');
+  const recovery = signal<'none' | 'saving' | 'saved' | 'error' | 'detached'>('none');
   const inspecting = signal(false);
   /** 「ページの中身」パネルのタブ。閉じても残し、次に開くと前回のタブを出す。 */
   const kind = signal<Kind>('images');
@@ -232,7 +232,7 @@ function create() {
   function rememberSession() {
     if (restoring || !editor.pages.length) return;
     const current = ++recoveryRevision;
-    recovery.value = 'saving';
+    if (recovery.value !== 'detached') recovery.value = 'saving';
     session
       .save(
         {
@@ -244,8 +244,18 @@ function create() {
         },
         [...sources].map(([id, source]) => ({ id, name: source.name, data: source.data })),
       )
-      .then(() => {
-        if (current === recoveryRevision) recovery.value = 'saved';
+      .then((saved) => {
+        if (current !== recoveryRevision) return;
+        if (saved) {
+          recovery.value = 'saved';
+          return;
+        }
+        if (recovery.value !== 'detached')
+          toast(
+            '別の画面でこのPDFを閉じたか、別のPDFを開いたため、この画面の作業は復元用データに残しません。続きが必要なら「保存」で残してください。',
+            { tone: 'error' },
+          );
+        recovery.value = 'detached';
       })
       .catch(() => {
         if (current !== recoveryRevision) return;
@@ -265,13 +275,16 @@ function create() {
     if (inspecting.value) void loadInspection();
   }
 
+  /** 最後まで済んだら true。実行中の操作があるときや失敗したときは false。 */
   async function task(operation: () => Promise<void>) {
-    if (busy.value) return;
+    if (busy.value) return false;
     busy.value = true;
     try {
       await operation();
+      return true;
     } catch (error) {
       toast(errorMessage(error), { tone: 'error' });
+      return false;
     } finally {
       busy.value = false;
     }
@@ -353,8 +366,8 @@ function create() {
           toast(`${file.name} はPDFではありません。`, { tone: 'error' });
           continue;
         }
-        if (file.size > MAX_FILE_SIZE)
-          throw new Error(`${formatBytes(MAX_FILE_SIZE)}を超えるPDFは読み込めません。`);
+        if (file.size > MAX_PDF_BYTES)
+          throw new Error(`${formatBytes(MAX_PDF_BYTES)}を超えるPDFは読み込めません。`);
         const appending = editor.pages.length > 0;
         const count = await openBuffer(await file.arrayBuffer(), file.name);
         if (appending) toast(`「${file.name}」の ${count} ページを末尾に加えました。`);
@@ -378,7 +391,8 @@ function create() {
       ))
     )
       return false;
-    await task(async () => {
+    // 復元用データを消せなかったら閉じない。閉じたつもりで別のPDFを開くと、前の文書に加えてしまう。
+    return task(async () => {
       await session.flush();
       if (session.hasData) await session.clear();
       recoveryRevision++;
@@ -401,7 +415,6 @@ function create() {
       thumbnailJobs.clear();
       revision.value++;
     });
-    return true;
   }
 
   // ── ページの操作 ──
@@ -2028,8 +2041,8 @@ function create() {
             aria-label={RECOVERY_LABELS[state]}
             title={RECOVERY_LABELS[state]}
           >
-            <Icon name={state === 'error' ? 'info' : 'shield'} />
-            {state === 'error' && RECOVERY_LABELS.error}
+            <Icon name={state === 'error' || state === 'detached' ? 'info' : 'shield'} />
+            {(state === 'error' || state === 'detached') && RECOVERY_LABELS[state]}
           </span>
         )}
       </div>
@@ -2067,7 +2080,7 @@ function create() {
       <Start
         busy={busy.value}
         choose={() => void chooseFiles()}
-        maxSize={formatBytes(MAX_FILE_SIZE)}
+        maxSize={formatBytes(MAX_PDF_BYTES)}
       />
     );
     return (

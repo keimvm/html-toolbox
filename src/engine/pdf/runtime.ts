@@ -9,14 +9,13 @@ import {
   type Rotation as PdfRotation,
 } from '@embedpdf/models';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
+import { MAX_RENDER_PIXELS } from './limits';
 import type { Inspection, PageElement, PageImage, PageRef, RawImage } from './types';
 
 /** PDF の1ページの一辺の上限（ポイント）。PDF の仕様上の上限。 */
 const MAX_PAGE_SIZE = 14_400;
 /** 画像を1ページにするときの大きさ。1 px を 0.75 pt（96 dpi）とする。 */
 const POINTS_PER_PIXEL = 0.75;
-/** ページを描画するときに一度に確保する画素数の上限。 */
-export const MAX_RENDER_PIXELS = 16_000_000;
 /** 個別の画像として取り出す画素数の上限。 */
 const MAX_EXTRACT_PIXELS = 32_000_000;
 
