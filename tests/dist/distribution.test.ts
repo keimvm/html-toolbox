@@ -44,10 +44,9 @@ function payload(name: string) {
   return gunzipSync(Buffer.from(script.body.trim(), 'base64'));
 }
 
-test('PDFium と日本語フォントを gzip で1つずつ埋め込む', () => {
+test('PDFium を gzip で1つだけ埋め込む', () => {
   const wasm = payload('pdfium');
   expect([...wasm.subarray(0, 4)]).toEqual([0x00, 0x61, 0x73, 0x6d]);
-  expect(payload('font-jp').subarray(0, 4).toString('latin1')).toBe('OTTO');
   // wasm を JavaScript の側にも二重に埋め込まない。
   const main = scripts.find((script) => script.attributes.trim() === '')!;
   expect(main.body.length).toBeLessThan(wasm.length / 2);
@@ -59,9 +58,8 @@ test('配布物に入れたライブラリのライセンス文を持つ', () =>
   // script の中身は文字参照を解かないため、JSON の文字列として読み、< や & をそのまま表示する。
   expect(script.body).not.toContain('<');
   const licenses = JSON.parse(script.body) as string;
-  for (const name of ['@embedpdf/pdfium', '@embedpdf/fonts-jp', 'preact', '@preact/signals-core'])
+  for (const name of ['@embedpdf/pdfium', 'preact', '@preact/signals-core'])
     expect(licenses).toContain(`${name} `);
-  expect(licenses).toContain('SIL OPEN FONT LICENSE');
   // パッケージに入っていない分（vite/licenses/）：PDFium の wasm の中のライブラリと、Rust の標準ライブラリ。
   expect(licenses).toContain('The FreeType Project');
   expect(licenses).toContain('based in part on the work of the Independent JPEG Group');

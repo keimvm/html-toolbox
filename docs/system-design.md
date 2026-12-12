@@ -40,7 +40,7 @@ flowchart TD
     App["アプリ枠（src/app/：ホーム・遷移・受け渡し・ToolFrame）"]
     Tools["各ツール（src/tools/：ToolDefinition 契約で登録）"]
     UI["共通 UI・処理（src/ui/・src/lib/）"]
-    PdfEngine["共有 PDF エンジン（src/engine/pdf/：Worker + PDFium WASM + Noto Sans JP）"]
+    PdfEngine["共有 PDF エンジン（src/engine/pdf/：Worker + PDFium WASM）"]
     DiffEngine["共有差分エンジン（src/engine/diff/：インライン Rust WASM）"]
     LocalData["ローカル保存先（localStorage / IndexedDB / 選択フォルダ）"]
 
@@ -67,9 +67,10 @@ flowchart TD
 
 ビルド設定は [vite.config.ts](../vite.config.ts)・[vite/toolbox.ts](../vite/toolbox.ts)・[vite/rust.ts](../vite/rust.ts) で実現し、[tests/dist/distribution.test.ts](../tests/dist/distribution.test.ts) と [scripts/toolbox.mjs](../scripts/toolbox.mjs)（`assertDistribution`）で配布物の構造を検証する。
 
-- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM と日本語フォント（Noto Sans JP Regular）は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
+- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
   - **実測値（確認済み）**：macOS・ヘッドレス Chrome 155・`file://`・ネット遮断で、画面準備 約 10ms、読み込み完了 約 40ms、PDFium 起動 約 45ms。配布 HTML 約 9.2 MB、zip 約 6.5 MB（2026-10-18 時点、6 ツール構成での計測。現在の 9 ツールでの再計測は未実施）。
-  - **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
+  - **代わりの日本語フォントを内蔵しない（2026-12-12）**：以前は、フォントを埋め込んでいない PDF の日本語を描くため、Noto Sans JP Regular（`@embedpdf/fonts-jp`）を埋め込んでいた。配布 HTML の半分以上（gzip＋Base64 で 5.18 MB）を占めるため、利用者の判断で外した。配布 HTML は 9.62 MB から 4.48 MB になった。フォントを埋め込んでいない PDF の日本語は、PDF編集の表示と画像変換の PDF → 画像で描かれない。文字の取り出し・保存・結合には影響しない。
+- **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
 - **小さな WebAssembly**：差分エンジン（Rust、wasm 約 20 KB）は `vite/rust.ts` が Vite 起動時に `cargo build --release --locked --target wasm32-unknown-unknown` で生成し、`?init` で Base64 として本体 JS へ埋め込む。
 - **外部通信の遮断（CSP）**：配布 HTML の `<head>` に `CONTENT_SECURITY_POLICY`（`default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`）を埋め込む（開発サーバーでは付けない）。
 - **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、`<script type="application/json" id="tb-licenses">` として埋め込む（「このアプリについて」で表示）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
@@ -104,7 +105,7 @@ flowchart TD
 | 型・言語 | TypeScript 6 | `ToolDefinition`・PDF エンジン RPC・共通部品の契約を型で守る | `tsconfig.json`、`tsconfig.node.json`、`pnpm typecheck` |
 | ビルド・単一化 | Vite 8（Rolldown）・`vite-plugin-singlefile` | 旧構成から継続。JS・CSS・画像・インライン Worker（`?worker&inline`）を 1 HTML へ統合できる | `vite.config.ts`、`vite/toolbox.ts`、`pnpm test:dist` |
 | 画面・状態 | Preact 10・`@preact/signals` 2 | 全ツールで共通部品と細粒度の状態更新を共有しつつ、配布サイズ増加を数十 KB に抑える | `src/app/`、`src/ui/`、単体テスト |
-| PDF エンジン | EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`・`@embedpdf/fonts-jp`） | 旧構成から継続。描画・文字抽出・結合に加え、PDFium 公開 API で回転保存・要素削除・画像からの PDF 生成を 1 エンジンで賄う | `src/engine/pdf/`、`src/engine/pdf/runtime.test.ts` |
+| PDF エンジン | EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`） | 旧構成から継続。描画・文字抽出・結合に加え、PDFium 公開 API で回転保存・要素削除・画像からの PDF 生成を 1 エンジンで賄う | `src/engine/pdf/`、`src/engine/pdf/runtime.test.ts` |
 | Markdown・文書編集 | `markdown-it`・ProseMirror（`prosemirror-*`・`prosemirror-markdown`） | 旧ローカルノートから継続。直接編集・履歴・表を担い、`markdown-it` は表作成でも再利用 | `src/tools/note-html/`、`src/tools/table-maker/`、各単体テスト |
 | 差分エンジン | Rust `1.96.0`（WebAssembly、`wasm32-unknown-unknown`、依存なし自前 Myers 法） | 利用者の指示により旧 `jsdiff` から切出し（2026-10-18）。`wasm32` で `std::time::Instant` が使えず外部クレートで期限打ち切りを扱いにくいため、JS の `Date.now()` を import する約 150 行の自前実装を共通化。詳細は [タイピングゲームの技術構成](../src/tools/typing-game/docs/software-stack.md#差分を-rust-の-webassembly-にする理由2026-10-18) | `src/engine/diff/`、`vite/rust.ts`、単体テスト・`cargo test` |
 | テスト・品質検査 | Vitest 5・jsdom・fake-indexeddb・ESLint 10・Prettier 3 | Vite と同一設定で TS/JS テストと配布物検査を統一実行。Node の `node --test` から移行済み | `vitest.config.ts`、`eslint.config.mjs`、`pnpm check` |
@@ -186,6 +187,13 @@ flowchart TD
 - 文字コード変換は「𠮷」400 字までが候補に出て、401 字では出ないことを確認した。タイピングゲームでは空白だけの見本では開始できず、空白だけで終了すると準備画面へ戻った。「𠮷野」の 2 文字で正解・再挑戦・開始取り消しも確認した。
 - 動きを減らす設定でも 500 行 × 50 列の Tab 移動は 81.8 ms から 5.4 ms に短縮した。15 列の表を貼った直後に古い幅で計算していた現象も解消し、最初から幅 2,274px になった。全ツールの表示、別ツールからの切り替えメニューとホームへの未保存状態の反映、ダイアログ表示中のキー操作抑止を確認した。
 - 個別の確認は [表作成](../src/tools/table-maker/docs/verification.md)・[文章比較](../src/tools/text-compare/docs/verification.md)・[PDF編集](../src/tools/pdf-edit/docs/verification.md) に記録した。
+
+#### 代わりの日本語フォントの削除（2026-12-12）
+
+- 削除の前に、手元の `dist/index.html`（9.62 MB）の内訳を測った。日本語フォント 5.18 MB、PDFium の wasm 2.84 MB、本体の JavaScript 1.29 MB（うち Worker 0.33 MB）、CSS とライセンス文 0.31 MB。
+- 削除の前に作業用のスクリプトで、PDF の見本（`samples.test-support.ts`、フォントの埋め込みなしの HeiseiKakuGo-W5 の日本語を含む）の 1 ページ目を描いた。代わりのフォントなしでも描画は失敗せず、日本語の部分がほぼ空白になった。
+- `node scripts/toolbox.mjs check` で、整形・lint・型チェック・単体テスト 446 件・ビルド・配布物テスト 5 件・差分の空白検査が成功した。EmbedPDF 由来の `crypto` 外部化警告が出た。削除後の `dist/index.html` は 4.48 MB。
+- ブラウザーでの画面確認（`file://`・オフライン）と、フォントを埋め込んでいない実際の PDF での表示は未実施。
 
 #### 高速化後の総合検証（2026-12-12）
 

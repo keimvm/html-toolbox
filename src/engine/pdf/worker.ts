@@ -1,11 +1,11 @@
-// PDF エンジンの Worker。最初のメッセージで PDFium と日本語フォントを受け取り、以後は順番に処理する。
+// PDF エンジンの Worker。最初のメッセージで PDFium を受け取り、以後は順番に処理する。
 import { decodePayload } from './payload';
 import { PdfRuntime } from './runtime';
 import type { PayloadSource } from 'virtual:toolbox/payload';
 import type { RawImage, Request, Response } from './types';
 
 interface Init {
-  init: { pdfium: PayloadSource; font: PayloadSource };
+  init: { pdfium: PayloadSource };
 }
 
 let runtime: Promise<PdfRuntime> | undefined;
@@ -51,9 +51,7 @@ let queue: Promise<void> = Promise.resolve();
 self.onmessage = (event: MessageEvent<Request | Init>) => {
   const data = event.data;
   if ('init' in data) {
-    runtime = Promise.all([decodePayload(data.init.pdfium), decodePayload(data.init.font)]).then(
-      ([wasm, font]) => PdfRuntime.create(wasm, new Uint8Array(font)),
-    );
+    runtime = decodePayload(data.init.pdfium).then((wasm) => PdfRuntime.create(wasm));
     return;
   }
   queue = queue.then(async () => {

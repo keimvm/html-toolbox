@@ -22,7 +22,6 @@
   },
   "dependencies": {
     "@embedpdf/engines": "2.15.0",
-    "@embedpdf/fonts-jp": "1.0.0",
     "@embedpdf/models": "2.15.0",
     "@embedpdf/pdfium": "2.15.0",
     "@preact/signals": "2.11.3",

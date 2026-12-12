@@ -41,9 +41,8 @@ export function assertDistribution(html, version) {
     throw new Error(
       `配布物に版「${version}」が埋め込まれていません。版を付けてビルドし直してください。`,
     );
-  for (const name of ['pdfium', 'font-jp'])
-    if (!html.includes(`id="tb-payload-${name}"`))
-      throw new Error(`配布物に PDF の処理に必要なデータ（${name}）がありません。`);
+  if (!html.includes('id="tb-payload-pdfium"'))
+    throw new Error('配布物に PDF の処理に必要なデータ（pdfium）がありません。');
 }
 
 function run(command, args, { env } = {}) {

@@ -1,6 +1,6 @@
 // toolbox を1つの HTML にまとめる Vite のプラグイン。
 //
-// - 重いバイナリ（PDFium の WebAssembly と日本語フォント）は JavaScript に入れず、gzip と Base64 にして
+// - 重いバイナリ（PDFium の WebAssembly）は JavaScript に入れず、gzip と Base64 にして
 //   HTML の末尾に「実行しない script 要素」として置く。画面の準備を待たせず、使うときにだけ展開する。
 // - 配布物に入ったパッケージのライセンス文を集め、同じく HTML の末尾に置く（「このアプリについて」で表示）。
 //   パッケージに入っていない分（PDFium の wasm の中のライブラリ、Rust の標準ライブラリ）は vite/licenses/ から足す。
@@ -15,7 +15,6 @@ import { CRATES } from './rust.ts';
 /** HTML の末尾に置くバイナリ。名前は src/engine/pdf/payload.ts と合わせる。 */
 const PAYLOADS = {
   pdfium: ['@embedpdf/pdfium', 'dist/pdfium.wasm'],
-  'font-jp': ['@embedpdf/fonts-jp', 'fonts/NotoSansJP-Regular.otf'],
 } as const;
 
 /**

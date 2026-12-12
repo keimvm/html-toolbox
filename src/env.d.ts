@@ -2,7 +2,7 @@
 declare const __TOOLBOX_VERSION__: string;
 
 declare module 'virtual:toolbox/payload' {
-  export type PayloadName = 'pdfium' | 'font-jp';
+  export type PayloadName = 'pdfium';
   export type PayloadSource = { kind: 'gzip-base64'; text: string } | { kind: 'url'; url: string };
   /** HTML の末尾に埋め込んだバイナリ（開発中はファイルの URL）。vite/toolbox.ts が作る。 */
   export function payloadSource(name: PayloadName): PayloadSource;

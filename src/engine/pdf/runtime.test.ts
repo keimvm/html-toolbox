@@ -2,7 +2,6 @@
 // 旧 PDF編集（tests/pdf.test.ts）と旧 画像変換（tests/pdf.test.ts）のテストを、共有エンジンの形に合わせて移した。
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { PdfRuntime } from './runtime';
@@ -30,13 +29,10 @@ async function open(id: string, content: ArrayBuffer) {
 beforeAll(async () => {
   const wasm = new Uint8Array(await readFile(require.resolve('@embedpdf/pdfium/pdfium.wasm')))
     .buffer;
-  const font = await readFile(
-    resolve(dirname(require.resolve('@embedpdf/fonts-jp')), '../fonts/NotoSansJP-Regular.otf'),
-  );
   vi.stubGlobal('fetch', () => {
     throw new Error('テスト中のネットワーク通信は禁止');
   });
-  runtime = await PdfRuntime.create(wasm, font);
+  runtime = await PdfRuntime.create(wasm);
   module = await init({ wasmBinary: wasm });
   module.PDFiumExt_Init();
   await open('sample', createSamplePdf());

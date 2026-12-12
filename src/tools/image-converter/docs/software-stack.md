@@ -15,7 +15,6 @@
 | 画面・処理           | TypeScript ＋ Preact ＋ CSS                                           | toolbox の1つのアプリの一部として、ほかのツールと同じ部品で作る。キャンバス・変換後の画像・囲んだ範囲は直接書き換える                       |
 | ビルド               | Vite ＋ vite-plugin-singlefile（toolbox 全体）                        | toolbox の1つの HTML にまとめる                                                                                                           |
 | PDF の読み書き・描画 | `@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`（2.15.0） | PDF編集と同じ版。PDF → 画像はエンジンの描画、画像 → PDF は PDFium の API を直接使う（[PDF の処理](#pdf-の処理)） |
-| 日本語フォント       | `@embedpdf/fonts-jp`（1.0.0、Noto Sans JP Regular）                   | フォントを含まない PDF を画像にしたとき、日本語が欠けないようにする。toolbox の配布物の末尾に gzip で1つだけ置き、PDF編集と共有する            |
 | 共通部品             | `src/ui/`・`src/lib/`・`src/app/`                                     | 共通ヘッダー、ドロップの受け付け、ダウンロード、確認・知らせ                                                                              |
 | 自動テスト           | Vitest                                                                | 容量合わせ・座標の計算・PDF の作成の検査。Canvas の書き出しは Node.js で模擬できないため、付加情報の削除は実機で確かめる            |
 
@@ -37,9 +36,9 @@
 
 ## PDF の処理
 
-PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で行う。Worker は最初に PDF を扱うときに作り、PDFium の WASM と日本語フォントは配布物の末尾から取り出す（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。
+PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で行う。Worker は最初に PDF を扱うときに作り、PDFium の WASM は配布物の末尾から取り出す（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。
 
-- **PDF → 画像**：PDF編集と同じく、エンジンの公開 API（`openDocumentBuffer`・`renderPageRaw`）でページを 200 dpi 相当で描画し、Worker の `OffscreenCanvas` で PNG にして一覧に加える。フォントを含まない日本語は、エンジンのフォントの代替（`fontFallback`）で Noto Sans JP を使う。
+- **PDF → 画像**：PDF編集と同じく、エンジンの公開 API（`openDocumentBuffer`・`renderPageRaw`）でページを 200 dpi 相当で描画し、Worker の `OffscreenCanvas` で PNG にして一覧に加える。代わりの日本語フォントは内蔵しないため、フォントを埋め込んでいない PDF の日本語は描かれない（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。
 - **画像 → PDF**：PDFium の `FPDF_CreateNewDocument`・`FPDFPage_New`・`FPDFPageObj_NewImageObj`・`FPDFImageObj_SetMatrix`・`FPDFPage_InsertObject`・`FPDFPage_GenerateContent` と、EmbedPDF が PDFium に加えた `EPDFImageObj_SetJpeg`（JPEG をそのまま DCTDecode で入れる）・`EPDFImageObj_SetPng`（PNG を展開して Flate で入れる、透過は SMask）を使い、`PDFiumExt_SaveAsCopy` で保存する。ページの大きさは画像に合わせる（1 px = 0.75 pt、一辺 14,400 pt まで）。
 - 当初は JPEG の埋め込みに `FPDFImageObj_LoadJpegFileInline` を使う予定だった。この API は読み込み用のコールバック構造（`FPDF_FILEACCESS`）を WASM 側に作る必要がある。同じ PDFium の型定義にある `EPDFImageObj_SetJpeg` はバイト列を直接受け取り、EmbedPDF のエンジン自体も画像注釈に使っているため、こちらを採用した。PNG は `EPDFImageObj_SetPng` を使い、PNG の予測付き Flate で入れる。
 - EmbedPDF の高水準 API では、画像の追加は注釈向けの非公開関数が担う。画像をページに追加する処理は PDFium の公開 API を直接使う。

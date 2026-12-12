@@ -3,7 +3,6 @@
 // 回転の保存・要素の一覧と削除・個別の画像・画像からの PDF 作成には PDFium の公開 API を使う。
 import { PdfiumNative } from '@embedpdf/engines/pdfium';
 import {
-  FontCharset,
   type ImageDataLike,
   type PdfDocumentObject,
   type Rotation as PdfRotation,
@@ -40,21 +39,9 @@ export class PdfRuntime {
     private engine: PdfiumNative,
   ) {}
 
-  static async create(wasmBinary: ArrayBuffer, japaneseFont?: Uint8Array) {
+  static async create(wasmBinary: ArrayBuffer) {
     const module = await init({ wasmBinary });
-    return new PdfRuntime(
-      module,
-      new PdfiumNative(module, {
-        // フォントを含まない日本語の PDF も、内蔵の Noto Sans JP で描く。
-        fontFallback: japaneseFont
-          ? {
-              fonts: { [FontCharset.SHIFTJIS]: 'japanese' },
-              defaultFont: 'japanese',
-              fontLoader: () => japaneseFont,
-            }
-          : null,
-      }),
-    );
+    return new PdfRuntime(module, new PdfiumNative(module));
   }
 
   private get heap() {
