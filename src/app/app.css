@@ -351,6 +351,7 @@
 .home-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(298px, 100%), 1fr));
+  grid-auto-rows: 1fr;
   gap: 16px;
   margin: 0;
   padding: 0;
@@ -376,7 +377,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: start;
   align-items: center;
-  gap: 12px 14px;
+  column-gap: 14px;
   padding: clamp(18px, var(--home-space) - 4px, 28px) clamp(18px, 2vw, 24px);
   border-radius: inherit;
   color: inherit;
@@ -392,6 +393,10 @@
 .home-card-icon {
   width: 50px;
   height: 50px;
+}
+/* 作業状況はアイコンの高さに収め、説明の位置を変えない。 */
+.home-card:has(.home-card-status) .home-card-icon {
+  grid-row: 1 / 3;
 }
 .home-card-name {
   font: 650 18px/1.45 var(--tb-font-display);
@@ -417,13 +422,10 @@
   }
 }
 .home-card-description,
-.home-card-status,
 .home-card-drop {
   grid-column: 1 / -1;
-}
-.home-card-description,
-.home-card-drop {
-  grid-row: 2;
+  grid-row: 3;
+  margin-top: 12px;
   font-size: 14px;
   line-height: 1.65;
 }
@@ -433,6 +435,8 @@
   word-break: auto-phrase;
 }
 .home-card-status {
+  grid-column: 2 / -1;
+  grid-row: 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -568,15 +572,19 @@
     gap: 12px;
   }
   .home-card {
-    gap: 10px 12px;
-    padding: 18px;
+    column-gap: 12px;
+    padding: 14px 18px;
   }
   .home-card-icon {
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
   }
   .home-card-name {
     font-size: 17px;
+  }
+  .home-card-description,
+  .home-card-drop {
+    margin-top: 10px;
   }
 }
 @media (max-width: 440px) {
