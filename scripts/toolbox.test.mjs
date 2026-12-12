@@ -28,8 +28,7 @@ test('版は実在する日付で、同じ日の2回目以降は .2 からの枝
 const sample = (version) =>
   `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'"></head>` +
   `<body><script>const v=${JSON.stringify(version)}</script>` +
-  `<script type="application/octet-stream" id="tb-payload-pdfium">AA==</script>` +
-  `<script type="application/octet-stream" id="tb-payload-font-jp">AA==</script></body></html>`;
+  `<script type="application/octet-stream" id="tb-payload-pdfium">AA==</script></body></html>`;
 
 test('配布物は CSP・版・PDF のデータを持つ必要がある', () => {
   expect(() => assertDistribution(sample('2026.10.18'), '2026.10.18')).not.toThrow();

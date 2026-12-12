@@ -117,6 +117,42 @@ test('セル入力・Tab 移動・揃え変更・見出し切替を行い、Mark
   ).toBe(true);
 });
 
+test('別の行への移動で入力を確定し、編集中の行から順に取り消してやり直せる', () => {
+  typeIntoActiveCell('品');
+  typeIntoActiveCell('品名');
+  act(() => {
+    getActiveTextarea().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+  });
+  typeIntoActiveCell('りんご');
+  clickButtonByTitle('元に戻す');
+  expect(getActiveTextarea().value).toBe('');
+  expect(host.querySelector('tbody td')!.textContent).toBe('品名');
+  clickButtonByTitle('元に戻す');
+  expect(instance.status.value).toEqual({});
+  clickButtonByTitle('やり直す');
+  expect(host.querySelector('tbody td')!.textContent).toBe('品名');
+  clickButtonByTitle('やり直す');
+  expect(getActiveTextarea().value).toBe('りんご');
+  expect(document.activeElement).toBe(getActiveTextarea());
+});
+
+test('別の行を Shift で選択すると、直前に移動したセルから範囲が始まる', () => {
+  function select(row: number, col: number, shiftKey = false) {
+    const cell = host.querySelectorAll('tbody tr')[row]!.querySelectorAll('td')[col]!;
+    act(() => {
+      cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey }));
+      window.dispatchEvent(new MouseEvent('mouseup'));
+    });
+  }
+  select(1, 1);
+  select(2, 2, true);
+  expect(host.querySelector('.tm-address')!.textContent).toBe('B2:C3');
+  expect(host.querySelectorAll('td[data-in-range]')).toHaveLength(4);
+  expect(host.querySelector('textarea.tm-cell-input')).toBeNull();
+});
+
 test('サンプル挿入・転置・行/列の移動・Undo/Redo・すべてクリアが破綻なく動く', () => {
   clickButtonByText('サンプルを入れる');
   expect(host.querySelector('.tm-size-indicator')!.textContent).toContain('4行 × 4列');

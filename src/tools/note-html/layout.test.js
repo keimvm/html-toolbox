@@ -187,6 +187,28 @@ test('境界のキーボード操作と開閉のアクセシビリティ・フ�
   assert.equal($('sidebar-resizer').hidden, true);
 });
 
+test('ノートを開くと一覧に選択行を表示し、本文の入力では一覧を動かさない', async () => {
+  const { app, $, edit } = await setup(new MemoryDirectory('ノート', [new MemoryFile('記録.md')]));
+  const row = $('tree').querySelector('[data-file]');
+  let scrolls = 0;
+  row.scrollIntoView = () => scrolls++;
+  await app.openNote('記録.md');
+  assert.equal(scrolls, 1);
+  edit('書きかけ');
+  assert.equal(scrolls, 1);
+});
+
+test('ノートを選ぶ画面から閉じていた一覧を開くとツリーに移り、次回も一覧を表示する', async () => {
+  const layoutStore = new MemoryLayoutStore(record(360, true));
+  const { $, app, window } = await setup(new MemoryDirectory('ノート'), { layoutStore });
+  assert.ok($('sidebar').hidden);
+  $('browse-notes').click();
+  assert.equal($('sidebar').hidden, false);
+  assert.equal(window.document.activeElement, $('tree').querySelector('.root-row'));
+  await app.flushLayout();
+  assert.deepEqual(layoutStore.record, record(360, false));
+});
+
 test('フォルダ未選択でも起動をまたいで幅と開閉を復元し、幅制限中の開閉は希望幅を保つ', async () => {
   const initial = await setup(null, { autoOpen: false });
   initial.$('sidebar-toggle').click();

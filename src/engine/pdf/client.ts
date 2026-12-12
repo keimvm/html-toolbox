@@ -1,5 +1,5 @@
 // PDF エンジンの呼び出し口。PDF編集と画像変換が同じ Worker（PDFium 1つ）を使う。
-// 最初に使うときに Worker を作り、PDFium と日本語フォントを渡す。
+// 最初に使うときに Worker を作り、PDFium を渡す。
 import { payloadSource } from 'virtual:toolbox/payload';
 import PdfWorker from './worker?worker&inline';
 import type { Operations, Response } from './types';
@@ -13,7 +13,7 @@ export class PdfEngine {
   >();
   private failed = false;
   /**
-   * PDFium と日本語フォントは HTML の末尾にあり、本体の script はその前で動く。
+   * PDFium は HTML の末尾にあり、本体の script はその前で動く。
    * 読み終える前に取り出すと途中までのデータになるため、文書を読み終えてから Worker に渡す。
    * 処理の依頼はこの後に送り、順番を保つ。
    */
@@ -22,11 +22,7 @@ export class PdfEngine {
         document.addEventListener('DOMContentLoaded', resolve, { once: true }),
       )
     : Promise.resolve()
-  ).then(() =>
-    this.worker.postMessage({
-      init: { pdfium: payloadSource('pdfium'), font: payloadSource('font-jp') },
-    }),
-  );
+  ).then(() => this.worker.postMessage({ init: { pdfium: payloadSource('pdfium') } }));
 
   constructor() {
     this.worker.onmessage = (event: MessageEvent<Response>) => {

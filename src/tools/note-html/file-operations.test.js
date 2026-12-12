@@ -119,6 +119,49 @@ test('ナビゲーションの操作から追加でき、名前の検証・キ�
   assert.match($('notice-text').textContent, /許可がありません/);
 });
 
+test('一覧を閉じていてもフォルダ直下にノートを作ってそのまま書ける', async () => {
+  const root = new MemoryDirectory('ノート');
+  const context = await setup(root, { autoOpen: false });
+  const { app, $ } = context;
+  assert.ok($('welcome-create').disabled);
+  $('sidebar-toggle').click();
+  await app.openFolder();
+  assert.ok($('sidebar').hidden);
+  $('welcome-create').click();
+  assert.equal(root.children.size, 0);
+  await apply(context, '旅の記録');
+  await tick();
+  assert.equal(app.state.current.path, '旅の記録.md');
+  assert.equal(app.richEditor.view.hasFocus(), true);
+  assert.ok($('sidebar').hidden);
+  assert.equal(root.children.get('旅の記録.md').writes, 0);
+});
+
+test('一覧上部からの追加はルートを対象とし、未保存の移動を取り消すと作成しない', async () => {
+  const folder = new MemoryDirectory('子', [new MemoryFile('元.md', '本文')]);
+  const root = new MemoryDirectory('親', [folder]);
+  const context = await setup(root);
+  const { app, $, choose, edit } = context;
+  await app.openNote('子/元.md');
+  edit('書きかけ');
+  $('new-note').click();
+  assert.ok($('new-folder').disabled);
+  await apply(context, '新規');
+  await tick();
+  choose('cancel');
+  await tick();
+  assert.equal(root.children.size, 1);
+  assert.equal(folder.children.size, 1);
+  assert.equal(app.state.current.path, '子/元.md');
+  assert.equal(app.state.draft, '書きかけ');
+  $('new-folder').click();
+  await apply(context, '資料');
+  await tick();
+  assert.equal(root.children.get('資料').kind, 'directory');
+  assert.equal(app.state.draft, '書きかけ');
+  assert.ok(app.dirty());
+});
+
 test('開いているフォルダの名前変更で未保存本文・選択・Undo・展開・復元先を保つ', async () => {
   const file = new MemoryFile('note.md', '# 原文\n\n[次](next.md)');
   const folder = new MemoryDirectory('前', [file, new MemoryFile('next.md', '# 次')]),

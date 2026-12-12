@@ -3,6 +3,7 @@
   --tm-gutter: clamp(16px, 4vw, 64px);
   --tm-index: 54px;
   --tm-column: 148px;
+  --tm-cell-min: 52px;
   --tm-edge: 46px;
   --tm-axis: 36px;
   --tm-grid-line: color-mix(in srgb, var(--tb-line-strong) 56%, var(--tb-line));
@@ -174,19 +175,39 @@
 .tm-grid-scroll:focus-visible {
   outline-offset: -2px;
 }
+/* 表の意味と列幅を保ち、セルの高さが変わっても他の行の列幅を計算し直さない。 */
+.tm-table,
+.tm-table thead,
+.tm-table tbody {
+  display: block;
+}
 .tm-table {
   width: 100%;
   min-width: calc(var(--tm-index) + var(--tm-cols) * var(--tm-column));
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
+}
+.tm-table tr {
+  display: grid;
+  grid-template-columns: var(--tm-index) repeat(var(--tm-cols), minmax(0, 1fr));
+}
+/* 通常幅の列は内幅 115px で全角 7 文字を表示できる。折り返す行や罫線のない最終行は
+   最初から実測し、スクロール中に表の高さが変わるのを防ぐ。 */
+@media (min-width: 921px) {
+  .tm-table tbody tr[data-short]:not(:last-child) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto calc(var(--tm-cell-min) + 1px);
+  }
+}
+.tm-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 
 .tm-corner,
 .tm-col-head,
 .tm-row-head {
-  position: sticky;
-  z-index: 2;
+  display: grid;
+  place-items: center;
   padding: 0;
   border-right: 1px solid var(--tm-grid-line);
   border-bottom: 1px solid var(--tm-grid-line);
@@ -199,17 +220,13 @@
 }
 .tm-corner,
 .tm-col-head {
-  top: 0;
   height: var(--tm-axis);
-  z-index: 3;
 }
 .tm-corner,
 .tm-row-head {
+  position: sticky;
   left: 0;
-}
-.tm-corner {
-  z-index: 4;
-  width: var(--tm-index);
+  z-index: 2;
 }
 .tm-corner-btn {
   display: grid;
@@ -276,7 +293,6 @@
   border-right: 1px solid var(--tm-grid-line);
   border-bottom: 1px solid var(--tm-grid-line);
   background: var(--tb-raised);
-  vertical-align: top;
   cursor: text;
 }
 .tm-header-row > .tm-cell {
@@ -340,7 +356,7 @@
 .tm-cell-input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 52px;
+  min-height: var(--tm-cell-min);
   padding: 14px 16px;
   font-family: var(--tb-font);
   font-size: 15px;
@@ -586,6 +602,7 @@
     --tm-index: 38px;
     --tm-edge: 36px;
     --tm-column: 90px;
+    --tm-cell-min: 44px;
     --tm-axis: 32px;
     --tm-gutter: 10px;
     padding-top: 16px;
@@ -628,7 +645,6 @@
   .tm-cell-display,
   .tm-cell-editor::after,
   .tm-cell-input {
-    min-height: 44px;
     padding: 11px 7px;
     font-size: 14px;
   }

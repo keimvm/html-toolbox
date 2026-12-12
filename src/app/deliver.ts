@@ -1,4 +1,4 @@
-// ホームに置いた・貼り付けたもの、ほかのツールから渡したものを、受け取れるツールへ届ける。
+// ホームで選んだもの・置いたもの・貼り付けたものや、ほかのツールから渡したものを対応ツールへ届ける。
 // 受け取れるのが1つなら、そのツールを開いて渡す。2つ以上なら選んでもらう。
 import { signal } from '@preact/signals';
 import { allTools, toolById } from './registry';
@@ -49,7 +49,7 @@ export function deliver(input: Incoming, { only }: { only?: string } = {}) {
       name
         ? `${describe(input)}は${name}では扱えません。`
         : input.kind === 'files' && input.files.length
-          ? `${describe(input)}を扱えるツールがありません。PDF・画像・テキストのファイルか、フォルダを置いてください。`
+          ? `${describe(input)}を扱えるツールがありません。PDF・画像・テキストのファイルか、フォルダをお試しください。`
           : `${describe(input)}を扱えるツールがありません。`,
       { tone: 'error' },
     );

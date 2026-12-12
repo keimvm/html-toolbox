@@ -127,21 +127,34 @@ export class Editor {
     if (this.history.length > 50) this.history.shift();
   }
 
-  rotate(direction: 90 | -90 = 90, id = this.selectedId) {
-    const page = this.pages.find((item) => item.id === id);
-    if (!page) return false;
+  private find(ids: string | readonly string[]) {
+    const wanted = new Set(typeof ids === 'string' ? [ids] : ids);
+    return this.pages.filter((page) => wanted.has(page.id));
+  }
+
+  /** ページを回す。複数のページも1回の操作として回す。 */
+  rotate(direction: 90 | -90 = 90, ids: string | readonly string[] = this.selectedId) {
+    const targets = this.find(ids);
+    if (!targets.length) return false;
     this.remember();
-    page.rotation = ((((page.rotation + direction) % 360) + 360) % 360) as Rotation;
+    for (const page of targets)
+      page.rotation = ((((page.rotation + direction) % 360) + 360) % 360) as Rotation;
     return true;
   }
 
-  remove(id = this.selectedId) {
-    const index = this.pages.findIndex((item) => item.id === id);
-    if (this.pages.length <= 1 || index < 0) return false;
+  /** ページを削除する。複数のページも1回の操作として削除し、すべてのページは削除しない。 */
+  remove(ids: string | readonly string[] = this.selectedId) {
+    const targets = new Set(this.find(ids));
+    if (!targets.size || targets.size >= this.pages.length) return false;
     this.remember();
-    this.pages.splice(index, 1);
-    if (this.selectedId === id)
-      this.selectedId = this.pages[Math.min(index, this.pages.length - 1)]!.id;
+    const index = this.selectedIndex;
+    const rest = this.pages.filter((page) => !targets.has(page));
+    // 選んでいたページを消したら、その後ろで最初に残るページ、なければ最後に残るページを選ぶ。
+    if (targets.has(this.pages[index]!))
+      this.selectedId = (
+        this.pages.slice(index + 1).find((page) => !targets.has(page)) ?? rest.at(-1)!
+      ).id;
+    this.pages = rest;
     return true;
   }
 

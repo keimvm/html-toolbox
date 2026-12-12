@@ -3,6 +3,7 @@
 import { act } from 'preact/test-utils';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { mountTool } from '../../app/tool.test-support';
+import { pdfEngine } from '../../engine/pdf/client';
 import { imageConverter } from './index';
 
 vi.mock('../../engine/pdf/client', () => ({ pdfEngine: vi.fn() }));
@@ -135,28 +136,28 @@ test('コンテキストバーは色・太さを使う道具のときだけ現�
   const save = () => host.querySelector<HTMLButtonElement>('.ic-panel-actions .tb-primary')!;
   await vi.waitFor(() => expect(save().disabled).toBe(false));
 
-  // 初期状態（選ぶ道具・選択なし）ではフローティングバーは出ない。
-  expect(host.querySelector('.ic-float')).toBeNull();
+  // 初期状態（選ぶ道具・選択なし）ではコンテキストバーは出ない。
+  expect(host.querySelector('.ic-options')).toBeNull();
 
-  // 矢印道具に切り替えると、色と太さのフローティングバーが現れる。
+  // 矢印道具に切り替えると、色と太さのコンテキストバーが現れる。
   act(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
   });
-  expect(host.querySelectorAll('.ic-float .ic-swatch').length).toBeGreaterThan(0);
-  expect(host.querySelectorAll('.ic-float .ic-size').length).toBe(3);
+  expect(host.querySelectorAll('.ic-options .ic-swatch').length).toBeGreaterThan(0);
+  expect(host.querySelectorAll('.ic-options .ic-size').length).toBe(3);
 
   // 蛍光ペンでは色だけが出て太さは出ない。
   act(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
   });
-  expect(host.querySelectorAll('.ic-float .ic-swatch').length).toBeGreaterThan(0);
-  expect(host.querySelectorAll('.ic-float .ic-size').length).toBe(0);
+  expect(host.querySelectorAll('.ic-options .ic-swatch').length).toBeGreaterThan(0);
+  expect(host.querySelectorAll('.ic-options .ic-size').length).toBe(0);
 
-  // 黒塗りでは未選択のあいだフローティングバーは出ない。
+  // 黒塗りでは未選択のあいだコンテキストバーは出ない。
   act(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }));
   });
-  expect(host.querySelector('.ic-float')).toBeNull();
+  expect(host.querySelector('.ic-options')).toBeNull();
 
   // 切替タブはなく、初期サイズ 100%（1〜100% のバー）で選択中の画像を直接変更できる。1枚時は一括適用ボタンも出ない。
   expect(host.querySelector('.ic-scope')).toBeNull();
@@ -182,6 +183,76 @@ test('コンテキストバーは色・太さを使う道具のときだけ現�
   expect(host.querySelector('.ic-apply-all')).not.toBeNull();
   // 新しく開いた2枚目は基準設定の 100% のまま。
   expect(host.querySelector<HTMLInputElement>('.ic-settings .ic-range')!.value).toBe('100');
+});
+
+test('一括設定後のリセットは選択した画像の変換設定だけを戻し、回転と他の画像の設定を保つ', async () => {
+  const { host, instance } = mountTool(imageConverter);
+  await act(async () => {
+    await instance.receive!('add', {
+      kind: 'files',
+      files: ['a', 'b'].map((name) => new File([name], `${name}.png`, { type: 'image/png' })),
+    });
+  });
+  const click = (selector: string) => act(() => host.querySelector<HTMLElement>(selector)!.click());
+  const size = () => host.querySelector<HTMLInputElement>('.ic-settings .ic-range')!.value;
+  const quality = host.querySelector<HTMLInputElement>('[aria-label="画質"]')!;
+  const half = Array.from(host.querySelectorAll<HTMLButtonElement>('.ic-presets button')).find(
+    (button) => button.textContent === '50%',
+  )!;
+  await vi.waitFor(() => expect(host.querySelector('.ic-meta-primary')).not.toBeNull());
+  click('input[value="jpeg"]');
+  act(() => {
+    half.click();
+    quality.value = '80';
+    quality.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  click('.ic-apply-all');
+  click('.ic-rail-thumb[data-item="2"]');
+  await vi.waitFor(() => {
+    expect(host.querySelector('.ic-canvas:not([hidden])')).not.toBeNull();
+    expect(host.querySelector('.ic-rail-item[data-pending]')).toBeNull();
+  });
+  expect(size()).toBe('50');
+  expect(quality.value).toBe('80');
+  click('[aria-label="右に90°回転"]');
+  click('.ic-settings button[title*="初期値"]');
+  expect(size()).toBe('100');
+  expect(quality.value).toBe('100');
+  expect(host.querySelector<HTMLInputElement>('input[value="auto"]')!.checked).toBe(true);
+  expect(host.querySelector('.ic-field-head small')?.textContent).toBe('1000 × 2000 px');
+
+  click('.ic-rail-thumb[data-item="1"]');
+  expect(size()).toBe('50');
+  expect(quality.value).toBe('80');
+  expect(host.querySelector<HTMLInputElement>('input[value="jpeg"]')!.checked).toBe(true);
+});
+
+test('一覧では矢印キーで画像を選び、Shiftを押しながら動かすと同じ画像を開いたまま順番が変わる', async () => {
+  const { host, instance } = mountTool(imageConverter);
+  await act(async () => {
+    await instance.receive!('add', {
+      kind: 'files',
+      files: ['a', 'b', 'c'].map((name) => new File([name], `${name}.png`, { type: 'image/png' })),
+    });
+  });
+  const names = () => Array.from(host.querySelectorAll('.ic-rail-name'), (el) => el.textContent);
+  async function right(shiftKey: boolean) {
+    await act(async () => {
+      host
+        .querySelector('.ic-rail-thumb[aria-current]')!
+        .dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, shiftKey }),
+        );
+    });
+  }
+  await right(false);
+  expect(instance.status.value.title).toBe('b.png');
+  expect(names()).toEqual(['a.png', 'b.png', 'c.png']);
+  await right(true);
+  expect(instance.status.value.title).toBe('b.png');
+  expect(names()).toEqual(['a.png', 'c.png', 'b.png']);
+  await right(true);
+  expect(names()).toEqual(['a.png', 'c.png', 'b.png']);
 });
 
 test.each(['fit', '1', '2'])(
@@ -218,3 +289,38 @@ test.each(['fit', '1', '2'])(
     expect(parseFloat(before.style.height)).toBe(height);
   },
 );
+
+test('大きすぎるPDFは、読み込む前やページを画像にする前に止める', async () => {
+  const call = vi.fn(async (method: string) => {
+    if (method === 'open')
+      return {
+        pages: Array.from({ length: 101 }, (_, index) => ({
+          index,
+          rotation: 0,
+          size: { width: 595, height: 842 },
+        })),
+      };
+    return true;
+  });
+  vi.mocked(pdfEngine).mockReturnValue({ call } as unknown as ReturnType<typeof pdfEngine>);
+  const { host, instance: tool } = mountTool(imageConverter);
+  const pdf = (name: string, size: number) => {
+    const file = new File(['pdf'], name, { type: 'application/pdf' });
+    Object.defineProperty(file, 'size', { value: size });
+    // jsdom の File には arrayBuffer() がない。
+    file.arrayBuffer = async () => new ArrayBuffer(3);
+    return file;
+  };
+
+  await act(async () => {
+    await tool.receive!('add', { kind: 'files', files: [pdf('巨大.pdf', 151 * 1024 * 1024)] });
+  });
+  await vi.waitFor(() => expect(host.textContent).toContain('「巨大.pdf」を開けません。'));
+  expect(call).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await tool.receive!('add', { kind: 'files', files: [pdf('多い.pdf', 1024)] });
+  });
+  await vi.waitFor(() => expect(host.textContent).toContain('100ページ'));
+  expect(call.mock.calls.map(([method]) => method)).toEqual(['open', 'close']);
+});

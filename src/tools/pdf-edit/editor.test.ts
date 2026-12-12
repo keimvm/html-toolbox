@@ -162,3 +162,28 @@ test('左回転とページID指定での回転・削除ができ、取り消し
   expect(editor.undoCount).toBe(0);
   expect(editor.changed).toBe(false);
 });
+
+test('複数のページを1回の操作として削除・回転し、すべてのページは削除しない', () => {
+  const editor = open();
+  editor.select('a-1');
+  expect(editor.remove(['a-0', 'a-2', 'a-0', 'missing'])).toBe(true);
+  expect(editor.pages.map((page) => page.id)).toEqual(['a-1']);
+  expect(editor.selectedId).toBe('a-1');
+  editor.undo();
+  expect(editor.pages).toEqual(pages);
+  // 選んでいたページを消したら、後ろで最初に残るページ、なければ最後に残るページを選ぶ。
+  editor.remove(['a-0', 'a-1']);
+  expect(editor.selectedId).toBe('a-2');
+  editor.undo();
+  editor.select('a-2');
+  editor.remove(['a-1', 'a-2']);
+  expect(editor.selectedId).toBe('a-0');
+  editor.undo();
+  expect(editor.remove(['a-0', 'a-1', 'a-2'])).toBe(false);
+  expect(editor.remove([])).toBe(false);
+  expect(editor.rotate(90, ['a-0', 'a-2'])).toBe(true);
+  expect(editor.pages.map((page) => page.rotation)).toEqual([90, 0, 90]);
+  expect(editor.undoCount).toBe(1);
+  editor.undo();
+  expect(editor.changed).toBe(false);
+});

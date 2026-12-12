@@ -40,7 +40,7 @@ flowchart TD
     App["アプリ枠（src/app/：ホーム・遷移・受け渡し・ToolFrame）"]
     Tools["各ツール（src/tools/：ToolDefinition 契約で登録）"]
     UI["共通 UI・処理（src/ui/・src/lib/）"]
-    PdfEngine["共有 PDF エンジン（src/engine/pdf/：Worker + PDFium WASM + Noto Sans JP）"]
+    PdfEngine["共有 PDF エンジン（src/engine/pdf/：Worker + PDFium WASM）"]
     DiffEngine["共有差分エンジン（src/engine/diff/：インライン Rust WASM）"]
     LocalData["ローカル保存先（localStorage / IndexedDB / 選択フォルダ）"]
 
@@ -57,7 +57,7 @@ flowchart TD
 ```
 
 - **依存の向き（循環禁止）**：`src/main.tsx` が `src/tools/index.ts` の一覧を `registerTools()` で登録し、`src/app/` は `src/app/registry.ts` 経由で参照する。`src/app/` から `src/tools/` を直接 import しない。
-- **ツールの契約と分離**：各ツールは `src/app/tool.ts` の `ToolDefinition`（`id`・表示情報・`intents`・`create()`）だけを外部に公開する。ホームはツール内部を知らずにドラッグ＆ドロップ／貼り付けの振り分けと作業中表示を行える。各ツール画面は `src/app/App.tsx` のエラー境界（`useErrorBoundary`）で包み、1 ツールの描画エラーでホームや他ツールを止めない。
+- **ツールの契約と分離**：各ツールは `src/app/tool.ts` の `ToolDefinition`（`id`・表示情報・`intents`・`create()`）だけを外部に公開する。ホームはツール内部を知らずに選択・ドロップ・貼り付けの振り分けと作業中表示を行える。各ツール画面は `src/app/App.tsx` のエラー境界（`useErrorBoundary`）で包み、1 ツールの描画エラーでホームや他ツールを止めない。
 - **状態保持と表示切替**：一度開いたツールは別画面へ移ってもインスタンスを破棄せず `hidden` で隠す（`active` を渡して非表示中のキー操作・ドロップ・モーダルを抑止）。画面遷移は `src/app/workspace.ts` が URL ハッシュと View Transitions で制御する。
 - **共有エンジン**：
   - PDF 処理（`src/engine/pdf/`）：PDF編集・画像変換が単一の Web Worker（PDFium）を共有し、初回利用時に起動する。文書 ID は `crypto.randomUUID()` で衝突を防ぐ。
@@ -67,12 +67,15 @@ flowchart TD
 
 ビルド設定は [vite.config.ts](../vite.config.ts)・[vite/toolbox.ts](../vite/toolbox.ts)・[vite/rust.ts](../vite/rust.ts) で実現し、[tests/dist/distribution.test.ts](../tests/dist/distribution.test.ts) と [scripts/toolbox.mjs](../scripts/toolbox.mjs)（`assertDistribution`）で配布物の構造を検証する。
 
-- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM と日本語フォント（Noto Sans JP Regular）は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
-  - **実測値（確認済み）**：macOS・ヘッドレス Chrome 155・`file://`・ネット遮断で、画面準備 約 10ms、読み込み完了 約 40ms、PDFium 起動 約 45ms。配布 HTML 約 9.2 MB、zip 約 6.5 MB（2026-10-18 時点、6 ツール構成での計測。現在の 9 ツールでの再計測は未実施）。
-  - **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
+- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
+  - **配布サイズと起動時間の実測**：
+    - 現行 9 ツール・日本語フォント削除後の配布 HTML は約 4.48 MB（2026-12-12 確認。内訳は PDFium WASM 約 2.84 MB、本体 JS 約 1.29 MB［うち Worker 約 0.33 MB］、CSS・圧縮済みライセンス文ほか）。ライセンス文も同日に gzip＋Base64 化し、約 159 KB から約 36 KB へ削減した。
+    - 起動時間の実測は 2026-10-18（6 ツール・配布 HTML 約 9.2 MB 時点、macOS・ヘッドレス Chrome 155・`file://`・ネット遮断）で、画面準備 約 10ms、読み込み完了 約 40ms、PDFium 起動 約 45ms。現行構成での再計測は未実施。
+  - **代わりの日本語フォントを内蔵しない（2026-12-12）**：以前は、フォントを埋め込んでいない PDF の日本語を描くため Noto Sans JP Regular（`@embedpdf/fonts-jp`）を埋め込んでいたが、配布 HTML の半分以上（gzip＋Base64 で 5.18 MB）を占めるため利用者の判断で外した（配布 HTML は 9.62 MB → 4.48 MB）。フォント非埋め込み PDF の日本語は PDF編集の表示と画像変換の PDF → 画像で描かれないが、文字の取り出し・保存・結合には影響しない。
+- **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
 - **小さな WebAssembly**：差分エンジン（Rust、wasm 約 20 KB）は `vite/rust.ts` が Vite 起動時に `cargo build --release --locked --target wasm32-unknown-unknown` で生成し、`?init` で Base64 として本体 JS へ埋め込む。
 - **外部通信の遮断（CSP）**：配布 HTML の `<head>` に `CONTENT_SECURITY_POLICY`（`default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`）を埋め込む（開発サーバーでは付けない）。
-- **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、`<script type="application/json" id="tb-licenses">` として埋め込む（「このアプリについて」で表示）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
+- **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、PDFium と同じく gzip（level 9）＋ Base64 にして `<script type="application/octet-stream" id="tb-licenses">` として埋め込む。「このアプリについて」でライセンスの欄を初めて開いたときに、PDFium と共通の `src/lib/payload.ts`（`decodePayload`）で展開して表示する（2026-12-12 に JSON の文字列から変更。手元の配布物での試算で約 159 KB → 約 36 KB）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
 - **配色のビルド設定**：色は CSS の `light-dark()` で定義し、`:root[data-tb-theme]` の `color-scheme` 上書きで切り替える。Lightning CSS が `light-dark()` を OS 設定固定の形へ変換しないよう、`build.cssTarget` を `['chrome129', 'edge129']` に固定する。
 
 ### データの所在と版またぎ互換性
@@ -84,8 +87,8 @@ flowchart TD
 | プロンプト本体・Markdown ノートと添付 | 利用者が選んだローカルフォルダ（`prompt-library.json`・`.md` 等） | 失えない業務データ（利用者のフォルダが正本） | toolbox の版とは独立。旧版へ戻してもそのまま残る（ファイル形式変更時は後方互換を確認する） |
 | 配色・ホームの並びと表示 | `localStorage`（`toolbox-theme`・`toolbox-cards`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
 | タイピングゲームの開始・終了キー | `localStorage`（`toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut`） | 操作設定 | 固定キーで版をまたいで共有 |
-| プロンプト集の保存先フォルダ | IndexedDB `toolbox-prompt-library`（ストア `folders`、キー `library-folder`） | フォルダハンドル記憶 | 固定キーで版をまたいで共有。失われてもフォルダ再選択で復旧可 |
-| PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
+| プロンプト集の保存先フォルダ | IndexedDB `toolbox-prompt-library`（ストア `folders`、キー `library-folder`） | フォルダハンドル記憶 | 固定キーで版をまたいで共有。失われてもフォルダ再選択で復旧可。同一フォルダへの同時書き込みは Web Locks（`navigator.locks.request`、`file://` 動作を確認済み）で排他し、編集競合を検出する |
+| PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。PDF を開くたびに世代（`generation`）を記録し、別のタブが閉じた・開き直した記録を古いタブから書き戻したり消したりしない（2026-12-12 に項目を追加。世代のない記録も読める）。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
 | ローカルノートの前回フォルダ・レイアウト・表示設定 | IndexedDB `local-notes-session`（キー `toolbox#session`・`toolbox#layout`・`toolbox#display`） | フォルダハンドル・UI 設定 | 固定キーで版をまたいで共有。旧構成からの初回移行時のみフォルダ再選択が必要 |
 
 - **IndexedDB の堅牢性**：`src/lib/idb.ts`（`createRecordStore`）は 1 キー 1 レコードに絞り、`blocked`・中断・停止時に待ち続けず拒否する。
@@ -104,7 +107,7 @@ flowchart TD
 | 型・言語 | TypeScript 6 | `ToolDefinition`・PDF エンジン RPC・共通部品の契約を型で守る | `tsconfig.json`、`tsconfig.node.json`、`pnpm typecheck` |
 | ビルド・単一化 | Vite 8（Rolldown）・`vite-plugin-singlefile` | 旧構成から継続。JS・CSS・画像・インライン Worker（`?worker&inline`）を 1 HTML へ統合できる | `vite.config.ts`、`vite/toolbox.ts`、`pnpm test:dist` |
 | 画面・状態 | Preact 10・`@preact/signals` 2 | 全ツールで共通部品と細粒度の状態更新を共有しつつ、配布サイズ増加を数十 KB に抑える | `src/app/`、`src/ui/`、単体テスト |
-| PDF エンジン | EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`・`@embedpdf/fonts-jp`） | 旧構成から継続。描画・文字抽出・結合に加え、PDFium 公開 API で回転保存・要素削除・画像からの PDF 生成を 1 エンジンで賄う | `src/engine/pdf/`、`src/engine/pdf/runtime.test.ts` |
+| PDF エンジン | EmbedPDF（`@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`） | 旧構成から継続。描画・文字抽出・結合に加え、PDFium 公開 API で回転保存・要素削除・画像からの PDF 生成を 1 エンジンで賄う | `src/engine/pdf/`、`src/engine/pdf/runtime.test.ts` |
 | Markdown・文書編集 | `markdown-it`・ProseMirror（`prosemirror-*`・`prosemirror-markdown`） | 旧ローカルノートから継続。直接編集・履歴・表を担い、`markdown-it` は表作成でも再利用 | `src/tools/note-html/`、`src/tools/table-maker/`、各単体テスト |
 | 差分エンジン | Rust `1.96.0`（WebAssembly、`wasm32-unknown-unknown`、依存なし自前 Myers 法） | 利用者の指示により旧 `jsdiff` から切出し（2026-10-18）。`wasm32` で `std::time::Instant` が使えず外部クレートで期限打ち切りを扱いにくいため、JS の `Date.now()` を import する約 150 行の自前実装を共通化。詳細は [タイピングゲームの技術構成](../src/tools/typing-game/docs/software-stack.md#差分を-rust-の-webassembly-にする理由2026-10-18) | `src/engine/diff/`、`vite/rust.ts`、単体テスト・`cargo test` |
 | テスト・品質検査 | Vitest 5・jsdom・fake-indexeddb・ESLint 10・Prettier 3 | Vite と同一設定で TS/JS テストと配布物検査を統一実行。Node の `node --test` から移行済み | `vitest.config.ts`、`eslint.config.mjs`、`pnpm check` |
@@ -124,9 +127,12 @@ flowchart TD
 - **標準 UI の優先**：確認・通知・メニューは標準の `<dialog>`・Popover API・CSS アンカー配置を用い、開閉や Escape 処理を自作しない。File System Access 許可が必要な確認は、ボタン押下と同期して処理を開始する（`ask()` の `start`）。
 - **ドロップの一元監視**：画面全体を `src/ui/drop.ts` の 1 か所で監視し、受付領域外へファイルを落としてもブラウザーがファイル遷移して作業を失わないようにする。
 - **画面全体のキー操作と貼り付け**は [usePageInput](../src/ui/input.ts) で扱う。非表示のツールも作業状態を保つため、`useLayoutEffect` で画面の切り替えと同時にイベントの監視を付け替える。ダイアログ表示中は操作を譲り、入力欄や IME に応じた判断はツールに任せる。
-- **PDF 要素削除の方式**：要素を除いた 1 ページの PDF を PDFium で生成し、新しい元文書として開いてページを差し替える。元 PDF を変更せず、既存の取り消し・復元・保存の仕組みだけで完結させる。
+- **非表示中の更新**：ホームと各ツールの切り替えメニューは表示中だけ作業状況を購読する。タブの題名は非表示のタイマーも含めて監視し、題名・アイコンはそれぞれ変更時だけ書き換える。
+- **描画の範囲**：全ツールの CSS が同居する。`:has()` を使うドラッグ表示は対象をカード内の具体的な要素に絞る。動きを減らす設定では `transition: none` で遷移を止める。全要素に短い時間だけを指定すると、通常は遷移しない幅や高さにも遷移が発生する。
+- **PDF 処理の上限と要素削除**：開ける PDF のサイズ上限（150 MiB）と描画画素数上限（1,600 万画素）は `src/engine/pdf/limits.ts` で PDF編集・画像変換が共有する。PDF 要素削除は、要素を除いた 1 ページの PDF を PDFium で生成し、新しい元文書として開いてページを差し替える方式とし、元 PDF を変更せず既存の取り消し・復元・保存で完結させる。
 - **ローカルノートの既存資産の維持**：約 140 KB の JavaScript とテスト群は仕様の蓄積が大きいため書き直さず移植した。Preact 側は `ToolFrame` とコンテナを一度だけ描画し、内部は既存コードへ委譲する。CSS は `.nh` に閉じ、本文 CSS（`document.css`）を画面と HTML 書き出しで共用する。
-- **ホームの表示**：上部のドロップ案内は静止したインライン SVG で描く。背景で動く飾りは置かない。
+- **ホームの表示**：上部のドロップ案内はインライン SVG で描き、初回表示時とポインターが案内外から入ったときに波に沿って 3 本の光を一度だけ走らせる（動きを減らす設定では波のみ表示）。各ツールの作業状況はツール名の下に収め、作業中の有無でタイルの高さが変わらないようにする。
+- **ホームの選択操作**：ファイル選択には共通の `pickFiles()`、フォルダ選択には対応環境でのみ `showDirectoryPicker()` を使う。どちらも選択後はドロップと同じ `deliver()` に渡す。
 - **旧共通部品の置換**：旧 `ui/` の各スクリプトは `src/app/`・`src/ui/`・`src/lib/` へ置き換え、配置 URL 依存の `session-key.js` は版またぎ共有のため廃止した。
 
 ## 開発・検証・統合・運用
@@ -163,19 +169,6 @@ flowchart TD
   - 画面・レイアウト・`file://` 挙動の変更：`scripts/cdp.mjs` で `file://`・オフライン表示を確認（自動テスト外）。
 - **無人修正の上限**：無人自動修正は使わない。
 
-#### 画面切り替えと入力の検証（2026-12-12）
-
-- `test` と `check` が成功（単体 400 件・配布物 5 件）。[登録一覧のテスト](../src/tools/index.test.ts) で全ツールを開いて再表示し、[入力のテスト](../src/ui/input.test.tsx) で切り替え直後・ダイアログ表示中・画面破棄後の動作を確認した。
-- macOS のヘッドレス Chrome 159 で通信を遮断し、動きを減らす設定で変更前後の HTML を `file://` から開いた。全 9 ツールを順に開いてホームへ戻ると、`document` と `window` のリスナーは `keydown` が 10 個から 3 個、`paste` が 5 個から 1 個に減った。タイピングゲームからホームが表示された瞬間の貼り付けを変更前は取りこぼした。変更後は受け取り先の選択画面が開き、元の見本も残った。
-- 文章比較・表作成・画像変換への貼り付け、タイマーの非表示中の計測、プロンプト集の数字キー、タイピングゲームの変換中のキー操作も確認した。コンソールエラー・外部通信は検出されなかった。入力イベントとフォルダ選択には模擬操作を使用。OS のクリップボード・実際の IME・ファイル操作、ローカル HTTP、Windows／Edge は未確認。
-
-#### ホームと共通部品のデザイン変更（2026-12-12）
-
-- macOS のヘッドレス Chrome 159 で、変更前は既存の配布物（`file://`）、変更後は開発画面（ローカル HTTP、既存の差分 WASM を使用）を確認した。変更前は 1360×900 で 3 段目のツール名が画面外にあった。変更後は 1024×768 でも初期状態の 9 ツールの名前と説明が画面内に収まった。
-- ライト／ダーク、幅 375px、全ツールの初期画面、ツール切り替えメニュー、並べ替え・非表示、表の未保存表示、ストップウォッチの経過表示、文章比較のサンプルを確認した。PDF ドラッグ時の強調と文章貼り付け時の選択画面には模擬イベントを使った。
-- `release 2026.12.12` で整形・lint・型チェック・単体テスト 400 件・ビルド・配布物テスト 5 件が成功した。ZIP の整合性を確認し、展開後の HTML と `dist/index.html`、配布用 HTML の SHA-256 が一致した。
-- 同じ Chrome で通信を遮断し、ZIP から展開した HTML を `file://` で開いた。ライト／ダーク、幅 375px、1024×768 での一覧、全 9 ツールとホームの往復、版番号とファビコンを確認した。CDP で一時保存した 4 ページの PDF をドラッグすると、画像変換と PDF編集が強調され、PDF編集に落とすと本文とサムネイルが表示された。コンソールエラー・外部通信は検出されなかった。OS のファイル選択・保存ダイアログ、Windows／Edge は未確認。
-
 ### CI・保護設定・権限
 
 ワークフローは `.github/workflows/` に 3 つ置く。
@@ -184,8 +177,9 @@ flowchart TD
 | --- | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | PR、`main` への push | Linux で `node scripts/toolbox.mjs check`。集約 job `gate` が失敗・skip・中断をすべて不合格とする | `contents: read` |
 | [check.yml](../.github/workflows/check.yml) | 手動実行、`release.yml` からの呼出 | Linux・macOS・Windows で `node scripts/toolbox.mjs check`。集約 job `Check result` で成否判定 | `contents: read` |
-| [release.yml](../.github/workflows/release.yml) | GitHub Release 公開 | `check.yml`（3 OS）成功後、Linux で版番号形式検査 → `node scripts/toolbox.mjs release "$VERSION"` → `gh release upload` で `toolbox-<版>.zip` を添付 | 既定 `contents: read`、添付 job のみ `contents: write` |
+| [release.yml](../.github/workflows/release.yml) | GitHub Release 公開 | `check.yml`（3 OS）成功後、job `build` が Linux で版番号形式検査 → `node scripts/toolbox.mjs release "$VERSION"` → zip を Actions の artifact に置き、job `attach` が `gh release upload` で `toolbox-<版>.zip` を添付 | 既定 `contents: read`。`contents: write` は、リポジトリのコードも依存も動かさない `attach` だけ |
 
+- **Actions の固定と認証情報**：外部の Actions はすべてコミット SHA で固定し（コメントに版）、checkout は認証情報を残さない（`persist-credentials: false`）。リリースのビルドは依存のキャッシュを使わない。版を上げるときは、タグが指すコミットを確かめて SHA を書き換える。
 - **CI ランナーのツール版**：pnpm は `pnpm/action-setup` が `packageManager` を、Node.js は `.node-version` を、Rust はランナーの `rustup` が `rust-toolchain.toml` を参照して版を揃える。2026.11.29.2 のリリース（[Release 実行](https://github.com/keimvm/html-toolbox/actions/runs/46267477501)）で 3 OS Check と Linux ビルド・添付の成功を確認済み。
 - **マージ方針と GitHub ruleset（現状）**：
   - `main` への統合は PR 経由のみ。自動マージは無効（変更対象から独立した判定・権限を実証するまで有効にしない）。
@@ -221,10 +215,12 @@ flowchart TD
 ### 配布・運用前に確認すべき事項（未確認）
 
 - **会社 PC のローカル実行制限**：会社の Windows PC（Edge）・Mac（Chrome）のセキュリティポリシーで、`file://` の HTML・WebAssembly・Blob Worker・File System Access が制限されないか未確認。制限がある場合は該当機能の代替や配布方式を見直す必要がある。確認方法：会社 PC 実機でオフライン状態のまま zip 解凍からホーム・全ツールの主要操作を試す。
-- **Windows・Edge および最小対応版（Chrome・Edge 129）の実機動作**：これまでの画面確認・復旧訓練は macOS の Chrome（155）のみ。Windows・Edge（フォント描画・IME・フォルダ許可・ドラッグ＆ドロップ・ダウンロード）と 129 付近での動作は未確認。確認方法：対象実機で `file://`・オフラインでの表示と操作を確認し、不具合があれば対応版または実装を見直す。
-- **実フォルダ・実操作での引き継ぎと切り戻し**：プロンプト集・ローカルノートの実フォルダ選択・権限再要求、実ドラッグ＆ドロップ、ダウンロード保存、印刷（ローカルノートの PDF 保存）、実日本語 IME、旧版（2026-10-18 より前）からの実記録引き継ぎは自動テスト・模擬 API のみで実機未確認。
+- **Windows・Edge および最小対応版（Chrome・Edge 129）の実機動作**：これまでの画面確認・復旧訓練は macOS の Chrome（155・159）のみ。Windows・Edge（フォント描画・IME・フォルダ許可・ドラッグ＆ドロップ・ダウンロード）と 129 付近での動作は未確認。確認方法：対象実機で `file://`・オフラインでの表示と操作を確認し、不具合があれば対応版または実装を見直す。
+- **実フォルダ・実操作での引き継ぎと切り戻し**：プロンプト集・ローカルノートの実フォルダ選択・権限再要求、実ドラッグ＆ドロップ、ダウンロード保存、印刷（ローカルノートの PDF 保存）、実日本語 IME、Excel・Google スプレッドシートへの貼り付け、PDF編集の旧版での `generation` 付き復元用データの読み込み、旧構成（2026-10-18 より前）からの実記録引き継ぎは実機未確認。
+- **直近変更の実機・CI 確認**：日本語フォント削除・ライセンス文圧縮後の `file://`・オフライン画面確認（フォント非埋め込みの実 PDF 表示と「このアプリについて」のライセンス展開を含む）、および job 分離・SHA 固定後の Release ワークフローの実行は未確認。
 
 ### 現状の制約・後で判断できる事項
 
 - **ローカル実行エージェントの管理権限未分離（現状の制約）**：keimvm ユーザーで動くエージェントは手元の `gh` 管理権限を利用できる状態にある。専用ユーザー（`factory-agent`）経由へ完全移行するか、現行の人間確認運用を続けるかは運用負荷を見て判断する。
-- **9 ツール構成での配布サイズ・起動時間および Rust 差分 WASM の実行時間（未計測）**：起動時間・配布サイズの実測は 2026-10-18（6 ツール時点）のものであり、現在の 9 ツールでの再計測と Rust 差分 WASM の計算時間計測は未実施。体感劣化や問題が出た時点で `scripts/cdp.mjs` 等で計測する。
+- **開発用依存の監査結果**：配布物の依存（`pnpm audit --prod`）は 2026-12-12 時点で既知の脆弱性なしを確認済み。開発用依存（ESLint 経由の `cross-spawn` 等）の監査結果は残っており、上流の更新状況を見て対応する。
+- **現行 9 ツール構成での起動時間と Rust 差分 WASM の実行時間（未計測）**：配布 HTML サイズ（約 4.48 MB）は確認済みだが、起動時間の実測は 2026-10-18（6 ツール時点）のままで、現行構成での起動時間再計測と Rust 差分 WASM の計算時間計測は未実施。体感劣化や問題が出た時点で `scripts/cdp.mjs` 等で計測する。

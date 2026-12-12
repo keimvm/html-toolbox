@@ -89,3 +89,23 @@ test('toExcelHtml は見出しの thead/th・列揃え・HTML エスケープ・
   expect(clip.tsv).toBe('A\t1\nB\t2');
   expect(clip.html).toContain('<table>');
 });
+
+test('Excel 向けの形式では、数式として読まれるセルを文字列にし、数値はそのまま渡す', () => {
+  const table: TableData = {
+    hasHeader: false,
+    alignments: ['left', 'left', 'left', 'left'],
+    rows: [
+      ['=HYPERLINK("https://example.com","開く")', "+cmd|' /C calc'!A0", '@SUM(1,2)', '＝1+1'],
+      ['-5', '+3.5', '-10%', '1-2'],
+    ],
+  };
+  expect(toTsv(table)).toBe(
+    `"'=HYPERLINK(""https://example.com"",""開く"")"\t'+cmd|' /C calc'!A0\t'@SUM(1,2)\t'＝1+1\n` +
+      '-5\t+3.5\t-10%\t1-2',
+  );
+  const html = toExcelHtml(table);
+  expect(html).toContain('>&#39;=HYPERLINK(&quot;https://example.com&quot;,&quot;開く&quot;)</td>');
+  expect(html).toContain('>-5</td>');
+  // Markdown はそのまま。
+  expect(toMarkdown(table)).toContain('| =HYPERLINK(');
+});

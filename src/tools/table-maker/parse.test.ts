@@ -106,7 +106,26 @@ test('looksLikeTableText は表形式だけを true と判定し、通常の文�
   expect(looksLikeTableText('これは普通の日本語の文章です。')).toBe(false);
   expect(looksLikeTableText('1行目の文章\n2行目の文章')).toBe(false);
   expect(looksLikeTableText('Hello, world!')).toBe(false);
+  expect(looksLikeTableText('"タブ\t入り"')).toBe(false);
+  expect(looksLikeTableText('"タブ\t入り"\t値')).toBe(true);
+  expect(looksLikeTableText('項目,金額\nりんご,100,備考')).toBe(false);
   expect(looksLikeTableText('見出し\n\n| A | B |\n| --- | --- |\n| 1 | 2 |')).toBe(false);
+});
+
+test('引用符のない CSV・TSV は途中と行末の空欄を残し、末尾の改行を1つだけ除く', () => {
+  const rows = [
+    ['項目', '担当', '金額'],
+    ['りんご', '', ''],
+    ['', '鈴木', '100'],
+  ];
+  expect(parseTableInput({ text: '\uFEFF項目,担当,金額\r\nりんご,,\r\n,鈴木,100\r\n' })).toEqual({
+    rows,
+    format: 'csv',
+  });
+  expect(parseDelimited('項目\t担当\t金額\nりんご\t\t\n\t鈴木\t100\n\n', '\t')).toEqual([
+    ...rows,
+    [''],
+  ]);
 });
 
 test('parseTableInput はファイル名とクリップボードの優先順位で形式を自動判別する', () => {

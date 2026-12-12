@@ -4,12 +4,14 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mountTool } from '../../app/tool.test-support';
 import '../../engine/diff/jsdom.test-support';
+import * as files from '../../lib/files';
 import { isMac } from '../../lib/platform';
 import { typingGame } from './index';
 
 const defaultKeys = { key: 'Enter', ...(isMac ? { metaKey: true } : { ctrlKey: true }) };
 let host: HTMLDivElement;
 let typed: HTMLTextAreaElement;
+let source: HTMLTextAreaElement;
 
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -17,6 +19,7 @@ beforeEach(async () => {
   await game.receive!('sample', { kind: 'text', text: '今日はいい天気' });
   ({ host } = mountTool(typingGame, game));
   typed = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-input-title"]')!;
+  source = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-sample-title"]')!;
 });
 
 function beginTyping() {
@@ -30,6 +33,67 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+test('見本が空のときだけ例文を選べ、編集した文章で開始できる', () => {
+  expect(host.querySelector('.tg-example')).toBeNull();
+  act(() => {
+    source.value = '　\n';
+    source.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  expect(host.querySelector<HTMLButtonElement>('.tg-start')!.disabled).toBe(true);
+  act(() => host.querySelector<HTMLButtonElement>('.tg-example')!.click());
+  expect(source.value.trim()).not.toBe('');
+  expect(host.querySelector('.tg-example')).toBeNull();
+  const edited = source.value + '明日も走ろう。';
+  act(() => {
+    source.value = edited;
+    source.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  beginTyping();
+  expect(host.querySelector('.tg-sample')!.textContent).toBe(edited);
+});
+
+test('ファイル選択を取り消すと見本を保ち、選択すると本文を練習に使える', async () => {
+  const file = Object.assign(new File([], 'sample.md'), { text: async () => '晴れた朝' });
+  const pick = vi.spyOn(files, 'pickFiles').mockResolvedValueOnce([]).mockResolvedValueOnce([file]);
+  const open = () =>
+    act(async () => {
+      host.querySelector<HTMLButtonElement>('.tg-tools button')!.click();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  await open();
+  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ multiple: false }));
+  expect(source.value).toBe('今日はいい天気');
+  await open();
+  expect(source.value).toBe('晴れた朝');
+  beginTyping();
+  expect(host.querySelector('.tg-sample')!.textContent).toBe('晴れた朝');
+});
+
+test('入力中は違いを出さず、終了後に見本と入力を並べ、再挑戦では進み具合を戻す', async () => {
+  beginTyping();
+  act(() => {
+    typed.value = '今日いい転気';
+    typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  expect(host.querySelector('.tg')!.hasAttribute('data-complete')).toBe(true);
+  expect(host.querySelector('.tg-wrong, .tg-missing')).toBeNull();
+  await act(async () => {
+    typed.dispatchEvent(new KeyboardEvent('keydown', { ...defaultKeys, bubbles: true }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(host.querySelector('.tg-sample')!.textContent).toBe('今日はいい天気');
+  expect(host.querySelector('.tg-diffs')!.textContent).toBe('2か所');
+  expect(host.querySelector('.tg-diff .tg-wrong')!.textContent).toBe('転');
+  const missing = host.querySelectorAll('.tg-diff .tg-missing');
+  expect([...missing].map((item) => item.textContent)).toEqual(['は', '天']);
+  act(() => host.querySelector<HTMLButtonElement>('.tg-actions .tb-primary')!.click());
+  expect(host.querySelector('.tg')!.getAttribute('data-state')).toBe('countdown');
+  expect(host.querySelector('.tg')!.hasAttribute('data-complete')).toBe(false);
+  expect(host.querySelector('.tg-result, .tg-diff')).toBeNull();
+  expect(host.querySelector('.tg-ch.is-next')!.textContent).toBe('今');
+  expect(typed.value).toBe('');
 });
 
 test.each(['before', 'after'] as const)(

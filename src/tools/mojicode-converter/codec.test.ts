@@ -22,28 +22,28 @@ const all = (text: string) =>
 describe('文字 → 各欄', () => {
   test('代表的な文字の値', () => {
     expect(all('あ')).toEqual({
-      codepoint: { value: 'U+3042' },
-      utf8: { value: 'E3 81 82' },
-      utf16: { value: '3042' },
-      sjis: { value: '82 A0' },
+      codepoint: { value: 'U+3042', count: 1 },
+      utf8: { value: 'E3 81 82', count: 3 },
+      utf16: { value: '3042', count: 1 },
+      sjis: { value: '82 A0', count: 2 },
     });
     expect(all('ｱ①髙')).toEqual({
-      codepoint: { value: 'U+FF71 U+2460 U+9AD9' },
-      utf8: { value: 'EF BD B1 E2 91 A0 E9 AB 99' },
-      utf16: { value: 'FF71 2460 9AD9' },
-      sjis: { value: 'B1 87 40 FB FC' },
+      codepoint: { value: 'U+FF71 U+2460 U+9AD9', count: 3 },
+      utf8: { value: 'EF BD B1 E2 91 A0 E9 AB 99', count: 9 },
+      utf16: { value: 'FF71 2460 9AD9', count: 3 },
+      sjis: { value: 'B1 87 40 FB FC', count: 5 },
     });
     expect(all('A\n')).toMatchObject({
-      codepoint: { value: 'U+0041 U+000A' },
-      sjis: { value: '41 0A' },
+      codepoint: { value: 'U+0041 U+000A', count: 2 },
+      sjis: { value: '41 0A', count: 2 },
     });
   });
 
   test('Shift_JIS で表せない文字は値を出さず、何文字目かを示す', () => {
     expect(all('𠮷野家😀')).toEqual({
-      codepoint: { value: 'U+20BB7 U+91CE U+5BB6 U+1F600' },
-      utf8: { value: 'F0 A0 AE B7 E9 87 8E E5 AE B6 F0 9F 98 80' },
-      utf16: { value: 'D842 DFB7 91CE 5BB6 D83D DE00' },
+      codepoint: { value: 'U+20BB7 U+91CE U+5BB6 U+1F600', count: 4 },
+      utf8: { value: 'F0 A0 AE B7 E9 87 8E E5 AE B6 F0 9F 98 80', count: 14 },
+      utf16: { value: 'D842 DFB7 91CE 5BB6 D83D DE00', count: 6 },
       sjis: {
         value: '',
         problem: '𠮷（1文字目）、😀（4文字目）は Shift_JIS で表せません。',

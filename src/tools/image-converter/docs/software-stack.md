@@ -1,95 +1,77 @@
 # 画像変換ツール 技術構成
 
-元の企画書：[requirements.md](requirements.md)。満たす要件は [software-requirements.md](software-requirements.md) を参照。
+画像変換の現行技術構成の正本。満たす要件は [software-requirements.md](software-requirements.md)、toolbox 全体の設計方針・PDF エンジンの共通構成は [docs/system-design.md](../../../../docs/system-design.md)、検証結果は [verification.md](verification.md) を参照。
 
 ## 選定に関わる制約
 
-- toolbox 共通の制約（[要件の制約](software-requirements.md#制約)）と[ツール追加の手順](../../../../docs/development.md#ツールを追加する)に従う。
-- 標準機能・既存ライブラリ・toolbox の共通部品を優先し、自前実装は固有要件に絞る（[実装方針](../../../../docs/development.md#実装方針)）。PDF の処理は EmbedPDF/PDFium を使う。
-- 元のファイルを書き換えない。保存はダウンロードだけで行う。
+- toolbox 全体の制約（[docs/system-design.md](../../../../docs/system-design.md#目的と設計条件)）と [実装方針](../../../../docs/development.md#実装方針) に従う。
+- 元のファイルは書き換えず、保存はすべてダウンロードで行う。作業状態・設定をブラウザー内に保存しない。
 
-## 採用する技術
+## 採用する技術と共通部品
 
-| 担当                 | 技術                                                                  | 役割・採用理由                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 画面・処理           | TypeScript ＋ Preact ＋ CSS                                           | toolbox の1つのアプリの一部として、ほかのツールと同じ部品で作る。キャンバス・変換後の画像・囲んだ範囲は直接書き換える                       |
-| ビルド               | Vite ＋ vite-plugin-singlefile（toolbox 全体）                        | toolbox の1つの HTML にまとめる                                                                                                           |
-| PDF の読み書き・描画 | `@embedpdf/engines`・`@embedpdf/pdfium`・`@embedpdf/models`（2.15.0） | PDF編集と同じ版。PDF → 画像はエンジンの描画、画像 → PDF は PDFium の API を直接使う（[PDF の処理](#pdf-の処理)） |
-| 日本語フォント       | `@embedpdf/fonts-jp`（1.0.0、Noto Sans JP Regular）                   | フォントを含まない PDF を画像にしたとき、日本語が欠けないようにする。toolbox の配布物の末尾に gzip で1つだけ置き、PDF編集と共有する            |
-| 共通部品             | `src/ui/`・`src/lib/`・`src/app/`                                     | 共通ヘッダー、ドロップの受け付け、ダウンロード、確認・知らせ                                                                              |
-| 自動テスト           | Vitest                                                                | 容量合わせ・座標の計算・PDF の作成の検査。Canvas の書き出しは Node.js で模擬できないため、付加情報の削除は実機で確かめる            |
+画面・状態管理は TypeScript・Preact・`@preact/signals` と toolbox 共通部品（`src/ui/`・`src/lib/`・`src/app/`）で構成し、PDF 処理のみ共有 PDF エンジン（`src/engine/pdf/`、EmbedPDF / PDFium）を使う。そのほかはブラウザー標準機能でまかない、画像編集や Exif・HEIC・zip 用の外部ライブラリは追加しない。
 
-以下はブラウザーの標準機能でまかない、ライブラリを追加しない。
+| 役割 | 標準機能・共通部品 | 補足 |
+| --- | --- | --- |
+| 画像の読み込み・向き補正 | `createImageBitmap`（`imageOrientation: 'from-image'`） | Exif の回転指定どおりに展開。HEIC など非対応形式は失敗を捕捉して案内 |
+| 変換・切り抜き・回転・黒塗り | `OffscreenCanvas`・Canvas 2D | 描き直した画素だけを書き出すため Exif が残らない |
+| 書き込み描画 | Canvas 2D（`roundRect`・`ellipse`・`fillText`・`strokeText`・`multiply`・影） | 保存（`convert.ts`）と編集画面（`editor.tsx`）で同一関数 `paint.ts` を使用 |
+| 文字入力 | `<textarea>`（CSS `field-sizing: content`） | OS の日本語 IME をそのまま利用し、確定後に Canvas へ描画 |
+| 編集画面の蛍光ペン | CSS `mix-blend-mode: multiply` | 重ねた蛍光ペン用キャンバスを下の画像と乗算合成し、保存時と見え方を一致させる |
+| ポインター操作 | Pointer Events（`setPointerCapture`） | 選択・移動・リサイズ・切り抜き・パンをマウス・ペン・タッチ共通で処理 |
+| 画像書き出し | `OffscreenCanvas.convertToBlob` | JPEG（画質 0〜1）・PNG を書き出し |
+| クリップボードコピー | `copyImage()`（`src/lib/clipboard.ts`） | Async Clipboard API で PNG を書き込み |
+| 保存・ドロップ・画面入力・離脱確認 | `downloadBlob()`、`useDropZone()`、`usePageInput()`、`status.guard` | `src/lib/`・`src/ui/`・`src/app/` の共通部品を使用 |
+| 一覧の並べ替えドラッグ | HTML Drag and Drop | ファイルドロップと区別するため独自 MIME `application/x-toolbox-image` を使用 |
+| 自動テスト | Vitest・jsdom | 形式自動選択・設定・座標・表示倍率・書き込み当たり判定・履歴・並べ替え・PDF 制限を検証 |
 
-| 役割                                 | 標準機能                                                | 補足                                                                |
-| ------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------- |
-| 画像の読み込み・向きの補正           | `createImageBitmap`（`imageOrientation: 'from-image'`） | Exif の回転指定どおりの向きで読む。HEIC は読めないため案内を出す    |
-| リサイズ・切り抜き・回転・塗りつぶし | Canvas（`OffscreenCanvas` を含む）                      | 描画し直した画素だけを書き出す                                      |
-| 書き込み（矢印・枠・文字・番号・蛍光ペン） | Canvas 2D（`roundRect`・`ellipse`・`fillText`・`strokeText`・`multiply` の合成・影） | 保存する画像と編集の画面で同じ関数（`paint.ts`）で描く。文字は OS の日本語の書体を太字で使う |
-| 書き込みの文字の入力 | `textarea`（CSS の `field-sizing: content`） | 日本語の IME をブラウザーのままに使う。確定したら Canvas に描く |
-| 編集の画面の蛍光ペン | CSS の `mix-blend-mode: multiply` | 重ねたキャンバスの色を、下の画像と掛け合わせる（保存する画像の描き方と同じ見た目） |
-| クリップボードへのコピー | Async Clipboard API（`navigator.clipboard.write`・`ClipboardItem`） | `file://` も Chrome・Edge では安全なコンテキストのため使える。画像は PNG だけ |
-| 書き込みの選択・移動・切り抜きの範囲 | Pointer Events（`setPointerCapture`） | マウス・ペン・タッチを同じ処理で扱う |
-| JPEG・PNG の書き出し                 | `convertToBlob`・`toBlob`                               | JPEG は画質（0〜1）を指定できる。書き出し直すため付加情報は残らない |
-| ページを閉じるときの確認             | `beforeunload`（toolbox の `status.guard`）             | 未保存の作業があるときだけ確認を出す                                |
+### 外部ライブラリを使わない主な理由
 
-使わないもの：Exif の読み書き、zip 作成、HEIC の読み込み、WebP・AVIF の書き出しのためのライブラリ。いずれも要件で扱わないと決めたため。書き込みのためのキャンバス編集ライブラリ（Fabric.js・Konva など）も使わない（[書き込み](#書き込み) を参照）。
+- **Exif・HEIC・WebP/AVIF・zip**：要件で扱わないため導入しない。
+- **Cropper.js・Fabric.js・Konva などのキャンバス編集ライブラリ**：(1) 保存時は縮小後の実画素に書き込みを描き直す必要があり、ライブラリ描画と書き出し描画の一致維持がかえって複雑になる、(2) 黒塗りは元解像度で塗ってから縮小する専用順序が要る、(3) 図形は 5 種類（矢印・四角・丸・文字・番号/塗り）に限られ、当たり判定とハンドル計算を `marks.ts` に閉じ込めて自動テストできる、(4) 単一 HTML の配布サイズ増加を避けられる。
+
+## ファイル構成
+
+`README.md` の [開発する](../README.md#開発する) を参照。ツールの公開契約（`index.tsx`）は `intents` として `add`（画像・PDF の追加）と `combine`（複数画像を 1 つの PDF にまとめる）を受け取り、まとめた PDF は `openTool('pdf-edit', ...)` で PDF編集へ渡せる。
 
 ## PDF の処理
 
-PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）で行う。Worker は最初に PDF を扱うときに作り、PDFium の WASM と日本語フォントは配布物の末尾から取り出す（[toolbox の設計方針](../../../../docs/system-design.md#単一-html-へのまとめ方)）。
+共有 PDF エンジン（`src/engine/pdf/`、Web Worker ＋ PDFium WASM の埋め込み・展開・CSP・代替日本語フォント非内蔵の判断）の共通構成は [docs/system-design.md](../../../../docs/system-design.md#単一-html-へのまとめ方) を参照。画像変換固有の処理と上限は次のとおり。
 
-- **PDF → 画像**：PDF編集と同じく、エンジンの公開 API（`openDocumentBuffer`・`renderPageRaw`）でページを 200 dpi 相当で描画し、Worker の `OffscreenCanvas` で PNG にして一覧に加える。フォントを含まない日本語は、エンジンのフォントの代替（`fontFallback`）で Noto Sans JP を使う。
-- **画像 → PDF**：PDFium の `FPDF_CreateNewDocument`・`FPDFPage_New`・`FPDFPageObj_NewImageObj`・`FPDFImageObj_SetMatrix`・`FPDFPage_InsertObject`・`FPDFPage_GenerateContent` と、EmbedPDF が PDFium に加えた `EPDFImageObj_SetJpeg`（JPEG をそのまま DCTDecode で入れる）・`EPDFImageObj_SetPng`（PNG を展開して Flate で入れる、透過は SMask）を使い、`PDFiumExt_SaveAsCopy` で保存する。ページの大きさは画像に合わせる（1 px = 0.75 pt、一辺 14,400 pt まで）。
-- 当初は JPEG の埋め込みに `FPDFImageObj_LoadJpegFileInline` を使う予定だった。この API は読み込み用のコールバック構造（`FPDF_FILEACCESS`）を WASM 側に作る必要がある。同じ PDFium の型定義にある `EPDFImageObj_SetJpeg` はバイト列を直接受け取り、EmbedPDF のエンジン自体も画像注釈に使っているため、こちらを採用した。PNG は `EPDFImageObj_SetPng` を使い、PNG の予測付き Flate で入れる。
-- EmbedPDF の高水準 API では、画像の追加は注釈向けの非公開関数が担う。画像をページに追加する処理は PDFium の公開 API を直接使う。
-- 配布 HTML の CSP は `connect-src 'none'` などで外部通信を禁止する（PDF編集と同じ）。
+- **PDF → 画像**：
+  - 読み込み前に共有上限 `MAX_PDF_BYTES`（`src/engine/pdf/limits.ts`、150 MiB）で遮断する。
+  - 開いた直後に、ページ数上限 `MAX_PDF_PAGES`（100 ページ）と 200 dpi 描画時の合計画素数上限 `MAX_PDF_PIXELS`（4 億画素、1 ページあたり `MAX_RENDER_PIXELS` の 1,600 万画素で頭打ち計算）を検査し、超過時は画像化せずに文書を閉じる。
+  - 各ページは `openDocumentBuffer`・`renderPageRaw` 相当の `pdfEngine().call('render', ...)` で 200 dpi（`scale = 200 / 72`）描画し、PNG として一覧へ追加する。
+- **画像 → PDF**：
+  - EmbedPDF の高水準 API では画像追加が注釈向け非公開関数となるため、PDFium の公開 API（`FPDF_CreateNewDocument`・`FPDFPage_New`・`FPDFPageObj_NewImageObj`・`FPDFImageObj_SetMatrix`・`FPDFPage_InsertObject`・`FPDFPage_GenerateContent`・`PDFiumExt_SaveAsCopy`）と EmbedPDF 拡張の `EPDFImageObj_SetJpeg`（JPEG を DCTDecode で直接埋め込み）・`EPDFImageObj_SetPng`（PNG を Flate＋透過 SMask で埋め込み）を直接呼ぶ。
+  - 当初検討した `FPDFImageObj_LoadJpegFileInline` は WASM 側コールバック（`FPDF_FILEACCESS`）の構築が必要なため、バイト列を直接渡せる `EPDFImageObj_SetJpeg` を採用した。
+  - ページ寸法は画像に合わせ、1 px = 0.75 pt（96 dpi、一辺 14,400 pt 上限）とする。
+- なお、以前提供していた「PDF をそのまま小さくする」機能は 2026-10-18 に PDF編集へ移管したのち、2026-11-25 に toolbox から廃止し共有エンジンからも削除した（[PDF編集の技術構成](../../pdf-edit/docs/software-stack.md#主な設計判断と経緯)）。
 
 ## 画像の変換
 
-- 画像の変換は画面側（メインスレッド）の `OffscreenCanvas` で、一覧の画像を1枚ずつ順に行う。個別の画面で開いている画像を先に変換する。読み込み（`createImageBitmap`）と書き出し（`convertToBlob`）はブラウザーが画面の処理とは別に進めるため、Worker には分けない。十数枚の高解像度写真を同時に展開しないよう、読み込んだ画像は変換が終わるたびに閉じる。
-- 設定・編集を変えるたびに画像ごとの版番号を増やし、古い版の変換は書き出しの前後で打ち切る。
-- 描画の順番は、塗りつぶし（元の大きさ）→ 切り抜き → 回転 → 縮小（`imageSmoothingQuality = 'high'`）→ 書き込み（縮めた後の大きさ）。JPEG は、描いたキャンバスを白で塗ったキャンバスに重ねてから書き出す（形式の自動選択で PNG と JPEG の両方を同じ描画から書き出すため。2026-10-18 から）。
-- 切り抜き範囲の選択に Cropper.js などのライブラリは使わない。塗りつぶし・書き込みにも同じ「ドラッグで囲む・引く」操作が要り、切り抜き専用の部品ではまかなえないため、Pointer Events で囲む・動かす処理を自前で持つ（`editor.tsx`）。範囲の座標の計算は `geometry.ts`・`marks.ts` に分け、自動テストで確かめる。
+- メインスレッドの `OffscreenCanvas` で一覧の画像を 1 枚ずつ順に変換し、現在開いている画像を優先する。`createImageBitmap` と `convertToBlob` はブラウザーが非同期に進めるため専用 Worker は設けない。大量画像でメモリーを圧迫しないよう、デコード済み `ImageBitmap` は変換完了ごとに解放する。
+- 設定や編集が変わるたびに画像ごとの版番号を進め、古い変換はエンコード前後（`checkStale()`）で中断する。変換結果を書き換えるたびに `store.revision` を増やして Preact 側へ再描画を通知する。
+- **描画順序**：黒塗り（元解像度、`settleRedaction()` で外側画素境界へ丸め）→ 切り抜き → 回転 → 縮小（`imageSmoothingQuality = 'high'`）→ 黒塗り以外の書き込み（蛍光ペン・その他を描いた順）。
+- **形式の自動選択**：同一の描画キャンバスから JPEG（透過部分は白地キャンバスへ合成）と PNG を書き出し、`fit.ts` の `preferPng()`（PNG ≤ 画質 100% JPEG × 1.5 倍）で形式を決定する。設定が「自動」でも画質 100% 未満なら JPEG 固定とする。
 
-## 書き込み
+## 書き込み・編集・比較・見本
 
-2026-10-18 に、矢印・枠・文字・番号・蛍光ペンの書き込みと、画面の配置の見直しを足した。
+- **座標系**：切り抜きと書き込みは、向き補正後の元画像画素座標で保持する。保存時は `editedPoint()` で切り抜き・回転後の座標へ移して縮小倍率を掛け、編集画面では `viewTransform()` で表示座標へ移す。切り抜き道具中は回転のみ適用した全体を表示し、他道具では切り抜き後を表示する。
+- **太さ・大きさ**：描いた時点の切り抜き・回転後の長辺（`unit`）に小・中・大の比率を掛けるため、後から切り抜きや出力サイズを変えても見た目の比率が保たれる。
+- **編集画面のレイヤー構成**：元画像キャンバス（`base`）の上に、蛍光ペン用（`tint`、`mix-blend-mode: multiply`）とその他（`ink`、黒塗り含む）の 2 枚を重ねる。黒の上への乗算は黒のままのため、保存時の描画順と見た目が一致する。
+- **文字入力**：編集中は同じフォント・サイズで `<textarea>` を重ね、確定時に左上を保ったまま中心座標を算出し直す（`measureText` 使用）。中心保持により回転しても同じ位置に正立描画できる。未確定の入力文字も `pendingText` として未保存・離脱確認に反映する。
+- **履歴**：画像ごとに編集状態（`Edits`）の `structuredClone` を最大 100 回保持する。ドラッグ中は下書き（`draft` / `cropDraft`）を描画し、確定時に変化があれば 1 手として積んで再変換する。
+- **拡大・縮小**：編集画面の倍率（CSS px / 元画像 px）を `scale` で管理し、`.ic-frame` の寸法を変えて `.ic-canvas` をスクロールさせる。`base` は元画素を上限に √2 倍刻みの解像度で描画し、書き込み用 2 キャンバスは可視領域のみを描画（各 800 万画素上限）して拡大時も鮮明さを保つ。段階（`ZOOM_STEPS`）と上限・下限は `geometry.ts` の `stepZoom`・`clampZoom` で計算する。
+- **比較表示**：左右 2 欄（幅 640px 以下は上下）に元画像（`canvas`）と仕上がり（`img`）を並べる。全体・100%・200% を持ち、サイズ設定の変更は仕上がり側のみ縮む。拡大時のスクロール同期は、動かした欄の中央点を `editedPoint` / `sourcePoint` で相互変換してもう一方へ合わせる。
+- **レスポンシブ配置と見本**：道具パレットの左／上切替は編集領域の CSS コンテナークエリーで行い、`ResizeObserver` でキャンバス実寸を合わせる。見本は [lake.svg](../lake.svg) を Vite `?inline` で埋め込み、「見本で試す」押下時に `OffscreenCanvas` で原寸 PNG の `File` を生成して通常の追加経路へ渡す。
 
-- **ライブラリを使わない理由**：Fabric.js・Konva などのキャンバス編集ライブラリは、図形の選択・移動・変形をまかなえるが、(1) 書き込みを保存する画像の画素（縮めた後の大きさ）に描き直す必要があり、ライブラリの描画を書き出しの描画と一致させる処理がかえって増える、(2) 黒塗りは「元の大きさで塗ってから縮める」順番で元の画素を残さない約束があり、ライブラリの図形として扱うと書き出しの順番を別に持つことになる、(3) 必要な形は矢印・長方形・楕円・文字・丸の5つと少なく、当たり判定とつまみも長方形と線分で済む、(4) 配布物の1つの HTML に数百 KB を足すことになる。このため、形・当たり判定（`marks.ts`）と描画（`paint.ts`）を自前で持ち、計算は自動テストで確かめる。
-- **座標**：書き込みの位置は、切り抜きと同じく向きを直した元の画像の画素で持つ。保存する画像では `editedPoint` で切り抜き・回転した画像の座標に移し、縮めた倍率を掛けて縮めた後のキャンバスに描く。編集の画面では `viewTransform` で画面の座標に移す。切り抜く道具は回転だけを当てた画像全体、ほかの道具は切り抜いた画像を表示する。
-- **太さ・大きさ**：描いたときの切り抜き・回転した画像の長い辺（`unit`）に、小・中・大の割合を掛ける。あとで切り抜いたりサイズの設定を変えたりしても、見た目の割合は変わらない。
-- **描く順番**：保存する画像は、黒塗り（元の大きさ）→ 切り抜き → 回転 → 縮小 → 黒塗り以外の書き込み（蛍光ペン、ほかを描いた順）。編集の画面は、画像のキャンバスの上に、蛍光ペン用（CSS で掛け合わせ）とそのほか（黒塗りを含む）用の2枚を重ねる。黒の上に色を掛け合わせても黒のため、黒塗りを上に描いても見た目は保存する画像と同じになる。
-- **文字**：書いている間は `textarea` を同じ書体・大きさで重ね、日本語の IME をそのまま使う。確定したら、左上を動かさずに文字の塊の中心を求め直し、中心の位置を持つ。中心で持つため、画像を回しても文字は同じ場所に立てたまま描ける。文字の幅は Canvas の `measureText` で測る。
-- **取り消し**：画像ごとに、変える前の編集（`Edits`）の写し（`structuredClone`）を 100 回分まで積む。ドラッグの間は書き込みを直接書き換えて描き直し、離したときに変わっていれば1回分として積んで変換し直す。
-- **形式の自動選択**：同じキャンバスから PNG と画質 100% の JPEG を書き出して比べる（`fit.ts` の `preferPng`）。選んだ形式の Blob を保存に使う。透過部分を白で埋めたキャンバスは JPEG のときだけ作る。
-- **見比べ**：左右2つの欄に、元の画像（`canvas`、編集の前のまま）と保存する画像（`img`）を並べる。元画像には元の寸法を、仕上がりには変換後の寸法を使う。「全体」では各欄に縮小前の画像が収まる表示倍率を使い、サイズのつまみで仕上がりだけが縮む。拡大したときは、動かした欄の中央に見えている点を、切り抜き・回転の分だけ座標を変換して（`geometry.ts` の `editedPoint`・`sourcePoint`）もう片方の欄の中央に合わせる。合わせるために動かした欄の scroll では、元の欄を動かし返さない。
+## 未確認事項
 
-## toolbox の1つのアプリへの移行（2026-10-18）
+toolbox 全体で未確認の項目（Windows・Edge・最小対応版 129、会社 PC でのローカル実行制限など）は [docs/system-design.md の未確認事項](../../../../docs/system-design.md#配布運用前に確認すべき事項未確認) を参照。macOS のヘッドレス Chrome 159（`file://`・オフライン）での基本変換・見本・比較・PDF 往復は確認済み（[verification.md](verification.md)）。本ツール固有の未確認事項は次のとおり。
 
-- 設定・画質の選び方・座標・描画（`settings.ts`・`fit.ts`・`geometry.ts`・`convert.ts`）は旧コードとテストをそのまま移した。容量の表示（`formatBytes`）・名前（`baseName`）・PDF の判定は toolbox の共通部品（`src/lib/`）を使う。
-- PDF の処理（旧 `src/pdf/runtime.ts`）は、PDF編集の処理と合わせて共有の PDF エンジン（`src/engine/pdf/runtime.ts`）にした。描画の引数は dpi ではなく倍率（`scale = dpi / 72`）、ページは `{ sourceId, sourceIndex, rotation }` で指す。
-- 一覧と変換の順番待ち（旧 `items.ts`）は、変換結果を書き換えるたびに `revision` を増やして画面に伝える形にした。変換の手順と、古い変換を打ち切る仕組みは変えていない。
-- 個別の画面（旧 `detail.ts`）は Preact の部品にし、座標の計算・スクロールの同期・切り抜きの操作は旧コードの処理を移した。
-- 足したもの：画面での画像の貼り付け、ホームからの「まとめて1つのPDFにする」（`combine`）・「PDFを小さくする」（`shrink`）、まとめた PDF を「PDF編集で開く」。PDF編集からは今のページ構成で書き出した PDF を受け取る（`add`・`shrink`）。
-
-## PDF を小さくする機能を PDF編集へ移す（2026-10-18）
-
-- 「PDFを小さくする」（ダイアログ・ホームからの `shrink`・PDF編集からの受け渡し）を PDF編集へ移した。重い PDF を PDF のまま扱う作業は PDF の作業としてまとめ、画像変換は画像と、画像と PDF の行き来に絞る。PDF編集からは、ページを画像にするための PDF（`add`）だけを受け取る。
-- 共有の PDF エンジンの `shrink` と、そのテスト（`src/engine/pdf/runtime.test.ts`）は変えていない。
-- 2026-11-25 に PDF編集での提供も終了し、共有の PDF エンジンから処理を削除した。[PDF編集の技術構成](../../pdf-edit/docs/software-stack.md#pdfを小さくするの廃止2026-11-25)
-
-## 未決事項・未検証事項
-
-- Chrome・Edge の Canvas が JPEG・PNG を書き出せ、AVIF・HEIC に対応しないこと（既知の仕様。この環境での実機確認はまだ）。
-- `file://` で「すべて保存」したとき、複数ダウンロードの許可の確認が出て、許可後に全件保存されるか（未検証）。
-- 十数枚の高解像度写真（例：1200 万画素 × 15 枚）を扱うときのメモリーと処理時間（未検証）。
-- 書き込み：Windows（Yu Gothic UI・Meiryo）と Mac（ヒラギノ角ゴシック）での文字の見え方と、`textarea` で書いている間と確定後の位置のずれ。日本語 IME での入力・確定。`file://` でのクリップボードへのコピーと、Outlook・Teams・Excel などへの貼り付け。タッチ・ペンでの操作（未検証）。
-- 形式の自動選択で、実際のスクリーンショット・写真がそれぞれ PNG・JPEG になるか（未検証）。
-
-## 実装時に委ねること
-
-- ファイル構成、関数・型の分け方。
-- 書き出しや PDF 処理を Worker で行うかどうか、と並列数。
-
-ファイル構成は [README](../README.md#開発する)、Worker・並列数は[画像の変換](#画像の変換)と [PDF の処理](#pdf-の処理) を参照。
+- 実機ブラウザーでの編集画面の拡大・縮小（ボタン・キー・⌘/Ctrl＋ホイール・トラックパッドピンチ）、パン操作、拡大中の書き込み・切り抜き・文字入力。
+- 実機での Exif（位置情報・回転指定）付き写真の付加情報削除と向き補正、および実際のスクリーンショット／写真に対する形式自動選択の結果。
+- `file://` 実機での「すべて保存」における複数ダウンロード許可ダイアログと全件保存、および `file://` でのクリップボード PNG コピーから Outlook・Teams・Excel 等への貼り付け。
+- 十数枚の高解像度写真（例：1,200 万画素 × 15 枚）を連続処理したときのメモリー使用量と処理時間、および一覧全消去後のメモリー解放。
+- Windows（Yu Gothic UI・Meiryo）・Mac（ヒラギノ角ゴシック）での書き込み文字の見え方・`<textarea>` 確定前後の位置ずれ・実日本語 IME 入力・タッチ／ペン操作、および HEIC ファイル選択時の実機挙動。

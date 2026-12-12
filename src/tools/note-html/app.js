@@ -55,15 +55,24 @@ export function createApp(
 ) {
   const document = window.document;
   const $ = (id) => document.getElementById(id);
+  const workspace = document.querySelector('.workspace');
   const ui = Object.fromEntries(
     [
       'open-folder',
+      'close-folder',
       'welcome-open',
+      'welcome-create',
+      'new-note',
+      'new-folder',
+      'browse-notes',
       'reload',
       'tree',
+      'parent-path',
       'file-name',
       'file-path',
       'source-mode',
+      'source-label',
+      'source-shortcut',
       'return-to-note',
       'rich-editor',
       'format-toolbar',
@@ -102,6 +111,7 @@ export function createApp(
   );
   const state = {
     root: null,
+    emptyRoot: false,
     current: null,
     expanded: new Set(['']),
     draft: '',
@@ -158,10 +168,10 @@ export function createApp(
   }
   function icon(name, className = '') {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', `icon ${className}`);
+    svg.setAttribute('class', `tb-icon ${className}`);
     svg.setAttribute('aria-hidden', 'true');
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `#icon-${name}`);
+    use.setAttribute('href', `#nh-${name}`);
     svg.append(use);
     return svg;
   }
@@ -180,12 +190,22 @@ export function createApp(
     const current = state.current;
     const changed = dirty();
     const disabled = locked();
+    workspace.classList.toggle('has-folder', Boolean(state.root));
+    ui['open-folder'].hidden = !state.root && !pendingSession;
     ui['open-folder'].disabled = !supported || disabled;
+    ui['close-folder'].hidden = !state.root;
+    ui['close-folder'].disabled = disabled || state.composing;
     ui['welcome-open'].disabled = !supported || disabled;
+    ui['welcome-create'].hidden = !state.root;
+    for (const button of [ui['welcome-create'], ui['new-note'], ui['new-folder']])
+      button.disabled = !state.root || disabled || state.composing;
+    ui['browse-notes'].disabled = !state.root || disabled;
     ui.reload.disabled = !state.root || disabled;
     ui.save.disabled =
       !current || !changed || disabled || state.composing || Boolean(current.format.problem);
     ui['source-mode'].disabled = !current || disabled || state.composing;
+    ui['source-shortcut'].disabled = ui['source-mode'].disabled;
+    ui['source-shortcut'].hidden = state.mode === 'source';
     ui['return-to-note'].disabled = ui['source-mode'].disabled;
     ui['return-to-note'].hidden = state.mode !== 'source';
     ui['format-toggle'].hidden = state.mode === 'source';
@@ -195,7 +215,7 @@ export function createApp(
     ui.export.disabled = !current || disabled || state.composing;
     ui['font-size'].disabled = ui['ui-font-size'].disabled = disabled || state.composing;
     $('settings-open').disabled = disabled || state.composing;
-    ui['source-mode'].textContent = state.mode === 'source' ? '本文に戻る' : 'Markdownソース';
+    ui['source-label'].textContent = state.mode === 'source' ? '本文に戻る' : 'Markdownソース';
     richEditor?.setEditable(
       Boolean(current && !current.format.problem && !disabled && state.mode === 'rich'),
     );
@@ -222,13 +242,13 @@ export function createApp(
     ui['save-status'].classList.toggle('dirty', changed);
     ui['source-mode'].setAttribute('aria-pressed', String(state.mode === 'source'));
     // ツール名は共通ヘッダーに出るため、ノートを開いている間だけファイル名を見出しにする。
-    ui['file-name'].textContent = current ? current.path.split('/').at(-1) : '';
+    const parts = current ? current.path.split('/') : [];
+    ui['file-name'].textContent = parts.pop() ?? '';
+    ui['parent-path'].textContent = current ? [state.root.name, ...parts].join(' / ') : '';
     ui['file-name'].hidden = !current;
     ui['file-path'].textContent = current
       ? `${state.root.name} / ${current.path}`
-      : state.root
-        ? state.root.name
-        : 'Markdown を、いつものフォルダで。';
+      : (state.root?.name ?? '');
     ui['file-path'].title = ui['file-path'].textContent;
     ui['file-name'].title = ui['file-path'].textContent;
     ui.welcome.hidden = Boolean(current);
@@ -239,13 +259,14 @@ export function createApp(
     ui['format-warning'].hidden = !current?.format.problem && !state.richProblem;
     ui['format-warning'].textContent = current?.format.problem || state.richProblem;
     if (!current && state.root) {
-      ui['welcome-title'].textContent = 'ノートを選んで、読み始める。';
-      ui['welcome-text'].textContent =
-        '左のフォルダを展開して、Markdown ファイルを選んでください。';
+      ui['welcome-title'].textContent = state.root.name;
+      ui['welcome-text'].textContent = state.emptyRoot
+        ? 'まだノートがありません。最初のノートを作成しましょう。'
+        : '一覧からノートを選ぶか、このフォルダに新しいノートを作成できます。';
       ui['welcome-open'].hidden = true;
     } else if (!current && supported) {
       if (state.busy === 'restoring') ui['welcome-title'].textContent = '前回の状態を読み込み中…';
-      else if (pendingSession) ui['welcome-title'].textContent = '前回のフォルダを開く。';
+      else if (pendingSession) ui['welcome-title'].textContent = '前回のフォルダを開く';
       else
         ui['welcome-title'].replaceChildren(
           ...welcomeDefaults.title.map((node) => node.cloneNode(true)),
@@ -264,8 +285,13 @@ export function createApp(
     }
     for (const row of ui.tree.querySelectorAll('button[data-file]')) {
       row.disabled = state.asking || Boolean(state.busy && (state.busy !== 'loading' || changed));
-      if (row.dataset.file === current?.path) row.setAttribute('aria-current', 'page');
-      else row.removeAttribute('aria-current');
+      if (row.dataset.file !== current?.path) row.removeAttribute('aria-current');
+      else if (!row.hasAttribute('aria-current')) {
+        row.setAttribute('aria-current', 'page');
+        // 作成・復元した行も表示する。入力中は利用者が動かした一覧を引き戻さない。
+        if (isActive() && !row.closest('[hidden]'))
+          row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
     for (const row of ui.tree.querySelectorAll('button[data-directory], .tree-retry'))
       row.disabled = state.asking || Boolean(state.busy && state.busy !== 'loading');
@@ -332,7 +358,12 @@ export function createApp(
     if (!state.current || locked() || state.composing) return;
     if (state.mode === 'rich') {
       state.mode = 'source';
-      ui.editor.value = state.draft;
+      // textarea は値を入れ替えると末尾に移る。単に往復したときは選択をそのまま残す。
+      if (ui.editor.value !== state.draft) {
+        ui.editor.value = state.draft;
+        ui.editor.setSelectionRange(0, 0);
+        ui.editor.scrollTop = 0;
+      }
       update();
       ui.editor.focus();
     } else {
@@ -396,7 +427,7 @@ export function createApp(
     state.saved = false;
     state.mode = 'rich';
     state.composing = false;
-    ui.editor.value = state.draft;
+    ui.editor.value = '';
     render();
     update();
     ui.preview.scrollTop = 0;
@@ -526,6 +557,7 @@ export function createApp(
     if (action === 'delete' && affected && !(await allowLeave())) return;
     const root = state.root;
     let snapshot;
+    let createdNote = false;
     try {
       state.busy = 'managing';
       update();
@@ -555,21 +587,21 @@ export function createApp(
           : action === 'rename'
             ? '名前を変更'
             : targetKind === 'file'
-              ? 'ファイルを追加'
-              : 'フォルダを追加';
+              ? '新しいノート'
+              : '新しいフォルダ';
       const message =
         action === 'delete'
           ? `「${path}」${kind === 'directory' ? `と、その中の全ファイル（${countFiles(snapshot)}件、Markdown以外も含む）` : ''}を削除します。ゴミ箱には入りません。`
           : action === 'rename'
             ? `「${path}」の名前を変更します。他のノートからのリンクは自動更新されません。`
-            : `追加先: ${root.name}${container ? ` / ${container}` : ''}`;
+            : `「${root.name}${container ? ` / ${container}` : ''}」に作成します。`;
       const result = await ask(
         title,
         message,
         [
           {
             value: 'apply-entry',
-            label: action === 'delete' ? '削除' : action === 'rename' ? '変更' : '追加',
+            label: action === 'delete' ? '削除' : action === 'rename' ? '変更' : '作成',
             primary: true,
             start: () => root.requestPermission({ mode: 'readwrite' }),
           },
@@ -599,7 +631,10 @@ export function createApp(
         const added = await createEntry(root, container, result.name, targetKind);
         state.expanded.add(container);
         if (targetKind === 'directory') state.expanded.add(added.path);
-        else setCurrent(added.handle, added.path, await readBytes(added.handle));
+        else {
+          setCurrent(added.handle, added.path, await readBytes(added.handle));
+          createdNote = true;
+        }
       } else if (action === 'rename') {
         const renamed = await renameEntry(root, path, result.name, snapshot);
         const remap = (value) =>
@@ -645,6 +680,7 @@ export function createApp(
       if (!disposed) {
         state.busy = '';
         update();
+        if (createdNote) focusEditor();
       }
     }
   }
@@ -662,7 +698,7 @@ export function createApp(
       row.style.setProperty('--depth', depth);
       row.setAttribute('aria-expanded', 'false');
       row.title = path || handle.name;
-      row.append(icon('chevron', 'chevron'), icon('folder'));
+      row.append(icon('chevron-right', 'chevron'), icon('folder'));
       const name = document.createElement('span');
       name.className = 'row-name';
       name.textContent = handle.name;
@@ -701,7 +737,7 @@ export function createApp(
               const label = document.createElement('span');
               label.className = 'row-name';
               label.textContent = entry.name;
-              button.append(icon('note'), label);
+              button.append(icon('file-text'), label);
               button.addEventListener('click', () => void openNote(childPath));
               item.append(entryRow(button, childPath, 'file'));
               children.append(item);
@@ -744,6 +780,7 @@ export function createApp(
       return li;
     };
     outer.append(makeDirectory(root, '', 0, topEntries));
+    state.emptyRoot = !topEntries.length;
     state.expanded = expanded;
     ui.tree.replaceChildren(outer);
     update();
@@ -847,6 +884,41 @@ export function createApp(
     if (!picked || disposed) return;
     await adoptFolder(picked, openFolder);
   }
+  /** 開いているノートを閉じ、本文と編集履歴を捨てる。 */
+  function closeNote() {
+    state.current = null;
+    state.draft = '';
+    state.saved = false;
+    state.mode = 'rich';
+    richEditor?.dispose();
+    richEditor = null;
+    renderer?.dispose();
+    renderer = null;
+    state.richProblem = '';
+    ui.preview.replaceChildren();
+    ui.editor.value = '';
+  }
+  /** 開いているフォルダを閉じて最初の画面に戻る。次回の起動でも開き直さないよう、復元情報を消す。 */
+  async function closeFolder() {
+    if (!state.root || locked() || disposed || !(await allowLeave()) || disposed) return;
+    // 読み込み途中のノート・ツリーの結果を捨てる。
+    state.sequence++;
+    state.treeSequence++;
+    state.root = null;
+    state.emptyRoot = false;
+    state.expanded = new Set(['']);
+    closeNote();
+    ui.tree.replaceChildren();
+    clearNotice();
+    sessionWrites = sessionWrites
+      .then(() => sessionStore.remove())
+      .catch(() => {
+        if (!disposed && ui.notice.hidden)
+          notify('前回のフォルダの記録を消せませんでした。次回の起動時に開き直す場合があります。');
+      });
+    update();
+    ui['welcome-open'].focus();
+  }
   /** 選んだ・置いたフォルダを開く。開いているノートに未保存の変更があれば先に確かめる。 */
   async function adoptFolder(picked, retry) {
     if (disposed || !(await allowLeave()) || disposed) return;
@@ -857,18 +929,8 @@ export function createApp(
       await loadTree(picked);
       if (disposed) return;
       state.root = picked;
-      state.current = null;
-      state.draft = '';
-      state.saved = false;
-      state.mode = 'rich';
       pendingSession = null;
-      richEditor?.dispose();
-      richEditor = null;
-      renderer?.dispose();
-      renderer = null;
-      state.richProblem = '';
-      ui.preview.replaceChildren();
-      ui.editor.value = '';
+      closeNote();
       clearNotice();
       rememberSession();
     } catch (error) {
@@ -1169,13 +1231,25 @@ export function createApp(
   }
 
   ui['open-folder'].addEventListener('click', () => void openFolder());
+  ui['close-folder'].addEventListener('click', () => void closeFolder());
   ui['welcome-open'].addEventListener(
     'click',
     () => void (pendingSession ? reconnectFolder() : openFolder()),
   );
+  for (const button of [ui['welcome-create'], ui['new-note']])
+    button.addEventListener('click', () => void manageEntry('create-file', '', 'directory'));
+  ui['new-folder'].addEventListener(
+    'click',
+    () => void manageEntry('create-directory', '', 'directory'),
+  );
+  ui['browse-notes'].addEventListener('click', () => {
+    if ($('sidebar').hidden) $('sidebar-toggle').click();
+    ui.tree.querySelector('.root-row')?.focus();
+  });
   ui.reload.addEventListener('click', () => void reload());
   ui.save.addEventListener('click', () => void save());
   ui['source-mode'].addEventListener('click', toggleSource);
+  ui['source-shortcut'].addEventListener('click', toggleSource);
   ui['return-to-note'].addEventListener('click', toggleSource);
   ui.editor.addEventListener('input', () => {
     if (locked() || state.current?.format.problem) return;
@@ -1323,6 +1397,7 @@ export function createApp(
     flushDisplay: display.flush,
     openFolder,
     openFolderHandle,
+    closeFolder,
     openNote,
     reload,
     save,

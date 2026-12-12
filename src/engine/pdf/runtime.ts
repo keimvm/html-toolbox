@@ -3,20 +3,18 @@
 // 回転の保存・要素の一覧と削除・個別の画像・画像からの PDF 作成には PDFium の公開 API を使う。
 import { PdfiumNative } from '@embedpdf/engines/pdfium';
 import {
-  FontCharset,
   type ImageDataLike,
   type PdfDocumentObject,
   type Rotation as PdfRotation,
 } from '@embedpdf/models';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
+import { MAX_RENDER_PIXELS } from './limits';
 import type { Inspection, PageElement, PageImage, PageRef, RawImage } from './types';
 
 /** PDF の1ページの一辺の上限（ポイント）。PDF の仕様上の上限。 */
 const MAX_PAGE_SIZE = 14_400;
 /** 画像を1ページにするときの大きさ。1 px を 0.75 pt（96 dpi）とする。 */
 const POINTS_PER_PIXEL = 0.75;
-/** ページを描画するときに一度に確保する画素数の上限。 */
-export const MAX_RENDER_PIXELS = 16_000_000;
 /** 個別の画像として取り出す画素数の上限。 */
 const MAX_EXTRACT_PIXELS = 32_000_000;
 
@@ -41,21 +39,9 @@ export class PdfRuntime {
     private engine: PdfiumNative,
   ) {}
 
-  static async create(wasmBinary: ArrayBuffer, japaneseFont?: Uint8Array) {
+  static async create(wasmBinary: ArrayBuffer) {
     const module = await init({ wasmBinary });
-    return new PdfRuntime(
-      module,
-      new PdfiumNative(module, {
-        // フォントを含まない日本語の PDF も、内蔵の Noto Sans JP で描く。
-        fontFallback: japaneseFont
-          ? {
-              fonts: { [FontCharset.SHIFTJIS]: 'japanese' },
-              defaultFont: 'japanese',
-              fontLoader: () => japaneseFont,
-            }
-          : null,
-      }),
-    );
+    return new PdfRuntime(module, new PdfiumNative(module));
   }
 
   private get heap() {

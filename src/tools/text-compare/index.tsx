@@ -1,9 +1,9 @@
 // 文章比較。2つの文章を貼ると、違う箇所を色分けして示す。
 // 行ごとに差分を取り、変わった行の中を文字ごとに比べ直す（compare.ts）。
 // 表示用の行アライメント・行番号・変更一覧・ミニマップは rows.ts で組み立てる。貼った文章も結果も保存しない。
-import { batch, computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal, type ReadonlySignal } from '@preact/signals';
 import { Fragment, type JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { loadDiff } from '../../engine/diff';
@@ -13,7 +13,7 @@ import { Button, IconButton, Menu, Segmented, toast } from '../../ui/components'
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
-import { compare, type Comparison, type Part } from './compare';
+import { compare, splitLines, type Comparison, type Part } from './compare';
 import icon from './icon.png';
 import {
   buildMinimapMarks,
@@ -34,6 +34,11 @@ type Side = 'before' | 'after';
 /** split：前と後を左右に並べる、inline：1つの文章に削除と追加を差し込む。 */
 type Layout = 'split' | 'inline';
 type ListFilter = 'all' | 'unreviewed';
+
+type ChangeState = {
+  current: ReadonlySignal<boolean>;
+  reviewed: ReadonlySignal<boolean>;
+};
 
 const LABELS: Record<Side, string> = { before: '前の文章', after: '後の文章' };
 /** 打っている間は比べず、手を止めてからこの時間（ミリ秒）で比べる。 */
@@ -108,17 +113,23 @@ type Outcome =
 const isBlankText = (text: string) => !text.trim();
 /** 改行・空白を除いた文字（コードポイント）の数。 */
 const countChars = (text: string) => [...text.replace(/\s/gu, '')].length;
-/** 行数。空なら 0。 */
-const countLines = (text: string) => (text ? text.replace(/\r\n?/gu, '\n').split('\n').length : 0);
-/** コンパクトバー用の1行抜粋。 */
-function snippetOf(text: string) {
-  const first = text
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .find(Boolean);
-  if (!first) return '';
-  return first.length > 28 ? `${first.slice(0, 27)}…` : first;
+
+function sourceInfo(text: string, fileName: string) {
+  return {
+    text,
+    fileName,
+    title:
+      fileName ||
+      text
+        .trim()
+        .split(/[\r\n]/u, 1)[0]
+        ?.slice(0, 80),
+    chars: countChars(text),
+    lines: splitLines(text).length,
+  };
 }
+type SourceInfo = ReturnType<typeof sourceInfo>;
+const SIDES = ['before', 'after'] as const;
 
 const CHANGE_KIND_LABEL: Record<ChangeItem['kind'], string> = {
   replace: '変更',
@@ -129,6 +140,10 @@ const CHANGE_KIND_LABEL: Record<ChangeItem['kind'], string> = {
 function create() {
   const texts = { before: signal(''), after: signal('') };
   const fileNames = { before: signal(''), after: signal('') };
+  const sources = {
+    before: computed(() => sourceInfo(texts.before.value, fileNames.before.value)),
+    after: computed(() => sourceInfo(texts.after.value, fileNames.after.value)),
+  };
   const layout = signal<Layout>('split');
   const ready = signal<'loading' | 'ready' | 'failed'>('loading');
   const outcome = signal<Outcome>({ kind: 'empty' });
@@ -138,6 +153,24 @@ function create() {
   const current = signal(-1);
   /** 確認済みにした違い（セッション内のみ・保存しない）。 */
   const reviewed = signal<ReadonlySet<number>>(new Set());
+  // 本文・一覧・ミニマップで同じ違いを参照し、選択や確認が変わった箇所だけを更新する。
+  const states = computed(() => {
+    const result = outcome.value;
+    const count = result.kind === 'done' ? result.comparison.changes : 0;
+    return Array.from({ length: count }, (_, id) => ({
+      current: signal(false),
+      reviewed: computed(() => reviewed.value.has(id)),
+    }));
+  });
+  // 移動前と移動先の2か所だけに通知する。再比較でも前の選択を解除する。
+  effect(() => {
+    const selected = states.value[current.value];
+    if (!selected) return;
+    selected.current.value = true;
+    return () => {
+      selected.current.value = false;
+    };
+  });
   /** 上部の入力欄をコンパクトなバーに畳んで結果を広く見ているか。 */
   const inputsCollapsed = signal(false);
   /** ドラッグで調整した入力欄の高さ（px）。null なら既定。 */
@@ -176,15 +209,20 @@ function create() {
 
   function syncMinimapViewport() {
     if (!resultBody || !minimapViewport) return;
+    const fits = resultBody.scrollHeight <= resultBody.clientHeight;
+    minimapViewport.parentElement?.toggleAttribute('hidden', fits);
+    if (fits) return;
+    // ミニマップを出すと本文の折り返しが変わるため、表示後の高さを使う。
     const { scrollTop, scrollHeight, clientHeight } = resultBody;
-    if (scrollHeight <= 0) return;
-    const top = Math.min(1, Math.max(0, scrollTop / scrollHeight));
     const height = Math.min(1, Math.max(0.04, clientHeight / scrollHeight));
+    const top = Math.min(1 - height, Math.max(0, scrollTop / scrollHeight));
     minimapViewport.style.setProperty('--tc-vp-top', `${top * 100}%`);
     minimapViewport.style.setProperty('--tc-vp-height', `${height * 100}%`);
   }
 
   function run() {
+    // サンプルと2ファイルは即時比較する。入力の変更で予約された再比較を残さない。
+    clearTimeout(timer);
     const before = texts.before.value;
     const after = texts.after.value;
     let next: Outcome;
@@ -204,9 +242,9 @@ function create() {
       current.value = -1;
       reviewed.value = new Set();
       listFilter.value = 'all';
+      if (next.kind !== 'done' || !next.comparison.changes) showList.value = false;
       if (next.kind === 'empty' || next.kind === 'waiting') inputsCollapsed.value = false;
     });
-    requestAnimationFrame(syncMinimapViewport);
   }
 
   let timer = 0;
@@ -266,7 +304,6 @@ function create() {
       return;
     }
     if (contents.length === 2) {
-      clearTimeout(timer);
       batch(() => {
         texts.before.value = contents[0]!;
         texts.after.value = contents[1]!;
@@ -285,7 +322,6 @@ function create() {
   }
 
   function loadSample() {
-    clearTimeout(timer);
     batch(() => {
       texts.before.value = SAMPLE_BEFORE;
       texts.after.value = SAMPLE_AFTER;
@@ -322,10 +358,16 @@ function create() {
     });
   }
 
-  function focusEditor(side?: Side) {
+  function focusEditor(side: Side) {
+    const opening = inputsCollapsed.value;
     inputsCollapsed.value = false;
-    if (!side) return;
-    requestAnimationFrame(() => fieldRefs[side]?.focus());
+    requestAnimationFrame(() => {
+      const field = fieldRefs[side];
+      if (!field) return;
+      // 末尾が改行のファイルでも、開いた直後に空の最終行だけが見えるのを防ぐ。
+      if (opening) field.setSelectionRange(0, 0);
+      field.focus();
+    });
   }
 
   /** 指定した違い（id）を選び、見える位置までスクロールする。 */
@@ -333,12 +375,13 @@ function create() {
     const result = outcome.value;
     if (result.kind !== 'done' || id < 0 || id >= result.comparison.changes) return;
     current.value = id;
-    if (!scroll) return;
     const behavior = prefersReducedMotion.matches ? 'auto' : 'smooth';
-    resultBody?.querySelector(`[data-change="${id}"]`)?.scrollIntoView({
-      block: 'center',
-      behavior,
-    });
+    if (scroll) {
+      resultBody?.querySelector(`[data-change="${id}"]`)?.scrollIntoView({
+        block: 'center',
+        behavior,
+      });
+    }
     listBody?.querySelector(`[data-list-change="${id}"]`)?.scrollIntoView({
       block: 'nearest',
       behavior,
@@ -367,10 +410,7 @@ function create() {
 
     if (!marking || !advance) return;
     const total = result.comparison.changes;
-    if (next.size === total) {
-      toast('すべての違いを確認済みにしました。', { tone: 'success' });
-      return;
-    }
+    if (next.size === total) return;
     for (let offset = 1; offset < total; offset += 1) {
       const candidate = (id + offset) % total;
       if (!next.has(candidate)) {
@@ -378,6 +418,11 @@ function create() {
         return;
       }
     }
+  }
+
+  function reviewCurrent() {
+    if (current.value < 0) selectChange(0);
+    else toggleReview(current.value, { advance: true });
   }
 
   /** 変わらない行の折りたたみを一括で開く／閉じる。 */
@@ -388,7 +433,6 @@ function create() {
     if (!foldables.length) return;
     const allOpen = foldables.every((idx) => opened.value.has(idx));
     opened.value = allOpen ? new Set() : new Set(foldables);
-    requestAnimationFrame(syncMinimapViewport);
   }
 
   /** リサイズバーのドラッグ開始。 */
@@ -402,7 +446,6 @@ function create() {
     const startY = event.clientY;
     const currentInputEl = rootElement.querySelector<HTMLElement>('.tc-inputs');
     const startHeight = currentInputEl?.getBoundingClientRect().height ?? 220;
-    if (inputsCollapsed.value) inputsCollapsed.value = false;
     rootElement.setAttribute('data-resizing', '');
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -423,9 +466,14 @@ function create() {
     handle.addEventListener('pointercancel', onEnd);
   }
 
+  // 表示切り替えのラジオボタンにフォーカスがあっても、本文の入力中とは扱わない。
+  function isWriting(target: EventTarget | null) {
+    return isEditable(target) && !(target instanceof HTMLInputElement && target.type === 'radio');
+  }
+
   // 欄の外で貼り付けても、空いている欄に入れる。
   function onPaste(event: ClipboardEvent) {
-    if (isEditable(event.target)) return;
+    if (isWriting(event.target)) return;
     const text = event.clipboardData?.getData('text/plain');
     if (!text || isBlankText(text)) return;
     event.preventDefault();
@@ -434,7 +482,7 @@ function create() {
 
   // 入力欄の外でのキーボードショートカット（ブラウザーの矢印・Space スクロールとは競合させない）。
   function onKeyDown(event: KeyboardEvent) {
-    if (isEditable(event.target)) return;
+    if (isWriting(event.target) || event.isComposing) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const result = outcome.value;
     const key = event.key.toLowerCase();
@@ -452,8 +500,7 @@ function create() {
     } else if (key === 'c') {
       if (result.kind === 'done' && result.comparison.changes > 0) {
         event.preventDefault();
-        if (current.value < 0) selectChange(0);
-        else toggleReview(current.value, { advance: true });
+        reviewCurrent();
       }
     } else if (key === 'v') {
       event.preventDefault();
@@ -476,6 +523,49 @@ function create() {
     }
   }
 
+  // 文章を入力している間は、前回の比較結果とミニマップをそのまま表示する。
+  function Rows() {
+    return (
+      <ResultBody
+        outcome={outcome.value}
+        layout={layout.value}
+        opened={opened.value}
+        states={states.value}
+        onOpen={(index) => {
+          opened.value = new Set(opened.value).add(index);
+        }}
+      />
+    );
+  }
+
+  function Overview() {
+    const result = outcome.value;
+    if (result.kind !== 'done') return null;
+    const marks = buildMinimapMarks(result.view, layout.value, opened.value);
+    if (!marks.length) return null;
+    return (
+      <Minimap
+        marks={marks}
+        states={states.value}
+        viewportRef={(el) => {
+          minimapViewport = el;
+        }}
+        onJumpRatio={(ratio) => {
+          if (!resultBody) return;
+          const target = Math.max(
+            0,
+            ratio * resultBody.scrollHeight - resultBody.clientHeight * 0.45,
+          );
+          resultBody.scrollTo({
+            top: target,
+            behavior: prefersReducedMotion.matches ? 'auto' : 'smooth',
+          });
+        }}
+        onSelectChange={(id) => selectChange(id)}
+      />
+    );
+  }
+
   function View({ active }: { active: boolean }) {
     usePageInput(active, 'keydown', onKeyDown);
     usePageInput(active, 'paste', onPaste);
@@ -490,27 +580,39 @@ function create() {
     const done = result.kind === 'done';
     const view = done ? result.view : null;
     const changes = view?.stats.changes ?? 0;
-    const hasText = !isBlankText(texts.before.value) || !isBlankText(texts.after.value);
+    const before = sources.before.value;
+    const after = sources.after.value;
+    const hasInput = !!(before.text || after.text || before.fileName || after.fileName);
+    const waitingFor = !before.chars ? 'before' : !after.chars ? 'after' : null;
     const isComparing = done || result.kind === 'overflow';
     const collapsed = isComparing && inputsCollapsed.value;
-    const beforeChars = countChars(texts.before.value);
-    const afterChars = countChars(texts.after.value);
-    const charDelta = beforeChars && afterChars ? afterChars - beforeChars : 0;
+    const charDelta = waitingFor ? 0 : after.chars - before.chars;
     const foldableCount = view?.foldableIndices.length ?? 0;
     const allExpanded =
       foldableCount > 0 && view!.foldableIndices.every((idx) => opened.value.has(idx));
-    const reviewedCount = reviewed.value.size;
-    const allReviewed = changes > 0 && reviewedCount === changes;
 
-    const minimapMarks =
-      view && changes > 0 ? buildMinimapMarks(view, layout.value, opened.value) : [];
+    useLayoutEffect(() => {
+      if (resultBody) resultBody.scrollTop = 0;
+      if (listBody) listBody.scrollTop = 0;
+    }, [result]);
 
-    // 結果ボディのリサイズ・折りたたみ変化でミニマップのビューポート枠を追従させる。
-    useEffect(() => {
+    // 列幅や行の折り返しが変わっても、選択中の違いを見失わないようにする。
+    useLayoutEffect(() => {
+      if (!active || !resultBody) return;
+      if (listBody) resultBody.closest('.tc-result')?.scrollIntoView({ block: 'nearest' });
+      const id = current.peek();
+      if (id < 0) return;
+      resultBody.querySelector(`[data-change="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+      listBody?.querySelector(`[data-list-change="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+    }, [active, layout.value, collapsed, showList.value, allExpanded]);
+
+    useLayoutEffect(() => {
       syncMinimapViewport();
-      if (!resultBody || typeof ResizeObserver === 'undefined') return;
+      // 本文幅はミニマップの開閉でも変わる。両方を含む枠を監視して再通知を防ぐ。
+      const stage = resultBody?.closest('.tc-result-stage');
+      if (!stage || typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(syncMinimapViewport);
-      observer.observe(resultBody);
+      observer.observe(stage);
       return () => observer.disconnect();
     }, [result, layout.value, opened.value, collapsed, showList.value]);
 
@@ -521,37 +623,30 @@ function create() {
 
     return (
       <ToolFrame
+        class="tc-frame"
         actions={
           <>
-            <Segmented
-              label="表示"
-              value={layout.value}
-              options={[
-                { value: 'split', label: '並べる', title: '前と後を左右に並べる（V）' },
-                {
-                  value: 'inline',
-                  label: 'まとめる',
-                  title: '1つの文章に削除と追加を差し込む（V）',
-                },
-              ]}
-              onChange={(value) => (layout.value = value)}
-            />
             <Button
               icon="refresh"
-              disabled={!hasText}
+              variant="quiet"
+              disabled={!hasInput}
               onClick={swap}
               title="前の文章と後の文章を入れ替える"
+              aria-label="入れ替える"
             >
-              入れ替える
+              <span>入れ替える</span>
             </Button>
             <Button
               icon="trash"
-              disabled={!texts.before.value && !texts.after.value}
+              variant="quiet"
+              disabled={!hasInput}
               onClick={clear}
               title="前後の文章と比較結果をすべて消す"
+              aria-label="すべてクリア"
             >
-              すべてクリア
+              <span>すべてクリア</span>
             </Button>
+            <ShortcutHelp />
           </>
         }
       >
@@ -564,275 +659,214 @@ function create() {
             rootElement = el;
           }}
         >
-          {collapsed ? (
-            <CompactSourceBar
-              beforeText={texts.before.value}
-              afterText={texts.after.value}
-              beforeName={fileNames.before.value}
-              afterName={fileNames.after.value}
-              beforeChars={beforeChars}
-              afterChars={afterChars}
-              charDelta={charDelta}
-              onExpand={focusEditor}
-              onSwap={swap}
-            />
-          ) : (
-            <div class="tc-inputs">
-              {(['before', 'after'] as const).map((side) => {
-                const otherHasText = !isBlankText(
-                  texts[side === 'before' ? 'after' : 'before'].value,
-                );
-                const waitingHere = isBlankText(texts[side].value) && otherHasText;
-                return (
-                  <Pane
-                    key={side}
-                    side={side}
-                    text={texts[side].value}
-                    fileName={fileNames[side].value}
-                    charDelta={side === 'after' ? charDelta : 0}
-                    waitingHere={waitingHere}
-                    visible={active}
-                    fieldRef={(el) => {
-                      fieldRefs[side] = el;
-                    }}
-                    onText={(text) => put(text, side)}
-                    onFiles={(files) => void readFiles(files, side)}
-                    onPickFile={() => void pickFileFor(side)}
-                  />
-                );
-              })}
+          {!isComparing && (
+            <div class="tc-intro">
+              <h2>2つの文章を比べる</h2>
+              <span>
+                <Icon name="shield" />
+                このPC内で処理し、文章は保存しません
+              </span>
             </div>
           )}
-
-          {isComparing && (
+          {!collapsed && (
+            <div class="tc-inputs">
+              {SIDES.map((side) => (
+                <Pane
+                  key={side}
+                  side={side}
+                  source={sources[side].value}
+                  charDelta={side === 'after' ? charDelta : 0}
+                  waitingHere={waitingFor === side && !!(before.chars || after.chars)}
+                  visible={active}
+                  fieldRef={(el) => {
+                    fieldRefs[side] = el;
+                  }}
+                  onText={(text) => put(text, side)}
+                  onFiles={(files) => void readFiles(files, side)}
+                  onPickFile={() => void pickFileFor(side)}
+                />
+              ))}
+            </div>
+          )}
+          {!isComparing && (
+            <StartGuide
+              kind={result.kind}
+              empty={!hasInput}
+              waitingFor={waitingFor}
+              onLoadSample={loadSample}
+              onFocus={focusEditor}
+            />
+          )}
+          {isComparing && !collapsed && (
             <div
               class="tc-splitter"
               role="separator"
               tabIndex={0}
               aria-orientation="horizontal"
-              aria-label="入力欄と結果欄の境界。ドラッグで高さ調整、ダブルクリックで開閉"
+              aria-label="入力欄の高さを調整。ダブルクリックで入力欄を畳む"
               onPointerDown={startResize}
-              onDblClick={() => (inputsCollapsed.value = !inputsCollapsed.value)}
+              onDblClick={() => (inputsCollapsed.value = true)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  inputsCollapsed.value = !inputsCollapsed.value;
+                  inputsCollapsed.value = true;
                 } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                   event.preventDefault();
-                  if (inputsCollapsed.value) inputsCollapsed.value = false;
                   const delta = event.key === 'ArrowUp' ? -32 : 32;
-                  const currentEl = rootElement?.querySelector<HTMLElement>('.tc-inputs');
-                  const base =
-                    inputsHeight.value ?? currentEl?.getBoundingClientRect().height ?? 220;
-                  inputsHeight.value = Math.max(120, Math.min(520, Math.round(base + delta)));
+                  const base = rootElement?.querySelector('.tc-inputs')?.clientHeight ?? 220;
+                  inputsHeight.value = Math.max(120, base + delta);
                 }
               }}
-            >
-              <button
-                type="button"
-                class="tc-splitter-toggle"
-                title={
-                  collapsed ? '入力欄を開いて編集する（E）' : '入力欄を畳んで結果を広く見る（E）'
-                }
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => (inputsCollapsed.value = !inputsCollapsed.value)}
-              >
-                <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} />
-                <span>{collapsed ? '文章を編集' : '結果を広く見る'}</span>
-              </button>
-            </div>
+            />
           )}
-
-          <section class="tc-result" aria-labelledby="tc-result-title">
-            <div class="tc-result-head">
-              <div class="tc-result-title-group">
-                <h2 id="tc-result-title">違い</h2>
-                {done && (
-                  <>
-                    <span
-                      class="tb-badge tc-count-badge"
-                      data-tone={changes === 0 ? 'success' : allReviewed ? 'accent' : undefined}
-                      role="status"
-                    >
+          {isComparing && (
+            <section class="tc-result" aria-labelledby="tc-result-title">
+              <div class="tc-result-head">
+                <div class="tc-result-title-group" role="status">
+                  <h2 id="tc-result-title">{changes ? '違い' : '比較結果'}</h2>
+                  {view && (
+                    <span class="tc-count-badge">
                       {changes ? `${changes.toLocaleString()} か所` : '一致'}
                     </span>
-                    {changes > 0 && view && (
-                      <DiffBalance
-                        removed={view.stats.removedCount}
-                        added={view.stats.addedCount}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-
-              {done && changes > 0 && (
-                <div class="tc-result-tools">
-                  {reviewedCount > 0 && (
-                    <span
-                      class={`tc-review-pill${allReviewed ? ' is-complete' : ''}`}
-                      title="この画面で確認済みにした違いの数（保存はしません）"
-                    >
-                      <Icon name="check" />
-                      <span>
-                        {allReviewed
-                          ? 'すべて確認済み'
-                          : `確認 ${reviewedCount.toLocaleString()} / ${changes.toLocaleString()}`}
-                      </span>
-                    </span>
                   )}
-                  <Button
-                    size="small"
-                    variant="quiet"
-                    icon="list"
-                    aria-pressed={showList.value}
-                    onClick={() => (showList.value = !showList.value)}
-                    title="違いの一覧を開閉する（L）"
-                    class="tc-tool-btn"
-                  >
-                    <span class="tc-tool-label">一覧</span>
-                  </Button>
-                  {foldableCount > 0 && (
+                  {view && changes > 0 && (
+                    <DiffBalance removed={view.stats.removedCount} added={view.stats.addedCount} />
+                  )}
+                </div>
+                {changes > 0 && (
+                  <div class="tc-result-tools">
                     <Button
                       size="small"
                       variant="quiet"
-                      icon={allExpanded ? 'shrink' : 'fit'}
-                      onClick={toggleFoldAll}
-                      title={
-                        allExpanded
-                          ? '変わらない行を前後3行だけ残して畳む（F）'
-                          : '畳まれている変わらない行をすべて表示する（F）'
-                      }
-                      class="tc-tool-btn"
+                      icon="list"
+                      aria-pressed={showList.value}
+                      onClick={() => (showList.value = !showList.value)}
+                      title="違いの一覧を開閉する（L）"
                     >
-                      <span class="tc-tool-label">{allExpanded ? '畳む' : '全文'}</span>
+                      一覧
                     </Button>
-                  )}
-                  <div class="tc-nav" role="group" aria-label="違いの移動と確認">
-                    <span class="tc-position">
-                      {current.value < 0
-                        ? `— / ${changes.toLocaleString()}`
-                        : `${(current.value + 1).toLocaleString()} / ${changes.toLocaleString()}`}
-                    </span>
-                    <IconButton
-                      icon="chevron-up"
-                      label="前の違いへ（K）"
-                      size="small"
-                      onClick={() => go(-1)}
-                    />
-                    <IconButton
-                      icon="chevron-down"
-                      label="次の違いへ（J）"
-                      size="small"
-                      onClick={() => go(1)}
-                    />
-                    <IconButton
-                      icon="check"
-                      size="small"
-                      label={
-                        current.value >= 0 && reviewed.value.has(current.value)
-                          ? '確認済みを外す（C）'
-                          : 'この違いを確認済みにする（C）'
-                      }
-                      aria-pressed={current.value >= 0 && reviewed.value.has(current.value)}
-                      disabled={current.value < 0}
-                      class="tc-check-btn"
-                      onClick={() => toggleReview(current.value, { advance: true })}
+                    {foldableCount > 0 && (
+                      <Button
+                        size="small"
+                        variant="quiet"
+                        icon={allExpanded ? 'shrink' : 'fit'}
+                        onClick={toggleFoldAll}
+                        title={
+                          allExpanded
+                            ? '変わらない行を前後3行だけ残して畳む（F）'
+                            : '畳まれている変わらない行をすべて表示する（F）'
+                        }
+                      >
+                        {allExpanded ? '畳む' : '全文'}
+                      </Button>
+                    )}
+                    <Segmented
+                      label="表示"
+                      value={layout.value}
+                      options={[
+                        {
+                          value: 'split',
+                          label: (
+                            <>
+                              <Icon name="columns" />
+                              並べる
+                            </>
+                          ),
+                          title: '前と後を並べる（V）',
+                        },
+                        {
+                          value: 'inline',
+                          label: (
+                            <>
+                              <Icon name="align-left" />
+                              まとめる
+                            </>
+                          ),
+                          title: '1つの文章に削除と追加を差し込む（V）',
+                        },
+                      ]}
+                      onChange={(value) => (layout.value = value)}
                     />
                   </div>
-                  <ShortcutHelp />
-                </div>
-              )}
-
-              {done && changes > 0 && reviewedCount > 0 && (
-                <div
-                  class="tc-review-progress"
-                  aria-hidden="true"
-                  style={{ '--tc-progress': reviewedCount / changes } as JSX.CSSProperties}
-                />
-              )}
-            </div>
-
-            <div class="tc-result-workspace" data-list-open={showList.value ? '' : undefined}>
-              {done && changes > 0 && showList.value && view && (
-                <ChangeListPanel
-                  items={view.changeItems}
-                  current={current.value}
-                  reviewed={reviewed.value}
-                  filter={listFilter.value}
-                  listRef={(el) => {
-                    listBody = el;
-                  }}
-                  onFilter={(f) => (listFilter.value = f)}
-                  onSelect={(id) => selectChange(id)}
-                  onToggleReview={(id) => toggleReview(id)}
-                  onResetReviews={() => (reviewed.value = new Set())}
-                  onClose={() => (showList.value = false)}
-                />
-              )}
-
-              <div class="tc-result-stage">
-                <div
-                  class="tc-result-body tb-scroll"
-                  ref={(element) => {
-                    resultBody = element;
-                  }}
-                  onScroll={syncMinimapViewport}
-                  onMouseOver={(event) => {
-                    const hit = (event.target as Element | null)?.closest<HTMLElement>(
-                      '[data-change]',
-                    );
-                    setHoverHighlight(hit ? Number(hit.dataset.change) : -1);
-                  }}
-                  onMouseLeave={() => setHoverHighlight(-1)}
-                  onClick={(event) => {
-                    const hit = (event.target as Element | null)?.closest<HTMLElement>(
-                      '[data-change]',
-                    );
-                    if (hit) selectChange(Number(hit.dataset.change), { scroll: false });
-                  }}
+                )}
+                <Button
+                  size="small"
+                  class="tc-expand"
+                  icon={collapsed ? 'pencil' : 'fit'}
+                  title={
+                    collapsed ? '入力欄を開いて編集する（E）' : '入力欄を畳んで結果を広く見る（E）'
+                  }
+                  onClick={() => (inputsCollapsed.value = !collapsed)}
                 >
-                  <ResultBody
-                    outcome={result}
-                    layout={layout.value}
-                    opened={opened.value}
-                    current={current.value}
-                    reviewed={reviewed.value}
-                    beforeName={fileNames.before.value}
-                    afterName={fileNames.after.value}
-                    onOpen={(index) => {
-                      opened.value = new Set(opened.value).add(index);
-                      requestAnimationFrame(syncMinimapViewport);
+                  {collapsed ? '文章を編集' : '結果を広く見る'}
+                </Button>
+              </div>
+              <div class="tc-result-workspace" data-list-open={showList.value ? '' : undefined}>
+                {done && changes > 0 && showList.value && view && (
+                  <ChangeListPanel
+                    items={view.changeItems}
+                    states={states.value}
+                    reviewed={reviewed}
+                    filter={listFilter.value}
+                    listRef={(el) => {
+                      listBody = el;
                     }}
-                    onLoadSample={loadSample}
-                  />
-                </div>
-
-                {done && changes > 0 && minimapMarks.length > 0 && (
-                  <Minimap
-                    marks={minimapMarks}
-                    current={current.value}
-                    reviewed={reviewed.value}
-                    viewportRef={(el) => {
-                      minimapViewport = el;
-                    }}
-                    onJumpRatio={(ratio) => {
-                      if (!resultBody) return;
-                      const target = Math.max(
-                        0,
-                        ratio * resultBody.scrollHeight - resultBody.clientHeight * 0.45,
-                      );
-                      resultBody.scrollTo({
-                        top: target,
-                        behavior: prefersReducedMotion.matches ? 'auto' : 'smooth',
-                      });
-                    }}
-                    onSelectChange={(id) => selectChange(id)}
+                    onFilter={(f) => (listFilter.value = f)}
+                    onSelect={selectChange}
+                    onToggleReview={toggleReview}
+                    onResetReviews={() => (reviewed.value = new Set())}
+                    onClose={() => (showList.value = false)}
                   />
                 )}
+
+                <div class="tc-result-stage">
+                  <div
+                    class="tc-result-body tb-scroll"
+                    ref={(element) => {
+                      resultBody = element;
+                    }}
+                    onScroll={syncMinimapViewport}
+                    onMouseOver={(event) => {
+                      const hit = (event.target as Element | null)?.closest<HTMLElement>(
+                        '[data-change]',
+                      );
+                      setHoverHighlight(hit ? Number(hit.dataset.change) : -1);
+                    }}
+                    onMouseLeave={() => setHoverHighlight(-1)}
+                    onClick={(event) => {
+                      const hit = (event.target as Element | null)?.closest<HTMLElement>(
+                        '[data-change]',
+                      );
+                      if (hit) selectChange(Number(hit.dataset.change), { scroll: false });
+                    }}
+                  >
+                    {(collapsed || changes > 0) && (
+                      <SourceHead
+                        before={before}
+                        after={after}
+                        charDelta={charDelta}
+                        showLegend={changes > 0}
+                        collapsed={collapsed}
+                        onEdit={focusEditor}
+                      />
+                    )}
+                    <Rows />
+                  </div>
+
+                  {changes > 0 && <Overview />}
+                </div>
               </div>
-            </div>
-          </section>
+              {changes > 0 && view && (
+                <ReviewBar
+                  items={view.changeItems}
+                  current={current}
+                  reviewed={reviewed}
+                  onGo={go}
+                  onReview={reviewCurrent}
+                />
+              )}
+            </section>
+          )}
         </div>
       </ToolFrame>
     );
@@ -848,92 +882,206 @@ function create() {
   };
 }
 
-/** 入力欄を畳んだときの上部バー。ファイル名・抜粋・文字数増減を示し、ワンクリックで編集に戻る。 */
-function CompactSourceBar({
-  beforeText,
-  afterText,
-  beforeName,
-  afterName,
-  beforeChars,
-  afterChars,
-  charDelta,
-  onExpand,
-  onSwap,
+/** 入力中は文章の見本と実際の比較結果を混在させない。 */
+function StartGuide({
+  kind,
+  empty,
+  waitingFor,
+  onLoadSample,
+  onFocus,
 }: {
-  beforeText: string;
-  afterText: string;
-  beforeName: string;
-  afterName: string;
-  beforeChars: number;
-  afterChars: number;
-  charDelta: number;
-  onExpand: (side?: Side) => void;
-  onSwap: () => void;
+  kind: Outcome['kind'];
+  empty: boolean;
+  waitingFor: Side | null;
+  onLoadSample: () => void;
+  onFocus: (side: Side) => void;
 }) {
-  const beforeLines = countLines(beforeText);
-  const afterLines = countLines(afterText);
+  if (empty) {
+    return (
+      <div class="tc-example">
+        <div>
+          <strong>比較結果の例</strong>
+          <p>
+            支払期日は翌月<del class="tc-removed">20</del>
+            <ins class="tc-added">末</ins>日です。
+          </p>
+        </div>
+        <Button variant="primary" onClick={onLoadSample}>
+          サンプルで試す <Icon name="arrow-right" />
+        </Button>
+      </div>
+    );
+  }
+  if (waitingFor) {
+    return (
+      <div class="tc-guide">
+        <p role="status">「{LABELS[waitingFor]}」を入力すると、自動で比較します。</p>
+        <Button size="small" onClick={() => onFocus(waitingFor)}>
+          {LABELS[waitingFor]}を入力
+          <Icon name="pencil" />
+        </Button>
+      </div>
+    );
+  }
   return (
-    <div class="tc-source-bar" role="region" aria-label="比べている文章の概要">
-      <button
-        type="button"
-        class="tc-source-chip"
-        onClick={() => onExpand('before')}
-        title="前の文章を編集する（E）"
-      >
-        <span class="tc-side-dot is-before" aria-hidden="true" />
-        <span class="tc-source-label">前</span>
-        <span class="tc-source-title">{beforeName || snippetOf(beforeText)}</span>
-        <span class="tc-source-meta">
-          {beforeChars.toLocaleString()}字 · {beforeLines.toLocaleString()}行
-        </span>
-      </button>
+    <p class="tc-guide" role="status">
+      {kind === 'failed'
+        ? '比較の準備ができませんでした。ページを読み込み直してから、もう一度お試しください。'
+        : '比較しています…'}
+    </p>
+  );
+}
 
-      <IconButton
-        icon="refresh"
-        size="small"
-        label="前の文章と後の文章を入れ替える"
-        class="tc-source-swap"
-        onClick={onSwap}
-      />
+function SourceCount({ source, delta }: { source: SourceInfo; delta: number }) {
+  return (
+    <span class="tc-count" title="空白と改行を除いた文字数・行数">
+      {source.chars.toLocaleString()} 文字
+      <span>{source.lines.toLocaleString()} 行</span>
+      {delta !== 0 && (
+        <b class={delta > 0 ? 'tc-plus' : 'tc-minus'}>
+          {delta > 0 ? '+' : ''}
+          {delta.toLocaleString()}
+        </b>
+      )}
+    </span>
+  );
+}
 
-      <button
-        type="button"
-        class="tc-source-chip"
-        onClick={() => onExpand('after')}
-        title="後の文章を編集する（E）"
-      >
-        <span class="tc-side-dot is-after" aria-hidden="true" />
-        <span class="tc-source-label">後</span>
-        <span class="tc-source-title">{afterName || snippetOf(afterText)}</span>
-        <span class="tc-source-meta">
-          {afterChars.toLocaleString()}字 · {afterLines.toLocaleString()}行
-          {charDelta !== 0 && (
-            <span class={`tc-delta ${charDelta > 0 ? 'is-plus' : 'is-minus'}`}>
-              {charDelta > 0 ? `+${charDelta.toLocaleString()}` : charDelta.toLocaleString()}
-            </span>
-          )}
-        </span>
-      </button>
+/** 入力欄を畳んだときは、固定の列見出しから直接その文章を開ける。 */
+function SourceHead({
+  before,
+  after,
+  charDelta,
+  showLegend,
+  collapsed,
+  onEdit,
+}: {
+  before: SourceInfo;
+  after: SourceInfo;
+  charDelta: number;
+  showLegend: boolean;
+  collapsed: boolean;
+  onEdit: (side: Side) => void;
+}) {
+  return (
+    <div class={`tc-columns-head${collapsed ? ' tc-source-bar' : ''}`}>
+      {SIDES.map((side) => {
+        const source = side === 'before' ? before : after;
+        const name = collapsed ? source.title : source.fileName;
+        const content = (
+          <>
+            {showLegend && (
+              <span class="tc-legend">
+                <Icon name={side === 'before' ? 'minus' : 'plus'} />
+                {side === 'before' ? '削除' : '追加'}
+              </span>
+            )}
+            <span class="tc-col-label">{LABELS[side]}</span>
+            {name && <span class="tc-source-title">{name}</span>}
+            {collapsed && <SourceCount source={source} delta={side === 'after' ? charDelta : 0} />}
+          </>
+        );
+        return collapsed ? (
+          <button
+            key={side}
+            type="button"
+            class="tc-col-head"
+            data-side={side}
+            onClick={() => onEdit(side)}
+            aria-label={`${LABELS[side]}を編集（${name}）`}
+            title={`${LABELS[side]}を編集（${name}）`}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={side} class="tc-col-head" data-side={side}>
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-/** 削除と追加の文字数バランスを示す極細ゲージ。 */
-function DiffBalance({ removed, added }: { removed: number; added: number }) {
-  const total = removed + added;
-  const removedPct = total ? Math.round((removed / total) * 100) : 0;
-  const addedPct = total ? 100 - removedPct : 0;
+function ChangePreview({ item }: { item: ChangeItem }) {
   return (
-    <div
-      class="tc-balance"
-      title={`削除 ${removed.toLocaleString()} 文字・追加 ${added.toLocaleString()} 文字`}
-    >
-      {removed > 0 && <span class="tc-balance-removed">-{removed.toLocaleString()}</span>}
-      {added > 0 && <span class="tc-balance-added">+{added.toLocaleString()}</span>}
-      {total > 0 && (
-        <span class="tc-balance-bar" aria-hidden="true">
-          {removed > 0 && <span class="is-removed" style={{ width: `${removedPct}%` }} />}
-          {added > 0 && <span class="is-added" style={{ width: `${addedPct}%` }} />}
+    <span class="tc-preview">
+      {item.removedText && <del>{formatChangePreview(item.removedText)}</del>}
+      {item.kind === 'replace' && <Icon name="arrow-right" />}
+      {item.addedText && <ins>{formatChangePreview(item.addedText)}</ins>}
+    </span>
+  );
+}
+
+/** 違いごとの操作と進捗は本文をスクロールしても同じ位置に保つ。 */
+function ReviewBar({
+  items,
+  current: selection,
+  reviewed: checks,
+  onGo,
+  onReview,
+}: {
+  items: ChangeItem[];
+  current: ReadonlySignal<number>;
+  reviewed: ReadonlySignal<ReadonlySet<number>>;
+  onGo: (step: 1 | -1) => void;
+  onReview: () => void;
+}) {
+  const current = selection.value;
+  const reviewed = checks.value;
+  const selected = items[current];
+  const checked = reviewed.has(current);
+  const total = items.length.toLocaleString();
+  const complete = reviewed.size === items.length;
+  const action = !selected
+    ? '最初の違いへ'
+    : checked
+      ? '確認を取り消す'
+      : reviewed.size + 1 === items.length
+        ? '確認済みにする'
+        : '確認して次へ';
+  return (
+    <div class="tc-review-bar">
+      <div class={`tc-review-pill${complete ? ' is-complete' : ''}`}>
+        <progress value={reviewed.size} max={items.length} aria-label="確認済みの割合" />
+        <span role="status">
+          {complete ? 'すべて確認済み' : `確認 ${reviewed.size.toLocaleString()} / ${total}`}
+        </span>
+      </div>
+      <div class="tc-selection" aria-live="polite">
+        {selected && <ChangePreview item={selected} />}
+      </div>
+      <div class="tc-nav" role="group" aria-label="違いの移動と確認">
+        <IconButton icon="chevron-up" label="前の違いへ（K）" onClick={() => onGo(-1)} />
+        <span class="tc-position" aria-live="polite">
+          {`${selected ? (current + 1).toLocaleString() : '—'} / ${total}`}
+        </span>
+        <IconButton icon="chevron-down" label="次の違いへ（J）" onClick={() => onGo(1)} />
+        <Button
+          icon={!selected ? 'arrow-down' : checked ? 'undo' : 'check'}
+          variant={checked ? 'secondary' : 'primary'}
+          class="tc-check-btn"
+          title={`${action}（C）`}
+          onClick={onReview}
+        >
+          {action}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DiffBalance({ removed, added }: { removed: number; added: number }) {
+  return (
+    <div class="tc-balance">
+      {removed > 0 && (
+        <span class="tc-minus" title="削除した文字数">
+          <span class="tb-sr">削除</span>−{removed.toLocaleString()} 字
+        </span>
+      )}
+      {added > 0 && (
+        <span class="tc-plus" title="追加した文字数">
+          <span class="tb-sr">追加</span>+{added.toLocaleString()} 字
         </span>
       )}
     </div>
@@ -944,7 +1092,7 @@ function DiffBalance({ removed, added }: { removed: number; added: number }) {
 function ShortcutHelp() {
   const items: [string, string][] = [
     ['J / K', '次・前の違いへ移動'],
-    ['C', '選択中の違いを確認済みにする'],
+    ['C', '最初の違いへ移動・確認の切り替え'],
     ['E', '入力欄の開閉（結果を広く見る）'],
     ['V', '並べる・まとめるを切り替え'],
     ['L', '変更一覧パネルの開閉'],
@@ -976,8 +1124,8 @@ function ShortcutHelp() {
 /** 変更箇所の一覧とクイックジャンプのサイドパネル。 */
 function ChangeListPanel({
   items,
-  current,
-  reviewed,
+  states,
+  reviewed: checks,
   filter,
   listRef,
   onFilter,
@@ -987,8 +1135,8 @@ function ChangeListPanel({
   onClose,
 }: {
   items: ChangeItem[];
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
+  reviewed: ReadonlySignal<ReadonlySet<number>>;
   filter: ListFilter;
   listRef: (el: HTMLElement | null) => void;
   onFilter: (filter: ListFilter) => void;
@@ -997,6 +1145,7 @@ function ChangeListPanel({
   onResetReviews: () => void;
   onClose: () => void;
 }) {
+  const reviewed = checks.value;
   const visibleItems =
     filter === 'unreviewed' ? items.filter((item) => !reviewed.has(item.id)) : items;
   const unreviewedCount = items.length - reviewed.size;
@@ -1025,14 +1174,12 @@ function ChangeListPanel({
           </button>
         </div>
         {reviewed.size > 0 && (
-          <button
-            type="button"
-            class="tc-list-reset"
+          <IconButton
+            icon="undo"
+            size="small"
+            label="確認済みをすべて戻す"
             onClick={onResetReviews}
-            title="確認済みをすべて戻す"
-          >
-            戻す
-          </button>
+          />
         )}
         <IconButton icon="x" size="small" label="一覧を閉じる" onClick={onClose} />
       </div>
@@ -1041,59 +1188,15 @@ function ChangeListPanel({
           <p class="tc-list-empty">未確認の違いはありません。</p>
         ) : (
           <ul class="tc-list-items">
-            {visibleItems.map((item) => {
-              const isCurrent = item.id === current;
-              const isDone = reviewed.has(item.id);
-              const lineLabel =
-                item.beforeLine !== null && item.afterLine !== null
-                  ? item.beforeLine === item.afterLine
-                    ? `${item.beforeLine}行目`
-                    : `${item.beforeLine}→${item.afterLine}行目`
-                  : item.beforeLine !== null
-                    ? `前 ${item.beforeLine}行目`
-                    : item.afterLine !== null
-                      ? `後 ${item.afterLine}行目`
-                      : '';
-              return (
-                <li
-                  key={item.id}
-                  data-list-change={item.id}
-                  class={`tc-list-item${isCurrent ? ' is-current' : ''}${isDone ? ' is-reviewed' : ''}`}
-                >
-                  <button type="button" class="tc-list-jump" onClick={() => onSelect(item.id)}>
-                    <span class="tc-list-meta">
-                      <span class={`tc-list-kind is-${item.kind}`}>
-                        {CHANGE_KIND_LABEL[item.kind]}
-                      </span>
-                      <span class="tc-list-index">#{item.id + 1}</span>
-                      {lineLabel && <span class="tc-list-line">{lineLabel}</span>}
-                    </span>
-                    <span class="tc-list-preview">
-                      {item.removedText && (
-                        <span class="tc-list-del">{formatChangePreview(item.removedText)}</span>
-                      )}
-                      {item.addedText && (
-                        <span class="tc-list-ins">{formatChangePreview(item.addedText)}</span>
-                      )}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    class="tc-list-check"
-                    aria-pressed={isDone}
-                    aria-label={
-                      isDone
-                        ? `#${item.id + 1} の確認済みを外す`
-                        : `#${item.id + 1} を確認済みにする`
-                    }
-                    title={isDone ? '確認済みを外す' : '確認済みにする'}
-                    onClick={() => onToggleReview(item.id)}
-                  >
-                    <Icon name="check" />
-                  </button>
-                </li>
-              );
-            })}
+            {visibleItems.map((item) => (
+              <ChangeListItem
+                key={item.id}
+                item={item}
+                state={states[item.id]!}
+                onSelect={onSelect}
+                onToggleReview={onToggleReview}
+              />
+            ))}
           </ul>
         )}
       </div>
@@ -1101,18 +1204,68 @@ function ChangeListPanel({
   );
 }
 
+function ChangeListItem({
+  item,
+  state,
+  onSelect,
+  onToggleReview,
+}: {
+  item: ChangeItem;
+  state: ChangeState;
+  onSelect: (id: number) => void;
+  onToggleReview: (id: number) => void;
+}) {
+  const isCurrent = state.current.value;
+  const isDone = state.reviewed.value;
+  const lineLabel =
+    item.beforeLine !== null && item.afterLine !== null
+      ? item.beforeLine === item.afterLine
+        ? `${item.beforeLine}行目`
+        : `${item.beforeLine}→${item.afterLine}行目`
+      : item.beforeLine !== null
+        ? `前 ${item.beforeLine}行目`
+        : item.afterLine !== null
+          ? `後 ${item.afterLine}行目`
+          : '';
+  return (
+    <li
+      data-list-change={item.id}
+      class={`tc-list-item${isCurrent ? ' is-current' : ''}${isDone ? ' is-reviewed' : ''}`}
+    >
+      <button type="button" class="tc-list-jump" onClick={() => onSelect(item.id)}>
+        <span class="tc-list-meta">
+          <span class={`tc-list-kind is-${item.kind}`}>{CHANGE_KIND_LABEL[item.kind]}</span>
+          <span class="tc-list-index">#{item.id + 1}</span>
+          {lineLabel && <span class="tc-list-line">{lineLabel}</span>}
+        </span>
+        <ChangePreview item={item} />
+      </button>
+      <button
+        type="button"
+        class="tc-list-check"
+        aria-pressed={isDone}
+        aria-label={
+          isDone ? `#${item.id + 1} の確認済みを外す` : `#${item.id + 1} を確認済みにする`
+        }
+        title={isDone ? '確認済みを外す' : '確認済みにする'}
+        onClick={() => onToggleReview(item.id)}
+      >
+        <Icon name="check" />
+      </button>
+    </li>
+  );
+}
+
 /** 結果の右端に置く変更オーバービュー・ミニマップ。クリック・ドラッグで全体を見渡しながら移動できる。 */
 function Minimap({
   marks,
-  current,
-  reviewed,
+  states,
   viewportRef,
   onJumpRatio,
   onSelectChange,
 }: {
   marks: MinimapMark[];
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
   viewportRef: (el: HTMLDivElement | null) => void;
   onJumpRatio: (ratio: number) => void;
   onSelectChange: (id: number) => void;
@@ -1150,30 +1303,47 @@ function Minimap({
     >
       <div class="tc-minimap-viewport" ref={viewportRef} />
       {marks.map((mark) => (
-        <button
+        <MarkButton
           key={mark.id}
-          type="button"
-          tabIndex={-1}
-          class={`tc-minimap-mark is-${mark.kind}${mark.id === current ? ' is-current' : ''}${reviewed.has(mark.id) ? ' is-reviewed' : ''}`}
-          style={{
-            top: `${mark.top * 100}%`,
-            height: `max(4px, ${mark.height * 100}%)`,
-          }}
-          title={`違い #${mark.id + 1}（${CHANGE_KIND_LABEL[mark.kind]}）へ移動`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelectChange(mark.id);
-          }}
+          mark={mark}
+          state={states[mark.id]!}
+          onSelectChange={onSelectChange}
         />
       ))}
     </div>
   );
 }
 
+function MarkButton({
+  mark,
+  state,
+  onSelectChange,
+}: {
+  mark: MinimapMark;
+  state: ChangeState;
+  onSelectChange: (id: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      class={`tc-minimap-mark is-${mark.kind}${state.current.value ? ' is-current' : ''}${state.reviewed.value ? ' is-reviewed' : ''}`}
+      style={{
+        top: `${mark.top * 100}%`,
+        height: `max(4px, ${mark.height * 100}%)`,
+      }}
+      title={`違い #${mark.id + 1}（${CHANGE_KIND_LABEL[mark.kind]}）へ移動`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSelectChange(mark.id);
+      }}
+    />
+  );
+}
+
 function Pane({
   side,
-  text,
-  fileName,
+  source,
   charDelta,
   waitingHere,
   visible,
@@ -1183,8 +1353,7 @@ function Pane({
   onPickFile,
 }: {
   side: Side;
-  text: string;
-  fileName: string;
+  source: SourceInfo;
   charDelta: number;
   waitingHere: boolean;
   visible: boolean;
@@ -1199,8 +1368,8 @@ function Pane({
     onDrop: ({ files }) => onFiles(files),
   });
   const id = `tc-${side}-title`;
-  const chars = countChars(text);
-  const lines = countLines(text);
+  const { text, fileName } = source;
+  const prompt = side === 'before' ? '元の文章を貼り付け' : '比べる文章を貼り付け';
   return (
     <section
       class={`tc-pane${waitingHere ? ' is-waiting' : ''}`}
@@ -1209,34 +1378,29 @@ function Pane({
       ref={drop}
     >
       <div class="tc-pane-head">
-        <span class={`tc-side-dot is-${side}`} aria-hidden="true" />
-        <h2 id={id}>{LABELS[side]}</h2>
+        <h2 id={id}>
+          <span class="tc-side-mark" aria-hidden="true">
+            {side === 'before' ? 'A' : 'B'}
+          </span>
+          {LABELS[side]}
+        </h2>
         {fileName && (
-          <span class="tc-file-chip" title={fileName}>
-            <Icon name="file-text" />
-            <span>{fileName}</span>
+          <span class="tc-filename" title={fileName}>
+            {fileName}
           </span>
         )}
-        <span class="tc-count">
-          {chars > 0 && (
-            <>
-              {chars.toLocaleString()}文字 · {lines.toLocaleString()}行
-              {charDelta !== 0 && (
-                <span class={`tc-delta ${charDelta > 0 ? 'is-plus' : 'is-minus'}`}>
-                  {charDelta > 0 ? `+${charDelta.toLocaleString()}` : charDelta.toLocaleString()}
-                </span>
-              )}
-            </>
-          )}
-        </span>
         <div class="tc-pane-actions">
-          <IconButton
-            icon="file-text"
+          <Button
+            icon="folder-open"
             size="small"
-            label={`${LABELS[side]}にファイルを開く`}
+            variant="quiet"
+            aria-label={`${LABELS[side]}にファイルを開く`}
+            title={`${LABELS[side]}にファイルを開く`}
             onClick={onPickFile}
-          />
-          {text && (
+          >
+            <span>ファイルを開く</span>
+          </Button>
+          {(text || fileName) && (
             <IconButton
               icon="x"
               size="small"
@@ -1246,22 +1410,71 @@ function Pane({
           )}
         </div>
       </div>
-      <textarea
-        ref={fieldRef}
-        class="tb-input tc-field"
-        aria-labelledby={id}
-        placeholder={
-          side === 'before'
-            ? '元の文章を貼り付け、またはファイルをドロップ（旧版・書き換え前など）'
-            : waitingHere
-              ? 'もう一方の文章を貼り付けると、すぐ違いを表示します'
-              : '比べる文章を貼り付け、またはファイルをドロップ（新版・書き換え後など）'
-        }
-        spellcheck={false}
-        autocomplete="off"
-        value={text}
-        onInput={(event) => onText((event.target as HTMLTextAreaElement).value)}
-      />
+      <div class="tc-writing">
+        <textarea
+          ref={fieldRef}
+          class="tb-input tb-scroll tc-field"
+          aria-labelledby={id}
+          placeholder={prompt}
+          spellcheck={false}
+          autocomplete="off"
+          value={text}
+          onInput={(event) => onText(event.currentTarget.value)}
+        />
+        {!text && (
+          <div class="tc-prompt" aria-hidden="true">
+            <svg viewBox="0 0 104 88" fill="none">
+              <rect
+                x="25"
+                y="9"
+                width="54"
+                height="68"
+                rx="8"
+                fill="currentColor"
+                opacity=".12"
+                transform={`rotate(${side === 'before' ? -12 : 12} 52 44)`}
+              />
+              <rect
+                x="25"
+                y="9"
+                width="54"
+                height="68"
+                rx="8"
+                fill="var(--tb-raised)"
+                stroke="var(--tb-line-strong)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M37 24h16M37 33h30M37 53h30M37 62h18"
+                stroke="var(--tb-line-strong)"
+                stroke-width="3.5"
+                stroke-linecap="round"
+              />
+              <rect x="32" y="38" width="40" height="10" rx="3" fill="currentColor" opacity=".17" />
+              <path d="M37 43h26" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+              <circle
+                cx="78"
+                cy="67"
+                r="12"
+                fill="currentColor"
+                stroke="var(--tb-surface)"
+                stroke-width="3"
+              />
+              <path
+                d={side === 'before' ? 'M73.5 67h9' : 'M73.5 67h9M78 62.5v9'}
+                stroke="var(--tb-surface)"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+            <strong>
+              {prompt} <kbd>{modKey}+V</kbd>
+            </strong>
+            <span>またはテキストファイルをドロップ</span>
+          </div>
+        )}
+      </div>
+      <SourceCount source={source} delta={charDelta} />
     </section>
   );
 }
@@ -1270,24 +1483,22 @@ function ResultBody({
   outcome,
   layout,
   opened,
-  current,
-  reviewed,
-  beforeName,
-  afterName,
+  states,
   onOpen,
-  onLoadSample,
 }: {
   outcome: Outcome;
   layout: Layout;
   opened: ReadonlySet<number>;
-  current: number;
-  reviewed: ReadonlySet<number>;
-  beforeName: string;
-  afterName: string;
+  states: ChangeState[];
   onOpen: (index: number) => void;
-  onLoadSample: () => void;
 }) {
-  if (outcome.kind !== 'done') return <Message kind={outcome.kind} onLoadSample={onLoadSample} />;
+  if (outcome.kind !== 'done') {
+    return (
+      <p class="tc-message" role="status">
+        違いが大きすぎて比較できませんでした。範囲を短くしてお試しください。
+      </p>
+    );
+  }
   const { view } = outcome;
   if (!view.stats.changes) {
     return (
@@ -1309,33 +1520,6 @@ function ResultBody({
       {view.rough && (
         <p class="tc-note">変更が大きい箇所は行単位の差し替えとして表示しています。</p>
       )}
-      {split && (
-        <div class="tc-columns-head" aria-hidden="true">
-          <div class="tc-col-head is-before">
-            <span class="tc-side-dot is-before" />
-            <span class="tc-col-label">前の文章</span>
-            {beforeName && <span class="tc-col-file">{beforeName}</span>}
-            <span class="tc-legend-chip is-removed">削除</span>
-          </div>
-          <div class="tc-col-head is-after">
-            <span class="tc-side-dot is-after" />
-            <span class="tc-col-label">後の文章</span>
-            {afterName && <span class="tc-col-file">{afterName}</span>}
-            <span class="tc-legend-chip is-added">追加</span>
-          </div>
-        </div>
-      )}
-      {!split && (
-        <div class="tc-columns-head is-inline" aria-hidden="true">
-          <div class="tc-col-head">
-            <span class="tc-col-label">前 → 後のまとめ表示</span>
-            <span class="tc-inline-legend">
-              <span class="tc-legend-chip is-removed">削除</span>
-              <span class="tc-legend-chip is-added">追加</span>
-            </span>
-          </div>
-        </div>
-      )}
       <div class="tc-rows">
         {view.blocks.map((block, index) =>
           block.kind === 'same' ? (
@@ -1349,64 +1533,12 @@ function ResultBody({
               onOpen={() => onOpen(block.index)}
             />
           ) : (
-            <ChangeBlock
-              key={block.index}
-              block={block}
-              split={split}
-              current={current}
-              reviewed={reviewed}
-            />
+            <ChangeBlock key={block.index} block={block} split={split} states={states} />
           ),
         )}
       </div>
     </>
   );
-}
-
-function Message({
-  kind,
-  onLoadSample,
-}: {
-  kind: Exclude<Outcome['kind'], 'done'>;
-  onLoadSample: () => void;
-}) {
-  switch (kind) {
-    case 'empty':
-      return (
-        <div class="tc-guide">
-          <div class="tc-guide-text">
-            <strong>2つの文章の違いを、色分けでひと目に</strong>
-            <span>上の欄へ貼り付けるか、テキストファイル（.txt・.md など）をドロップ。</span>
-          </div>
-          <Button variant="secondary" size="small" icon="sparkle" onClick={onLoadSample}>
-            サンプルで試す
-          </Button>
-        </div>
-      );
-    case 'waiting':
-      return (
-        <div class="tc-guide is-waiting">
-          <div class="tc-guide-text">
-            <strong>もう一方にも文章を入れると、すぐ違いを表示します</strong>
-            <span>欄の外で {modKey}+V で貼り付けても、空の欄に入ります。</span>
-          </div>
-        </div>
-      );
-    case 'loading':
-      return <p class="tc-message">準備しています…</p>;
-    case 'failed':
-      return (
-        <p class="tc-message">
-          比べる処理を読み込めませんでした。ページを読み込み直してから、もう一度お試しください。
-        </p>
-      );
-    case 'overflow':
-      return (
-        <p class="tc-message">
-          違いが大きすぎて比較できませんでした。範囲を短くしてお試しください。
-        </p>
-      );
-  }
 }
 
 /** 変わらない行のまとまり。長いときは違いの前後だけを出して畳む。 */
@@ -1486,21 +1618,26 @@ function SameBlock({
   );
 }
 
+function allReviewed(ids: number[], states: ChangeState[]) {
+  return ids.length > 0 && ids.every((id) => states[id]!.reviewed.value);
+}
+
+function hasCurrentChange(ids: number[], states: ChangeState[]) {
+  return ids.some((id) => states[id]!.current.value);
+}
+
 /** 変わった行のまとまり。左右揃えまたはインライン行で描画する。 */
 function ChangeBlock({
   block,
   split,
-  current,
-  reviewed,
+  states,
 }: {
   block: Extract<ViewBlock, { kind: 'change' }>;
   split: boolean;
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
 }) {
-  const isAllReviewed =
-    block.changeIds.length > 0 && block.changeIds.every((id) => reviewed.has(id));
-  const hasCurrent = current >= 0 && block.changeIds.includes(current);
+  const isAllReviewed = allReviewed(block.changeIds, states);
+  const hasCurrent = hasCurrentChange(block.changeIds, states);
 
   if (split) {
     return (
@@ -1508,7 +1645,7 @@ function ChangeBlock({
         class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
       >
         {block.splitLines.map((row, idx) => (
-          <SplitRow key={idx} row={row} current={current} reviewed={reviewed} />
+          <SplitRow key={idx} row={row} states={states} />
         ))}
       </div>
     );
@@ -1518,23 +1655,15 @@ function ChangeBlock({
       class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
     >
       {block.inlineLines.map((row, idx) => (
-        <InlineRow key={idx} row={row} current={current} reviewed={reviewed} />
+        <InlineRow key={idx} row={row} states={states} />
       ))}
     </div>
   );
 }
 
-function SplitRow({
-  row,
-  current,
-  reviewed,
-}: {
-  row: SplitLine;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
-  const isRowCurrent = current >= 0 && row.changeIds.includes(current);
-  const isRowReviewed = row.changeIds.length > 0 && row.changeIds.every((id) => reviewed.has(id));
+function SplitRow({ row, states }: { row: SplitLine; states: ChangeState[] }) {
+  const isRowCurrent = hasCurrentChange(row.changeIds, states);
+  const isRowReviewed = allReviewed(row.changeIds, states);
   return (
     <div
       class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
@@ -1548,9 +1677,7 @@ function SplitRow({
             ? '\u200b'
             : row.beforeParts.length === 0
               ? '\u200b'
-              : row.beforeParts.map((part, i) => (
-                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
-                ))}
+              : row.beforeParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
       <div class={`tc-cell is-${row.afterTone}`}>
@@ -1562,26 +1689,16 @@ function SplitRow({
             ? '\u200b'
             : row.afterParts.length === 0
               ? '\u200b'
-              : row.afterParts.map((part, i) => (
-                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
-                ))}
+              : row.afterParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
     </div>
   );
 }
 
-function InlineRow({
-  row,
-  current,
-  reviewed,
-}: {
-  row: InlineLine;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
-  const isRowCurrent = current >= 0 && row.changeIds.includes(current);
-  const isRowReviewed = row.changeIds.length > 0 && row.changeIds.every((id) => reviewed.has(id));
+function InlineRow({ row, states }: { row: InlineLine; states: ChangeState[] }) {
+  const isRowCurrent = hasCurrentChange(row.changeIds, states);
+  const isRowReviewed = allReviewed(row.changeIds, states);
   return (
     <div
       class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
@@ -1596,9 +1713,7 @@ function InlineRow({
         <span class="tc-code">
           {row.parts.length === 0
             ? '\u200b'
-            : row.parts.map((part, i) => (
-                <PartView key={i} part={part} current={current} reviewed={reviewed} />
-              ))}
+            : row.parts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
     </div>
@@ -1608,20 +1723,13 @@ function InlineRow({
 /** 変更部分の中の半角空白・全角空白・タブ・改行を、コピーを汚さずに可視化して描く。 */
 const WHITESPACE_RE = /( |\u3000|\t|\n)/gu;
 
-function PartView({
-  part,
-  current,
-  reviewed,
-}: {
-  part: Part;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
+function PartView({ part, states }: { part: Part; states: ChangeState[] }) {
   if (part.kind === 'same') return <>{part.text}</>;
   const removed = part.kind === 'removed';
   const Tag = removed ? 'del' : 'ins';
-  const isCurrent = part.change === current;
-  const isReviewed = part.change !== undefined && reviewed.has(part.change);
+  const state = part.change === undefined ? undefined : states[part.change];
+  const isCurrent = state?.current.value;
+  const isReviewed = state?.reviewed.value;
   const segments = part.text.split(WHITESPACE_RE);
 
   return (
