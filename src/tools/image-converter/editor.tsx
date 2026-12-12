@@ -1,5 +1,6 @@
 // 1枚の画像の編集と仕上がり。中央に画像を大きく出し、回転・切り抜きと書き込み（矢印・枠・文字・番号・蛍光ペン・黒塗り）を
-// 画像の上で直接行う。「見比べる」では左に元の画像、右に保存する画像を並べ、拡大したときは同じ場所を見せる。
+// 画像の上で直接行う。編集の画面は拡大・縮小でき、拡大したときはスクロールとドラッグで表示する場所を動かす。
+// 「見比べる」では左に元の画像、右に保存する画像を並べ、拡大したときは同じ場所を見せる。
 // 描く道具は画像の横にまとめ、色・太さ・削除などの操作は画像に重ならないよう上部のバーに出す。
 // 右パネル用に、仕上がり表示（ResultCard）・設定（ItemSettings）・操作ボタン（ItemActions）を提供する。
 import { computed, signal } from '@preact/signals';
@@ -13,10 +14,12 @@ import { Icon, type IconName } from '../../ui/icons';
 import { decode, drawEdited, renderPng } from './convert';
 import {
   between,
+  clampZoom,
   editedPoint,
   editedSize,
   fitPixels,
   formatRatio,
+  MAX_ZOOM,
   moveRect,
   noEdits,
   pixelRect,
@@ -27,6 +30,7 @@ import {
   snapAngle,
   sourcePoint,
   squarePoint,
+  stepZoom,
   turn,
   unrotateRect,
   viewTransform,
@@ -183,6 +187,8 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   const tool = signal<Tool>('select');
   const mode = signal<Mode>('edit');
   const zoom = signal<Zoom>('fit');
+  /** 編集の画面の表示倍率（元の画像の 1 px が画面の何 px か）。null は全体を表示。画像を開くたびに全体に戻す。 */
+  const viewZoom = signal<number | null>(null);
   /** 選んでいる書き込みの id。 */
   const selected = signal<number | null>(null);
   /** 次に描く書き込みの色・大きさ。蛍光ペンの色は別に覚える。 */
@@ -211,6 +217,8 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   let failed = false;
   /** 編集の画面の倍率（CSS px / 元の画像の画素）。0 は表示していない。 */
   let scale = 0;
+  /** 編集の画面で、画像の全体が収まる倍率。 */
+  let fitScale = 0;
   let drag: Drag | null = null;
   /**
    * 描いている・動かしている・書いている途中の書き込みと、囲んでいる途中の切り抜き（元の画像の画素）。
@@ -221,7 +229,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   let sequence = 0;
   let scaleTimer = 0;
   let qualityTimer = 0;
-  /** 見比べで、ドラッグで表示する場所を動かしている欄と、直前のポインターの位置。 */
+  /** 拡大した編集の画面・見比べで、ドラッグで表示する場所を動かしている欄と、直前のポインターの位置。 */
   let panning: { scroller: HTMLDivElement; at: Point } | null = null;
   let centerNext = false;
   let baseKey = '';
@@ -232,6 +240,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   let shown: { blob: Blob; url: string } | null = null;
   const el: {
     stage?: HTMLDivElement | null;
+    view?: HTMLDivElement | null;
     frame?: HTMLDivElement | null;
     base?: HTMLCanvasElement | null;
     tint?: HTMLCanvasElement | null;
@@ -284,7 +293,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
 
   // ── 描く ──
 
-  /** 画像の枠を、画面に収まる大きさにする（拡大はしない）。 */
+  /** 画像の枠を、表示倍率の大きさにする。全体の表示では画面に収まる大きさにする（拡大はしない）。 */
   function layoutEdit() {
     const item = current.value;
     const source = sourceSize();
@@ -299,7 +308,8 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       height: stage.clientHeight - STAGE_PADDING * 2,
     };
     if (room.width <= 0 || room.height <= 0) return;
-    scale = Math.min(1, room.width / size.width, room.height / size.height);
+    fitScale = Math.min(1, room.width / size.width, room.height / size.height);
+    scale = clampZoom(viewZoom.value ?? 0, fitScale) ?? fitScale;
     frame.style.width = `${size.width * scale}px`;
     frame.style.height = `${size.height * scale}px`;
   }
@@ -310,16 +320,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const view = space();
     const canvas = el.base;
     if (!item || !bitmap || !view || !canvas) return;
+    // 画面の画素に合う解像度で描く（元の画像より細かくはしない）。拡大・縮小のたびに描き直さないよう、√2 倍刻みに切り上げる。
+    const ratio = Math.min(1, 2 ** (Math.ceil(Math.log2(scale * devicePixelRatio) * 2) / 2));
     const pixels = fitPixels(
       {
-        width: Math.max(
-          1,
-          Math.min(view.size.width, Math.round(view.size.width * scale * devicePixelRatio)),
-        ),
-        height: Math.max(
-          1,
-          Math.min(view.size.height, Math.round(view.size.height * scale * devicePixelRatio)),
-        ),
+        width: Math.max(1, Math.round(view.size.width * ratio)),
+        height: Math.max(1, Math.round(view.size.height * ratio)),
       },
       MAX_VIEW_PIXELS,
     );
@@ -333,27 +339,48 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     );
   }
 
+  /** 編集の画面で見えている範囲（画像の枠の左上が原点の CSS px）。見えていなければ null。 */
+  function visibleArea(): Rect | null {
+    const { frame, view } = el;
+    if (!frame || !view) return null;
+    const box = frame.getBoundingClientRect();
+    const area = view.getBoundingClientRect();
+    const left = Math.max(0, Math.floor(area.left + view.clientLeft - box.left));
+    const top = Math.max(0, Math.floor(area.top + view.clientTop - box.top));
+    const right = Math.min(
+      box.width,
+      Math.ceil(area.left + view.clientLeft + view.clientWidth - box.left),
+    );
+    const bottom = Math.min(
+      box.height,
+      Math.ceil(area.top + view.clientTop + view.clientHeight - box.top),
+    );
+    if (right <= left || bottom <= top) return null;
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
+
   /**
    * 書き込みを、画像に重ねた2枚のキャンバスに描く。蛍光ペンは下の1枚に描き、CSS で画像と色を掛け合わせる
    * （保存する画像で色を掛け合わせて描くのと同じ見た目）。黒塗りもここに描く（保存する画像では元の画像に塗る）。
+   * 拡大しても線と文字がぼけないよう、2枚は見えている範囲にだけ重ね、スクロールしたら描き直す。
    */
-  function renderMarks() {
+  function paintLayers() {
     const item = current.value;
     const view = space();
+    const area = visibleArea();
     const { tint, ink } = el;
-    if (!item || !view || !tint || !ink) return;
-    const css = { width: view.size.width * scale, height: view.size.height * scale };
+    if (!item || !view || !area || !tint || !ink) return;
     const ratio = Math.min(
       devicePixelRatio,
-      Math.sqrt(MAX_OVERLAY_PIXELS / Math.max(1, css.width * css.height)),
+      Math.sqrt(MAX_OVERLAY_PIXELS / Math.max(1, area.width * area.height)),
     );
-    const width = Math.max(1, Math.round(css.width * ratio));
-    const height = Math.max(1, Math.round(css.height * ratio));
+    const width = Math.max(1, Math.round(area.width * ratio));
+    const height = Math.max(1, Math.round(area.height * ratio));
     const skip = writing.value?.id;
     const options = {
       map: (point: Point): Point => {
         const [x, y] = view.toView(point);
-        return [x * ratio, y * ratio];
+        return [(x - area.x) * ratio, (y - area.y) * ratio];
       },
       scale: scale * ratio,
     };
@@ -361,6 +388,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       [tint, true],
       [ink, false],
     ] as const) {
+      Object.assign(canvas.style, boxStyle(area));
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
@@ -373,7 +401,44 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         filter: (mark) => mark.id !== skip && (mark.kind === 'highlight') === highlight,
       });
     }
+  }
+
+  function renderMarks() {
+    paintLayers();
     tick.value++;
+  }
+
+  /** 表示倍率を変える。null で全体を表示する。at（画面の座標。省くと欄の中央）に見えている点を、変えた後も同じ場所に見せる。 */
+  function zoomTo(next: number | null, at?: Point) {
+    const { frame, view } = el;
+    if (mode.value !== 'edit' || !frame || !view || !scale) return;
+    const value = next === null ? null : clampZoom(next, fitScale);
+    if (value === viewZoom.value) return;
+    // 書いている文字の欄は画面の座標で置いているため、先に確定する。
+    finishText();
+    const area = view.getBoundingClientRect();
+    const [cx, cy] = at ?? [
+      area.left + view.clientLeft + view.clientWidth / 2,
+      area.top + view.clientTop + view.clientHeight / 2,
+    ];
+    const before = frame.getBoundingClientRect();
+    const [x, y] = [(cx - before.left) / scale, (cy - before.top) / scale];
+    viewZoom.value = value;
+    layoutEdit();
+    const after = frame.getBoundingClientRect();
+    view.scrollBy(after.left + x * scale - cx, after.top + y * scale - cy);
+    renderBase();
+    renderMarks();
+  }
+
+  /** ⌘・Ctrl を押しながらのホイールと、トラックパッドのピンチで拡大・縮小する。 */
+  function onViewWheel(event: WheelEvent) {
+    if (!(event.ctrlKey || event.metaKey) || !scale) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1);
+    // マウスのホイール1目盛り（100 px 前後）で約 0.8 倍、ピンチは動かした分だけ少しずつ変える。
+    const factor = Math.exp(-Math.max(-25, Math.min(25, delta)) * 0.01);
+    zoomTo(scale * factor, [event.clientX, event.clientY]);
   }
 
   /** 見比べで、保存する画像の大きさ。変換が済むまでは設定から求める。 */
@@ -796,7 +861,11 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       return;
     }
     selected.value = null;
-    if (kind === 'select') return;
+    if (kind === 'select') {
+      // 拡大しているときは、何もないところのドラッグで表示する場所を動かす。
+      if (el.view) startPan(el.view, event);
+      return;
+    }
     if (kind === 'text') {
       drag = { kind: 'text', start: point };
       return;
@@ -939,7 +1008,49 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     if (hit?.kind === 'text') startEdit(hit);
   }
 
-  // 見比べ：拡大したときの表示の移動。動かした欄に、もう片方の欄を合わせる。
+  // 拡大したときの表示の移動。見比べでは、動かした欄に、もう片方の欄を合わせる。
+
+  /** 拡大した欄を、ドラッグで動かし始める。スクロールバーの上や、動かす余地がなければ false。 */
+  function startPan(scroller: HTMLDivElement, event: PointerEvent) {
+    const area = scroller.getBoundingClientRect();
+    if (
+      event.clientX - area.left > scroller.clientWidth ||
+      event.clientY - area.top > scroller.clientHeight
+    )
+      return false;
+    if (
+      scroller.scrollWidth <= scroller.clientWidth &&
+      scroller.scrollHeight <= scroller.clientHeight
+    )
+      return false;
+    event.preventDefault();
+    scroller.setPointerCapture(event.pointerId);
+    scroller.dataset.panning = '';
+    panning = { scroller, at: [event.clientX, event.clientY] };
+    return true;
+  }
+
+  function onPanMove(event: PointerEvent) {
+    if (!panning) return;
+    panning.scroller.scrollBy(panning.at[0] - event.clientX, panning.at[1] - event.clientY);
+    panning.at = [event.clientX, event.clientY];
+  }
+
+  function onPanEnd() {
+    if (panning) delete panning.scroller.dataset.panning;
+    panning = null;
+  }
+
+  /** 編集の画面で、中ボタンのドラッグと画像の外のドラッグは、画像の上の操作より先に受けて表示する場所を動かす。 */
+  function onViewPointerDown(event: PointerEvent) {
+    const view = el.view;
+    const outside = !el.frame?.contains(event.target as Node);
+    if (!view || drag || !(event.button === 1 || (event.button === 0 && outside))) return;
+    // 画像の外を指でなぞったときは、標準のスクロールに任せる。
+    if (outside && event.pointerType === 'touch') return;
+    finishText();
+    if (startPan(view, event)) event.stopPropagation();
+  }
 
   function onCompareScroll(event: Event) {
     const from = event.currentTarget as HTMLDivElement;
@@ -950,34 +1061,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   }
 
   function onComparePointerDown(event: PointerEvent) {
-    const scroller = event.currentTarget as HTMLDivElement;
     // 指では、標準のスクロールに任せる。
     if (event.button !== 0 || event.pointerType === 'touch') return;
-    // スクロールバーの上では、標準のスクロールに任せる。
-    const area = scroller.getBoundingClientRect();
-    if (
-      event.clientX - area.left > scroller.clientWidth ||
-      event.clientY - area.top > scroller.clientHeight
-    )
-      return;
-    if (
-      scroller.scrollWidth <= scroller.clientWidth &&
-      scroller.scrollHeight <= scroller.clientHeight
-    )
-      return;
-    event.preventDefault();
-    scroller.setPointerCapture(event.pointerId);
-    panning = { scroller, at: [event.clientX, event.clientY] };
-  }
-
-  function onComparePointerMove(event: PointerEvent) {
-    if (!panning) return;
-    panning.scroller.scrollBy(panning.at[0] - event.clientX, panning.at[1] - event.clientY);
-    panning.at = [event.clientX, event.clientY];
-  }
-
-  function onComparePointerUp() {
-    panning = null;
+    startPan(event.currentTarget as HTMLDivElement, event);
   }
 
   // ── キー ──
@@ -1044,6 +1130,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       }
       return;
     }
+    if (mode.value === 'edit' && !field && ['+', '=', '-', '0'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === '0') zoomTo(null);
+      else zoomTo(stepZoom(scale, fitScale, event.key === '-' ? -1 : 1));
+      return;
+    }
     const found = TOOLS.find((info) => info.key === event.key.toUpperCase());
     if (found && !event.repeat) {
       event.preventDefault();
@@ -1068,6 +1160,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     draft = null;
     cropDraft = null;
     selected.value = null;
+    viewZoom.value = null;
     clearSettingsDrafts();
     bitmap?.close();
     bitmap = null;
@@ -1150,6 +1243,11 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             <li>
               <kbd>Delete</kbd>：選択を削除・切り抜き解除
             </li>
+            <li>
+              <kbd>{modKey}</kbd>＋ホイール・ピンチ、<kbd>+</kbd> <kbd>-</kbd>：拡大・縮小（
+              <kbd>0</kbd> で全体）
+            </li>
+            <li>拡大中：スクロール、または「選ぶ」・画像の外・中ボタンのドラッグで移動</li>
             <li>
               文字：クリックで入力、ダブルクリックで再編集（<kbd>Enter</kbd> 改行 / <kbd>Esc</kbd>{' '}
               確定）
@@ -1266,6 +1364,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 onClick={redoEdit}
               />
             </div>
+            <ZoomControl />
           </>
         ) : (
           <div class="ic-zoom">
@@ -1285,6 +1384,40 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
           </div>
         )}
         <HelpPopover />
+      </div>
+    );
+  }
+
+  /** 編集の画面の表示倍率。倍率の表示を押すと全体の表示に戻る。 */
+  function ZoomControl() {
+    void tick.value;
+    const fitted = viewZoom.value === null;
+    const percent = `${Math.round(scale * 100)}%`;
+    return (
+      <div class="ic-tool-group" role="group" aria-label="表示倍率">
+        <IconButton
+          icon="zoom-out"
+          label="縮小 (-)"
+          disabled={fitted}
+          onClick={() => zoomTo(stepZoom(scale, fitScale, -1))}
+        />
+        <Button
+          variant="quiet"
+          class="ic-zoom-level"
+          title="全体を表示 (0)"
+          aria-label={`表示倍率 ${percent}、全体を表示 (0)`}
+          aria-pressed={fitted}
+          disabled={!scale}
+          onClick={() => zoomTo(null)}
+        >
+          {scale ? percent : '—'}
+        </Button>
+        <IconButton
+          icon="zoom-in"
+          label="拡大 (+)"
+          disabled={!scale || scale >= MAX_ZOOM}
+          onClick={() => zoomTo(stepZoom(scale, fitScale, 1))}
+        />
       </div>
     );
   }
@@ -1391,7 +1524,20 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   function CropShade() {
     void tick.value;
     const rect = cropping() && scale ? cropRect() : null;
-    return rect ? <div class="ic-crop-shade" style={boxStyle(scaleRect(rect, scale))} /> : null;
+    if (!rect) return null;
+    // 拡大しても枠の全体を暗くできるよう、影の広がりを枠の大きさに合わせる。
+    const reach = Math.ceil(Math.max(el.frame?.offsetWidth ?? 0, el.frame?.offsetHeight ?? 0));
+    return (
+      <div
+        class="ic-crop-shade"
+        style={
+          {
+            ...boxStyle(scaleRect(rect, scale)),
+            '--ic-shade-reach': `${reach}px`,
+          } as JSX.CSSProperties
+        }
+      />
+    );
   }
 
   /** 切り抜く範囲の枠と大きさ、選んだ書き込みの枠とつまみ。枠の外にはみ出してよい。 */
@@ -1551,7 +1697,21 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
               {item.error ?? 'この画像は開けません。'}
             </p>
           )}
-          <div class="ic-canvas" hidden={!editing || failed || waiting}>
+          <div
+            class="ic-canvas tb-scroll"
+            hidden={!editing || failed || waiting}
+            ref={(element) => {
+              el.view = element;
+            }}
+            onScroll={paintLayers}
+            onWheel={onViewWheel}
+            onPointerDownCapture={onViewPointerDown}
+            onPointerMove={onPanMove}
+            onPointerUp={onPanEnd}
+            onPointerCancel={onPanEnd}
+            // 中ボタンを押したときの自動スクロールを出さない。
+            onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+          >
             <div
               class="ic-frame"
               data-tool={tool.value}
@@ -1612,9 +1772,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 }}
                 onScroll={onCompareScroll}
                 onPointerDown={onComparePointerDown}
-                onPointerMove={onComparePointerMove}
-                onPointerUp={onComparePointerUp}
-                onPointerCancel={onComparePointerUp}
+                onPointerMove={onPanMove}
+                onPointerUp={onPanEnd}
+                onPointerCancel={onPanEnd}
               >
                 <canvas
                   class="ic-compare-view"
@@ -1644,9 +1804,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 }}
                 onScroll={onCompareScroll}
                 onPointerDown={onComparePointerDown}
-                onPointerMove={onComparePointerMove}
-                onPointerUp={onComparePointerUp}
-                onPointerCancel={onComparePointerUp}
+                onPointerMove={onPanMove}
+                onPointerUp={onPanEnd}
+                onPointerCancel={onPanEnd}
               >
                 <img
                   class="ic-compare-view"

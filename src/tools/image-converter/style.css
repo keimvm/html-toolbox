@@ -407,6 +407,12 @@
 .ic-zoom {
   margin-left: auto;
 }
+.ic-zoom-level {
+  min-width: 56px;
+  padding-inline: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .ic-context {
   display: flex;
   align-items: center;
@@ -616,12 +622,20 @@
   color: var(--tb-faint);
 }
 
-/* 画像の枠。キャンバスと範囲の暗い外側は枠の中だけに出し、つまみ・文字の欄は枠の外にはみ出してよい。 */
+/*
+ * 画像の枠。キャンバスと範囲の暗い外側は枠の中だけに出し、つまみ・文字の欄は枠の外にはみ出してよい。
+ * 拡大したときはこの欄をスクロールする。余白は editor.tsx の STAGE_PADDING と同じにする。
+ */
 .ic-canvas {
   display: flex;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  padding: 24px;
+  overflow: auto;
+}
+.ic-canvas[data-panning],
+.ic-canvas[data-panning] .ic-frame {
+  cursor: grabbing !important;
 }
 .ic-frame {
   position: relative;
@@ -662,7 +676,7 @@
 /* 切り抜く範囲の外側を暗くする。 */
 .ic-crop-shade {
   position: absolute;
-  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55);
+  box-shadow: 0 0 0 var(--ic-shade-reach, 9999px) rgb(0 0 0 / 0.55);
   pointer-events: none;
 }
 /* 切り抜く範囲の枠。三分割の補助線を薄く引く。 */

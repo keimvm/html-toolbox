@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import {
+  clampZoom,
   editedPoint,
   editedSize,
   fitLongSide,
@@ -14,6 +15,7 @@ import {
   snapAngle,
   sourcePoint,
   squarePoint,
+  stepZoom,
   turn,
   unrotatePoint,
   unrotateRect,
@@ -205,4 +207,19 @@ test('Shift を押しながらのドラッグは、正方形と 45° 刻みに�
   const [dx, dy] = snapAngle([0, 0], [10, 9]);
   expect(dx).toBeCloseTo(dy);
   expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(10, 9));
+});
+
+test('編集の画面の表示倍率は、全体が収まる倍率から 800% の間で1段ずつ動き、全体まで縮めたら全体の表示に戻る', () => {
+  // 全体が 37% で収まる画像：拡大は 50%・75%…、縮めると全体に戻る。
+  expect(stepZoom(0.37, 0.37, 1)).toBe(0.5);
+  expect(stepZoom(0.5, 0.37, 1)).toBe(0.75);
+  expect(stepZoom(0.5, 0.37, -1)).toBeNull();
+  // 段の途中（ホイールで変えた倍率）からは、次の段へ動く。
+  expect(stepZoom(1.2, 0.37, 1)).toBe(1.5);
+  expect(stepZoom(1.2, 0.37, -1)).toBe(1);
+  expect(stepZoom(8, 0.37, 1)).toBe(8);
+  // 拡大しないで収まる小さな画像は、100% から拡大する。
+  expect(stepZoom(1, 1, 1)).toBe(1.5);
+  expect(clampZoom(20, 0.5)).toBe(8);
+  expect(clampZoom(0.3, 0.5)).toBeNull();
 });
