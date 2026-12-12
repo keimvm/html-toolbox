@@ -176,7 +176,16 @@ export function Home({ active }: { active: boolean }) {
           </div>
         </header>
 
-        <div class="home-hint">
+        <div
+          class="home-hint"
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'mouse') return;
+            const lights = event.currentTarget.querySelector('.home-wave-lights')!;
+            for (const animation of lights.getAnimations({ subtree: true })) {
+              animation.currentTime = 0;
+            }
+          }}
+        >
           {waves}
           <Icon name={editing.value ? 'grip' : 'download'} />
           {editing.value ? (

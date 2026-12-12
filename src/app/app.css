@@ -273,7 +273,8 @@
     filter: drop-shadow(0 0 3px #52fbff) drop-shadow(0 0 7px #32dfff);
   }
   .home-wave-lights path {
-    animation: home-wave-light 1450ms cubic-bezier(0.3, 0.12, 0.4, 1);
+    /* 終了後もマウスが入るたびに同じアニメーションを巻き戻せるようにする。 */
+    animation: home-wave-light 1450ms cubic-bezier(0.3, 0.12, 0.4, 1) forwards;
   }
   .home-wave-lights path:nth-child(2) {
     animation-delay: 110ms;
