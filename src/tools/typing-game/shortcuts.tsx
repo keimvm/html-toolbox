@@ -62,8 +62,15 @@ export function ShortcutSettings() {
   }
   return (
     <>
-      <Button size="small" variant="quiet" icon="keyboard" onClick={() => setOpen(true)}>
-        ショートカット設定
+      <Button
+        size="small"
+        variant="quiet"
+        icon="keyboard"
+        title="ショートカット設定"
+        aria-label="ショートカット設定"
+        onClick={() => setOpen(true)}
+      >
+        <span class="tg-shortcut-label">ショートカット設定</span>
       </Button>
       <Dialog
         open={open}

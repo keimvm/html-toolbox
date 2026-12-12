@@ -7,6 +7,8 @@ export type CodeField = 'codepoint' | 'utf8' | 'utf16' | 'sjis';
 /** 欄に出す値。表せない文字があるときは値を空にし、problem で理由を示す。 */
 export interface FieldValue {
   value: string;
+  /** コードポイント・バイト・符号単位の数。表せないときは数も出さない。 */
+  count?: number;
   problem?: string;
 }
 
@@ -97,7 +99,7 @@ export function decodeUtf8(bytes: readonly number[]): Result<string> {
   return { ok: true, value: text };
 }
 
-/** UTF-16 の符号単位（4桁の16進数）の並び。あ・0x3042 も受け付ける。 */
+/** UTF-16 の符号単位（4桁の16進数）の並び。\u3042・0x3042 も受け付ける。 */
 export function parseUtf16(input: string): Result<string> {
   const units: number[] = [];
   for (const token of tokens(input)) {
@@ -160,7 +162,7 @@ function encodeEach(
   });
   return missing.length
     ? { value: '', problem: describeMissing(missing, encoding) }
-    : { value: formatBytes(bytes) };
+    : { value: formatBytes(bytes), count: bytes.length };
 }
 
 /** 文言に埋め込む文字。単独のサロゲートは番号で示す。 */
@@ -189,10 +191,12 @@ export function parseField(field: CodeField, input: string, sjis: ShiftJisTable)
 /** 文字列を欄に出す値にする。 */
 export function formatField(field: CodeField, text: string, sjis: ShiftJisTable): FieldValue {
   switch (field) {
-    case 'codepoint':
-      return { value: codePoints(text).map(formatCodePoint).join(' ') };
+    case 'codepoint': {
+      const points = codePoints(text);
+      return { value: points.map(formatCodePoint).join(' '), count: points.length };
+    }
     case 'utf16':
-      return { value: formatUtf16(text) };
+      return { value: formatUtf16(text), count: text.length };
     case 'utf8':
       return encodeEach(text, utf8Of, 'UTF-8');
     case 'sjis':

@@ -111,6 +111,25 @@ export function viewTransform(
   };
 }
 
+/** 編集の画面の表示倍率の段階（元の画像の 1 px が画面の何 px か）。ボタン・キーで1段ずつ動かす。 */
+export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8] as const;
+export const MAX_ZOOM = 8;
+
+/** 表示倍率を、画像の全体が収まる倍率（fit）から MAX_ZOOM の間に収める。fit 以下は null（全体を表示）。 */
+export function clampZoom(zoom: number, fit: number): number | null {
+  if (zoom <= fit * 1.001) return null;
+  return Math.min(MAX_ZOOM, zoom);
+}
+
+/** 今の表示倍率（current）から1段拡大・縮小した表示倍率。全体まで縮めたら null。 */
+export function stepZoom(current: number, fit: number, direction: 1 | -1): number | null {
+  const next =
+    direction === 1
+      ? (ZOOM_STEPS.find((step) => step > current * 1.001) ?? MAX_ZOOM)
+      : ([...ZOOM_STEPS].reverse().find((step) => step < current / 1.001) ?? fit);
+  return clampZoom(next, fit);
+}
+
 /** Shift を押しながら囲むとき：start を角にして、縦横の長い方にそろえた正方形の反対の角。 */
 export function squarePoint([x1, y1]: Point, [x2, y2]: Point): Point {
   const side = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));

@@ -99,6 +99,34 @@ test('書式メニューの開閉・書式変更で選択と未保存本文と�
   assert.ok(app.dirty());
 });
 
+test('ヘッダーからソースを開くときも変換中は待ち、未保存の内容と履歴を保つ', async () => {
+  const file = new MemoryFile('note.md', '本文');
+  const { app, $, window } = await setup(new MemoryDirectory('root', [file]));
+  const shortcut = $('source-shortcut');
+  assert.ok(shortcut.disabled);
+  await app.openNote(file.name);
+  const editor = app.richEditor;
+  editor.view.dispatch(editor.view.state.tr.insertText('追記', 1));
+  shortcut.click();
+  assert.equal($('editor').value, app.state.draft);
+  assert.equal(window.document.activeElement, $('editor'));
+  assert.equal($('editor').selectionStart, 0);
+  $('editor').setSelectionRange(1, 3);
+  $('return-to-note').click();
+  shortcut.click();
+  assert.equal($('editor').selectionStart, 1);
+  assert.equal($('editor').selectionEnd, 3);
+  $('editor').dispatchEvent(new window.Event('compositionstart'));
+  assert.ok(shortcut.disabled);
+  assert.ok($('return-to-note').disabled);
+  $('editor').dispatchEvent(new window.Event('compositionend'));
+  $('return-to-note').click();
+  assert.equal(app.richEditor, editor);
+  editor.run('undo');
+  assert.equal(app.state.draft, '本文');
+  assert.equal(file.writes, 0);
+});
+
 test('操作後・フォーカス移動・編集不可への切替で閉じ、次回へ挿入メニューの展開を残さない', async () => {
   const file = new MemoryFile('note.md', '本文\n');
   const { app, $, window, popovers } = await setup(new MemoryDirectory('root', [file]));

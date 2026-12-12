@@ -3,7 +3,7 @@
 // 直前に読み直した内容に当てて書く（changeLibrary）。
 // ブラウザーの中（IndexedDB）にはフォルダの記録だけを置き、プロンプトの本文は入れない。
 import { batch, computed, signal } from '@preact/signals';
-import { useLayoutEffect } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
@@ -24,6 +24,7 @@ import {
   MenuSeparator,
   toast,
 } from '../../ui/components';
+import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
 import { createFolderMemory } from './folder-memory';
@@ -52,6 +53,12 @@ import {
 import { changeLibrary, openLibraryFile, readLibrary, type FileHandle } from './storage';
 import icon from './icon.png';
 import './style.css';
+
+// 初回でもコピーを試せる見本。保存するには編集画面で追加を確定する。
+const example = {
+  title: '文章を読みやすく整える',
+  body: '次の文章を、意味や語り口を変えずに読みやすく整えてください。長い文は区切り、重複する表現を省いてください。改稿した本文だけを返してください。',
+};
 
 interface Opened {
   folder: FileSystemDirectoryHandle;
@@ -132,6 +139,7 @@ async function ensureWritable(folder: FileSystemHandle): Promise<boolean> {
 
 function create() {
   const supported = canUseFolders();
+  const narrow = matchMedia('(max-width: 800px)');
   const memory = createFolderMemory(window);
   const screen = signal<Screen>({ kind: 'loading' });
   /** 開いている保存ファイル。一覧は常に library の内容から作る。 */
@@ -143,7 +151,8 @@ function create() {
   const draft = signal<Draft | null>(null);
   /** 書き込み中は次の書き込みを受け付けない。 */
   const busy = signal(false);
-  const copied = signal<string | null>(null);
+  const copied = signal<Prompt | typeof example | null>(null);
+  const previewId = signal<string | null>(null);
   /** フォルダを開いたら、新しいプロンプトの本文にする文章（ホームから受け取ったもの）。 */
   const pending = signal<string | null>(null);
   /** 並び替え・表示の切り替えの画面。非表示のプロンプトも出す。 */
@@ -198,6 +207,7 @@ function create() {
     batch(() => {
       if (opened.value?.folder !== folder) {
         selected.value = new Set();
+        previewId.value = null;
         arranging.value = false;
       }
       opened.value = { folder, file: result.file };
@@ -207,7 +217,7 @@ function create() {
     if (pending.value !== null) {
       const body = pending.value;
       pending.value = null;
-      openEditor(undefined, body);
+      openEditor(undefined, { body });
     }
     const last = remembered.value;
     if (last === folder || (last && (await last.isSameEntry(folder).catch(() => false)))) return;
@@ -266,15 +276,16 @@ function create() {
     }
   }
 
-  async function copy(prompt: Prompt) {
+  async function copy(prompt: Prompt | typeof example) {
     if (!(await copyText(prompt.body))) {
-      toast('コピーできませんでした。「編集」で本文を開き、選択してコピーしてください。', {
+      if ('id' in prompt) previewId.value = prompt.id;
+      toast('コピーできませんでした。表示した本文を選択してコピーしてください。', {
         tone: 'error',
       });
       return;
     }
     clearTimeout(copiedTimer);
-    copied.value = prompt.id;
+    copied.value = prompt;
     copiedTimer = window.setTimeout(() => (copied.value = null), 1600);
     toast(`「${prompt.title}」をコピーしました。`, { tone: 'success' });
   }
@@ -287,7 +298,7 @@ function create() {
 
   // ── 追加・編集・削除 ──
 
-  function openEditor(prompt?: Prompt, body?: string) {
+  function openEditor(prompt?: Prompt, initial?: { body: string; title?: string }) {
     const fields: DraftFields = prompt
       ? {
           title: prompt.title,
@@ -296,7 +307,12 @@ function create() {
           tags: formatTags(prompt.tags),
         }
       : // 絞り込んでいるタグを最初から付け、追加したプロンプトが今の一覧に出るようにする。
-        { title: '', summary: '', body: body ?? '', tags: formatTags([...chosen.value]) };
+        {
+          title: initial?.title ?? '',
+          summary: '',
+          body: initial?.body ?? '',
+          tags: formatTags([...chosen.value]),
+        };
     draft.value = { target: prompt, ...fields, initial: snapshot(fields) };
   }
 
@@ -369,16 +385,20 @@ function create() {
       return;
     }
     const target = current.target;
+    const id = target?.id ?? crypto.randomUUID();
     const saved = await save(
       (library) => {
-        if (!target) return addPrompt(library, input, crypto.randomUUID());
+        if (!target) return addPrompt(library, input, id);
         const next = updatePrompt(library, target.id, input);
         if (!next) throw new PromptMissingError();
         return next;
       },
       target ? `「${input.title}」を保存しました。` : `「${input.title}」を追加しました。`,
     );
-    if (saved && draft.value === current) draft.value = null;
+    if (saved && draft.value === current) {
+      draft.value = null;
+      previewId.value = id;
+    }
   }
 
   async function remove() {
@@ -538,6 +558,7 @@ function create() {
       arranging.value ||
       draft.value ||
       event.repeat ||
+      event.isComposing ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
@@ -572,6 +593,32 @@ function create() {
 
   // ── 画面 ──
 
+  function Example({ canAdd = false }: { canAdd?: boolean }) {
+    const done = copied.value === example;
+    return (
+      <div class="pl-deck">
+        <article class="pl-example">
+          <div class="pl-example-label">
+            <Icon name="sparkle" />
+            サンプル
+          </div>
+          <h3>{example.title}</h3>
+          <p>{example.body}</p>
+          <div class="pl-example-actions">
+            {canAdd && (
+              <Button variant="quiet" icon="pencil" onClick={() => openEditor(undefined, example)}>
+                この例から作る
+              </Button>
+            )}
+            <Button icon={done ? 'check' : 'copy'} onClick={() => void copy(example)}>
+              {done ? 'コピー済み' : 'コピー'}
+            </Button>
+          </div>
+        </article>
+      </div>
+    );
+  }
+
   function StartScreen({ state }: { state: Extract<Screen, { kind: 'start' }> }) {
     if (!supported)
       return (
@@ -586,14 +633,38 @@ function create() {
     const last = remembered.value && remembered.value !== retry ? remembered.value : undefined;
     const first = !retry && !last;
     return (
-      <EmptyState
-        icon="folder"
-        title={first ? 'プロンプトを蓄えるフォルダを選ぶ' : '保存先のフォルダを開く'}
-        actions={
-          <>
+      <div class="pl-welcome">
+        <section class="pl-intro">
+          <h2>
+            {first ? (
+              <>
+                いつものプロンプトを、
+                <br />
+                すぐにコピー。
+              </>
+            ) : (
+              '保存先のフォルダを開く'
+            )}
+          </h2>
+          <p>
+            この PC のフォルダにプロンプトを保存します。
+            <br />
+            <code>{LIBRARY_FILE}</code> があれば読み込みます。
+          </p>
+          {pending.value !== null && (
+            <p class="pl-notice">フォルダを開くと、受け取った文章を編集できます。</p>
+          )}
+          {state.notice && <p class="pl-notice">{state.notice}</p>}
+          {state.error && (
+            <p class="pl-alert" role="alert">
+              {state.error}
+            </p>
+          )}
+          <div class="pl-intro-actions">
             {retry && (
               <Button
                 variant="primary"
+                size="large"
                 icon="refresh"
                 onClick={() => void openWithPermission(retry)}
               >
@@ -603,6 +674,7 @@ function create() {
             {last && (
               <Button
                 variant={retry ? 'secondary' : 'primary'}
+                size={retry ? undefined : 'large'}
                 icon="folder-open"
                 onClick={() => void openWithPermission(last)}
               >
@@ -610,92 +682,128 @@ function create() {
               </Button>
             )}
             <Button
-              variant={first ? 'primary' : 'secondary'}
+              variant={first ? 'primary' : 'quiet'}
+              size={first ? 'large' : undefined}
               icon={first ? 'folder-open' : undefined}
               onClick={() => void pickFolder()}
             >
               {first ? '保存先のフォルダを選ぶ' : '別のフォルダを選ぶ'}
             </Button>
-          </>
-        }
-        note="ホームへフォルダをドロップしても開けます。"
-      >
-        <p>
-          選んだフォルダの <code class="pl-code">{LIBRARY_FILE}</code>{' '}
-          に保存します。データは手元に残り、次からは自動で開きます。
-        </p>
-        {pending.value !== null && (
-          <p class="pl-notice">
-            フォルダを開くと、受け取った文章から新しいプロンプトを作成します。
-          </p>
-        )}
-        {state.notice && <p class="pl-notice">{state.notice}</p>}
-        {state.error && (
-          <p class="pl-alert" role="alert">
-            {state.error}
-          </p>
-        )}
-      </EmptyState>
+          </div>
+          <p class="pl-drop-hint">ここにフォルダをドロップしても開けます。</p>
+        </section>
+        <Example />
+      </div>
     );
   }
 
-  function Card({ prompt, index }: { prompt: Prompt; index: number }) {
-    const done = copied.value === prompt.id;
+  function Preview({ prompt, inline = false }: { prompt: Prompt; inline?: boolean }) {
+    const done = copied.value === prompt;
     return (
-      <li class="pl-card" data-copied={done ? '' : undefined}>
-        <div class="pl-card-head">
-          <h3 class="pl-card-title">{prompt.title}</h3>
-          {index < 9 && (
-            <kbd class="pl-key" title={`${index + 1} キーでもコピーできます`} aria-hidden="true">
-              {index + 1}
-            </kbd>
-          )}
-        </div>
-        {prompt.summary ? (
-          <p class="pl-card-summary">{prompt.summary}</p>
-        ) : (
-          // 概要がなければ、本文の先頭で見分けられるようにする。
-          <p class="pl-card-body">{prompt.body}</p>
-        )}
-        {prompt.tags.length > 0 && (
-          <ul class="pl-card-tags" aria-label="タグ">
-            {prompt.tags.map((tag) => (
-              <li key={tag}>
-                <button
-                  type="button"
-                  class="pl-card-tag"
-                  aria-pressed={chosen.value.has(tag)}
-                  title={
-                    chosen.value.has(tag) ? `「${tag}」の絞り込みを外す` : `「${tag}」で絞り込む`
-                  }
-                  onClick={() => toggleTag(tag)}
-                >
-                  {tag}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div class="pl-card-actions">
+      <article class="pl-preview" id="pl-preview" aria-label={`${prompt.title}の本文`}>
+        <div class="pl-preview-head">
+          <span class="pl-caption">
+            <Icon name="file-text" />
+            本文
+          </span>
+          <Button variant="quiet" icon="pencil" onClick={() => openEditor(prompt)}>
+            編集
+          </Button>
           <Button
             variant="primary"
             icon={done ? 'check' : 'copy'}
             class="pl-copy"
-            aria-label={`「${prompt.title}」をコピー`}
             onClick={() => void copy(prompt)}
           >
-            {done ? 'コピーしました' : 'コピー'}
-          </Button>
-          <Button
-            variant="quiet"
-            icon="pencil"
-            aria-label={`「${prompt.title}」を編集`}
-            onClick={() => openEditor(prompt)}
-          >
-            編集
+            {done ? 'コピー済み' : '本文をコピー'}
           </Button>
         </div>
-      </li>
+        <div key={prompt.id} class="pl-paper tb-scroll">
+          {!inline && <h2>{prompt.title}</h2>}
+          <p>{prompt.body}</p>
+        </div>
+      </article>
+    );
+  }
+
+  function PromptList({ list }: { list: Prompt[] }) {
+    // 狭い画面では選んだ項目の直下で開閉する。広い画面では常に一覧内の1件を表示する。
+    const [compact, setCompact] = useState(narrow.matches);
+    const currentCard = useRef<HTMLLIElement>(null);
+    useLayoutEffect(() => {
+      const update = () => setCompact(narrow.matches);
+      narrow.addEventListener('change', update);
+      return () => narrow.removeEventListener('change', update);
+    }, []);
+    const preview =
+      list.find((item) => item.id === previewId.value) ?? (compact ? undefined : list[0]);
+    useLayoutEffect(() => {
+      // 前の長い本文が閉じても、いま開いた項目が画面の上に隠れないようにする。
+      if (compact) currentCard.current?.scrollIntoView({ block: 'start' });
+    }, [compact, preview?.id]);
+    return (
+      <div class="pl-workspace">
+        <ul class="pl-list" aria-label="プロンプト一覧">
+          {list.map((prompt, index) => {
+            const current = prompt === preview;
+            const done = prompt === copied.value;
+            const shortcut = index < 9 ? String(index + 1) : undefined;
+            return (
+              <li
+                key={prompt.id}
+                class="pl-card"
+                data-current={current || undefined}
+                ref={current ? currentCard : undefined}
+              >
+                <div class="pl-card-head">
+                  {shortcut && (
+                    <kbd class="pl-key" aria-hidden="true">
+                      {shortcut}
+                    </kbd>
+                  )}
+                  <button
+                    type="button"
+                    class="pl-select"
+                    aria-label={`「${prompt.title}」の本文`}
+                    aria-current={!compact && current ? 'true' : undefined}
+                    aria-expanded={compact ? current : undefined}
+                    aria-controls={current || !compact ? 'pl-preview' : undefined}
+                    onClick={() => (previewId.value = compact && current ? null : prompt.id)}
+                  >
+                    <strong>{prompt.title}</strong>
+                    <span>{prompt.summary || prompt.body}</span>
+                  </button>
+                  {compact && <Icon name={current ? 'chevron-up' : 'chevron-down'} />}
+                  <IconButton
+                    icon={done ? 'check' : 'copy'}
+                    label={`「${prompt.title}」をコピー`}
+                    class="pl-quick-copy"
+                    data-copied={done || undefined}
+                    aria-keyshortcuts={shortcut}
+                    onClick={() => void copy(prompt)}
+                  />
+                </div>
+                {prompt.tags.length > 0 && (
+                  <div class="pl-card-tags">
+                    {prompt.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={chosen.value.has(tag)}
+                        onClick={() => toggleTag(tag)}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {compact && current && <Preview prompt={prompt} inline />}
+              </li>
+            );
+          })}
+        </ul>
+        {!compact && preview && <Preview prompt={preview} />}
+      </div>
     );
   }
 
@@ -780,94 +888,93 @@ function create() {
   }
 
   function LibraryScreen() {
-    const all = prompts.value;
     const list = shown.value;
     const total = listed.value.length;
-    const hiddenCount = all.length - visible.value.length;
-    if (!all.length)
+    const hiddenCount = prompts.value.length - visible.value.length;
+    const filtered = chosen.value.size > 0;
+    const clearTags = () => (selected.value = new Set());
+    if (!prompts.value.length)
       return (
-        <EmptyState
-          icon="clipboard"
-          title="まだプロンプトがありません"
-          actions={
-            <Button variant="primary" icon="plus" onClick={() => openEditor()}>
-              新しいプロンプト
-            </Button>
-          }
-          note={`保存先：${opened.value?.folder.name ?? ''}／${LIBRARY_FILE}`}
-        >
-          <p>
-            よく使うプロンプトを登録しておけば、ここから即コピーできます。ホームへの文章貼り付けからも追加可能です。
-          </p>
-        </EmptyState>
+        <div class="pl-welcome">
+          <section class="pl-intro">
+            <h2>
+              最初のプロンプトを
+              <br />
+              追加しましょう。
+            </h2>
+            <p>
+              タイトルと本文だけで登録できます。
+              <br />
+              あとから概要やタグを付けて整理できます。
+            </p>
+            <div class="pl-intro-actions">
+              <Button variant="primary" size="large" icon="plus" onClick={() => openEditor()}>
+                新しいプロンプト
+              </Button>
+              <Button variant="quiet" icon="file" onClick={() => void importFile()}>
+                JSONをインポート
+              </Button>
+            </div>
+          </section>
+          <Example canAdd />
+        </div>
       );
     return (
       <div class="pl-main">
+        <div class="pl-toolbar">
+          <h2>{arranging.value ? '並び替え・表示' : 'プロンプト'}</h2>
+          <p class="pl-count" aria-live="polite">
+            {filtered ? `${total}件中 ${list.length}件` : `${total}件`}
+            {!arranging.value && hiddenCount > 0 && <span>非表示 {hiddenCount}件</span>}
+          </p>
+          {!arranging.value && list.length > 0 && (
+            <p class="pl-keys">
+              <Icon name="keyboard" />
+              数字キー <kbd>1</kbd>
+              {list.length > 1 && (
+                <>
+                  〜<kbd>{Math.min(list.length, 9)}</kbd>
+                </>
+              )}
+              で本文をコピー
+            </p>
+          )}
+          {arranging.value ? (
+            <Button variant="primary" icon="check" onClick={() => (arranging.value = false)}>
+              完了
+            </Button>
+          ) : (
+            <Button variant="quiet" icon="sliders" onClick={() => (arranging.value = true)}>
+              並び替え・表示
+            </Button>
+          )}
+        </div>
         {tags.value.length > 0 && (
-          <div class="pl-filter" role="group" aria-label="タグで絞り込む">
-            <span class="pl-filter-label">
-              <Icon name="tag" />
-              タグ
-            </span>
-            <div class="pl-tags">
-              {tags.value.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  class="tb-chip pl-tag"
-                  aria-pressed={chosen.value.has(tag)}
-                  onClick={() => toggleTag(tag)}
-                >
-                  {chosen.value.has(tag) && <Icon name="check" />}
-                  {tag}
-                </button>
-              ))}
-            </div>
-            {chosen.value.size > 0 && (
-              <Button variant="quiet" size="small" onClick={() => (selected.value = new Set())}>
-                絞り込みを解除
-              </Button>
-            )}
+          <div class="pl-tags" role="group" aria-label="タグで絞り込む">
+            <button type="button" class="tb-chip" aria-pressed={!filtered} onClick={clearTags}>
+              すべて
+            </button>
+            {tags.value.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                class="tb-chip pl-tag"
+                aria-pressed={chosen.value.has(tag)}
+                onClick={() => toggleTag(tag)}
+              >
+                {chosen.value.has(tag) && <Icon name="check" />}
+                {tag}
+              </button>
+            ))}
           </div>
         )}
-        {arranging.value ? (
+        {arranging.value && (
           <div class="pl-arrange-bar">
             <p class="pl-arrange-note">
-              ドラッグや ↑↓ で並べ替え、「表示 / 非表示」を切り替えられます（変更は即時保存）。
+              ドラッグか矢印で並べ替えられます。並び順と表示の変更はすぐに保存されます。
             </p>
-            <div class="pl-arrange-actions">
-              <Button variant="quiet" size="small" onClick={() => void arrangeByTitle()}>
-                タイトル順に並べ直す
-              </Button>
-              <Button
-                variant="primary"
-                size="small"
-                icon="check"
-                onClick={() => (arranging.value = false)}
-              >
-                完了
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div class="pl-count-row">
-            <p class="pl-count" aria-live="polite">
-              {chosen.value.size === 0 ? `${total}件` : `${total}件中 ${list.length}件`}
-              {hiddenCount > 0 && `（非表示 ${hiddenCount}件）`}
-            </p>
-            {list.length > 0 && (
-              <p class="pl-keys">
-                数字キー <kbd>1</kbd>〜<kbd>{Math.min(list.length, 9)}</kbd> でもコピーできます
-              </p>
-            )}
-            <Button
-              variant="quiet"
-              size="small"
-              icon="sliders"
-              class="pl-arrange-open"
-              onClick={() => (arranging.value = true)}
-            >
-              並び替え・表示
+            <Button variant="quiet" size="small" onClick={() => void arrangeByTitle()}>
+              全件をタイトル順に並べ直す
             </Button>
           </div>
         )}
@@ -879,18 +986,24 @@ function create() {
               ))}
             </ul>
           ) : (
-            <ul class="pl-list">
-              {list.map((prompt, index) => (
-                <Card key={prompt.id} prompt={prompt} index={index} />
-              ))}
-            </ul>
+            <PromptList list={list} />
           )
         ) : (
-          <p class="pl-empty">
-            {total === 0
-              ? 'すべて非表示になっています。「並び替え・表示」から戻せます。'
-              : '選んだタグをすべて含むプロンプトはありません。'}
-          </p>
+          <div class="pl-empty">
+            {total === 0 ? (
+              <>
+                <p>すべてのプロンプトが非表示です。</p>
+                <Button icon="eye" onClick={() => (arranging.value = true)}>
+                  表示するプロンプトを選ぶ
+                </Button>
+              </>
+            ) : (
+              <>
+                <p>選んだタグをすべて含むプロンプトはありません。</p>
+                <Button onClick={clearTags}>絞り込みを解除</Button>
+              </>
+            )}
+          </div>
         )}
       </div>
     );
@@ -937,7 +1050,7 @@ function create() {
         {current && (
           <form
             id="pl-form"
-            class="pl-form"
+            class="pl-form tb-scroll"
             aria-busy={busy.value || undefined}
             onSubmit={(event) => {
               event.preventDefault();
@@ -950,78 +1063,86 @@ function create() {
               }
             }}
           >
-            <Field label="タイトル">
-              <input
-                id="pl-title"
-                class="tb-input"
-                autocomplete="off"
-                value={current.title}
-                onInput={(event) => editDraft({ title: (event.target as HTMLInputElement).value })}
-              />
-            </Field>
-            <Field label="概要" hint="空欄のときは本文の先頭を表示します。">
-              <textarea
-                class="tb-input pl-summary"
-                rows={2}
-                placeholder="例：会議のメモを箇条書きに要約する"
-                value={current.summary}
-                onInput={(event) =>
-                  editDraft({ summary: (event.target as HTMLTextAreaElement).value })
-                }
-              />
-            </Field>
-            <Field label="本文" hint={`${modKey}+Enter で${verb}します。`}>
-              <textarea
-                id="pl-body"
-                class="tb-input pl-body"
-                rows={10}
-                spellcheck={false}
-                value={current.body}
-                onInput={(event) =>
-                  editDraft({ body: (event.target as HTMLTextAreaElement).value })
-                }
-              />
-            </Field>
-            <Field label="タグ" hint="空白・カンマ・読点で区切ります。">
-              <input
-                class="tb-input"
-                autocomplete="off"
-                placeholder="例：要約 文章"
-                value={current.tags}
-                onInput={(event) => editDraft({ tags: (event.target as HTMLInputElement).value })}
-              />
-            </Field>
-            {choices.length > 0 && (
-              <div class="pl-tag-choices" role="group" aria-label="使っているタグから選ぶ">
-                {choices.map((tag) => {
-                  const on = picked.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      class="tb-chip pl-tag"
-                      aria-pressed={on}
-                      onClick={() => {
-                        const next = parseTags(current.tags);
-                        const at = next.indexOf(tag);
-                        if (at === -1) next.push(tag);
-                        else next.splice(at, 1);
-                        editDraft({ tags: formatTags(next) });
-                      }}
-                    >
-                      {on && <Icon name="check" />}
-                      {tag}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {current.error && (
-              <p class="pl-alert" role="alert">
-                {current.error}
-              </p>
-            )}
+            <div class="pl-content">
+              <Field label="タイトル">
+                <input
+                  id="pl-title"
+                  class="tb-input"
+                  autocomplete="off"
+                  placeholder="例：会議メモを議事録にする"
+                  value={current.title}
+                  onInput={(event) =>
+                    editDraft({ title: (event.target as HTMLInputElement).value })
+                  }
+                />
+              </Field>
+              <Field label="本文" hint={`${modKey}+Enter で${verb}します。`}>
+                <textarea
+                  id="pl-body"
+                  class="tb-input pl-body"
+                  rows={12}
+                  placeholder="AI チャットに貼り付ける指示を入力"
+                  spellcheck={false}
+                  value={current.body}
+                  onInput={(event) =>
+                    editDraft({ body: (event.target as HTMLTextAreaElement).value })
+                  }
+                />
+              </Field>
+            </div>
+            <div class="pl-details">
+              <Field label="概要（任意）" hint="空欄のときは本文の先頭を表示します。">
+                <textarea
+                  class="tb-input pl-summary"
+                  rows={3}
+                  placeholder="例：決定事項と次の作業を整理する"
+                  value={current.summary}
+                  onInput={(event) =>
+                    editDraft({ summary: (event.target as HTMLTextAreaElement).value })
+                  }
+                />
+              </Field>
+              <Field label="タグ（任意）" hint="空白・カンマ・読点で区切ります。">
+                <input
+                  class="tb-input"
+                  autocomplete="off"
+                  placeholder="例：要約 文章"
+                  value={current.tags}
+                  onInput={(event) => editDraft({ tags: (event.target as HTMLInputElement).value })}
+                />
+              </Field>
+              {choices.length > 0 && (
+                <div class="pl-tag-choices" role="group" aria-label="使っているタグから選ぶ">
+                  {choices.map((tag) => {
+                    const on = picked.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        class="tb-chip pl-tag"
+                        aria-pressed={on}
+                        onClick={() => {
+                          const next = parseTags(current.tags);
+                          const at = next.indexOf(tag);
+                          if (at === -1) next.push(tag);
+                          else next.splice(at, 1);
+                          editDraft({ tags: formatTags(next) });
+                        }}
+                      >
+                        {on && <Icon name="check" />}
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </form>
+        )}
+        {current?.error && (
+          <p class="pl-alert" role="alert">
+            {current.error}
+          </p>
         )}
       </Dialog>
     );
@@ -1040,6 +1161,14 @@ function create() {
     }, [active]);
     const state = screen.value;
     const open = opened.value;
+    const drop = useDropZone<HTMLDivElement>({
+      enabled: () => active && supported && state.kind === 'start',
+      label: () => 'ここに保存先のフォルダを置く',
+      onDrop: ({ folder }) => {
+        if (folder) void receive('use-folder', { kind: 'folder', folder });
+        else toast('保存先のフォルダを1つだけ置いてください。', { tone: 'error' });
+      },
+    });
     return (
       <ToolFrame
         actions={
@@ -1049,7 +1178,12 @@ function create() {
               <Menu
                 label="保存先のフォルダ・エクスポート・インポート"
                 icon="folder"
-                text={<span class="pl-folder-name">{open.folder.name}</span>}
+                text={
+                  <>
+                    <span class="tb-sr">保存先のフォルダと読み書きのメニュー</span>
+                    <span class="pl-folder-name">{open.folder.name}</span>
+                  </>
+                }
                 buttonClass="pl-folder"
               >
                 <MenuLabel>保存先</MenuLabel>
@@ -1071,14 +1205,22 @@ function create() {
                   インポート（JSON から読み込む）
                 </MenuItem>
               </Menu>
-              <Button variant="primary" icon="plus" onClick={() => openEditor()}>
-                <span class="pl-new-label">新しいプロンプト</span>
-              </Button>
+              {prompts.value.length > 0 && (
+                <Button
+                  variant="primary"
+                  icon="plus"
+                  class="pl-new"
+                  aria-label="新しいプロンプト"
+                  onClick={() => openEditor()}
+                >
+                  <span class="pl-new-label">新しいプロンプト</span>
+                </Button>
+              )}
             </>
           )
         }
       >
-        <div class="pl tb-scroll">
+        <div ref={drop} class="pl tb-scroll">
           {state.kind === 'start' && <StartScreen state={state} />}
           {state.kind === 'library' && <LibraryScreen />}
         </div>
@@ -1088,54 +1230,43 @@ function create() {
     );
   }
 
-  return {
-    View,
-    status,
-    async receive(intent: string, input: Incoming) {
-      if (intent === 'new-from-text' && input.kind === 'text') {
-        if (draft.value) {
-          toast('編集中のプロンプトがあります。保存するか閉じてから、もう一度渡してください。', {
-            tone: 'error',
-          });
-          return;
-        }
-        if (screen.value.kind === 'library') openEditor(undefined, input.text);
-        else pending.value = input.text;
+  async function receive(intent: string, input: Incoming) {
+    if (intent === 'new-from-text' && input.kind === 'text') {
+      if (draft.value) {
+        toast('編集中のプロンプトがあります。保存するか閉じてから、もう一度渡してください。', {
+          tone: 'error',
+        });
         return;
       }
-      if (intent === 'use-folder' && input.kind === 'folder') {
-        if (draft.value) {
-          toast('編集中のプロンプトがあります。保存するか閉じてから、フォルダを置いてください。', {
-            tone: 'error',
-          });
-          return;
-        }
-        const folder = input.folder;
-        // 置いたフォルダへの書き込みは、ボタンを押して許可してもらう（置いただけでは許可を求められない）。
-        const granted = await folder
-          .queryPermission({ mode: 'readwrite' })
-          .then((state) => state === 'granted')
-          .catch(() => false);
-        if (granted) {
+      if (screen.value.kind === 'library') openEditor(undefined, { body: input.text });
+      else pending.value = input.text;
+      return;
+    }
+    if (intent === 'use-folder' && input.kind === 'folder') {
+      if (draft.value) {
+        toast('編集中のプロンプトがあります。保存するか閉じてから、フォルダを置いてください。', {
+          tone: 'error',
+        });
+        return;
+      }
+      const folder = input.folder;
+      try {
+        if (await ensureWritable(folder)) {
           await openFolder(folder);
           return;
         }
-        try {
-          if (await ensureWritable(folder)) {
-            await openFolder(folder);
-            return;
-          }
-        } catch {
-          // 利用者の操作の直後でないと許可を求められない。下のボタンから求める。
-        }
-        showStart({
-          retry: folder,
-          retryLabel: `「${folder.name}」を保存先にする`,
-          notice: `フォルダ「${folder.name}」にプロンプトを保存するには、書き込みの許可が必要です。ボタンを押して許可してください。`,
-        });
+      } catch {
+        // 利用者の操作の直後でないと許可を求められない。下のボタンから求める。
       }
-    },
-  };
+      showStart({
+        retry: folder,
+        retryLabel: `「${folder.name}」を保存先にする`,
+        notice: `フォルダ「${folder.name}」にプロンプトを保存するには、書き込みの許可が必要です。ボタンを押して許可してください。`,
+      });
+    }
+  }
+
+  return { View, status, receive };
 }
 
 export const promptLibrary: ToolDefinition = {

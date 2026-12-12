@@ -20,7 +20,6 @@ import {
   Button,
   confirmAction,
   Dialog,
-  EmptyState,
   Field,
   IconButton,
   Menu,
@@ -45,13 +44,14 @@ import {
   type PreviewZoom,
 } from './preview';
 import { SessionStore } from './session-store';
+import { Start } from './Start';
 import icon from './icon.png';
 import './style.css';
 
 /** この大きさを超える PDF は読み込まない（ブラウザーのメモリーを使い切らないため）。 */
 const MAX_FILE_SIZE = 150 * 1024 * 1024;
 /** ページ一覧の見本の長い辺（CSS px）。 */
-const THUMBNAIL_SIDE = 110;
+const THUMBNAIL_SIDE = 192;
 
 interface Source {
   doc: PdfDocumentObject;
@@ -118,8 +118,8 @@ function PageJump({
   useEffect(() => {
     setDraft(String(current));
   }, [current]);
-  const commit = () => {
-    const target = parsePageNumber(draft, total);
+  const commit = (value: string) => {
+    const target = parsePageNumber(value, total);
     if (target !== null) {
       setDraft(String(target));
       if (target !== current) onJump(target);
@@ -139,15 +139,12 @@ function PageJump({
         value={draft}
         onFocus={(event) => event.currentTarget.select()}
         onInput={(event) => setDraft(event.currentTarget.value)}
-        onBlur={commit}
+        onBlur={(event) => commit(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
+          if (event.isComposing) return;
+          if (event.key === 'Enter' || event.key === 'Escape') {
             event.preventDefault();
-            commit();
-            event.currentTarget.blur();
-          } else if (event.key === 'Escape') {
-            event.preventDefault();
-            setDraft(String(current));
+            if (event.key === 'Escape') event.currentTarget.value = String(current);
             event.currentTarget.blur();
           }
         }}
@@ -166,7 +163,9 @@ function create() {
   const sources = new Map<string, Source>();
   const session = new SessionStore();
   const filename = signal('');
-  const zoom = signal<PreviewZoom>(100);
+  const zoom = signal<PreviewZoom>('fit');
+  const layout = signal<'preview' | 'organize'>('preview');
+  const stageWidth = signal(0);
   const busy = signal(false);
   const recovery = signal<'none' | 'saving' | 'saved' | 'error'>('none');
   const inspecting = signal(false);
@@ -179,6 +178,8 @@ function create() {
     | { pageId: string; state: 'done'; result: Inspection }
     | null
   >(null);
+  /** ⌘/Ctrl・Shift を押して一覧で選び足したページ。2ページ以上のときだけ持ち、選択中のページを含む。 */
+  const picked = signal<ReadonlySet<string>>(new Set());
   /** 要素の一覧で選んだ要素（取り除く対象）。 */
   const chosen = signal<ReadonlySet<number>>(new Set());
   /** プレビューまたは一覧でホバー中の要素番号。 */
@@ -334,8 +335,10 @@ function create() {
       sourceIndex: page.index,
       rotation: ((page.rotation * 90) % 360) as EditorPage['rotation'],
     }));
-    if (editor.pages.length) editor.append(added);
-    else {
+    if (editor.pages.length) {
+      editor.append(added);
+      clearPageSelectionState();
+    } else {
       editor.open(added);
       filename.value = name;
     }
@@ -387,14 +390,12 @@ function create() {
       sources.clear();
       editor.open([]);
       filename.value = '';
-      zoom.value = 100;
+      zoom.value = 'fit';
+      layout.value = 'preview';
       recovery.value = 'none';
       inspection.value = null;
       inspecting.value = false;
-      chosen.value = new Set();
-      hoveredElement.value = undefined;
-      elementFilter.value = 'all';
-      imageIndex.value = undefined;
+      clearPageSelectionState();
       thumbnails.forEach((url) => URL.revokeObjectURL(url));
       thumbnails.clear();
       thumbnailJobs.clear();
@@ -405,14 +406,25 @@ function create() {
 
   // ── ページの操作 ──
 
-  function clearPageSelectionState() {
+  /** 回転・削除の対象。複数選択していればそのページ（並び順）、なければ選択中のページ。 */
+  function targets() {
+    const set = picked.value;
+    return set.size > 1
+      ? editor.pages.filter((page) => set.has(page.id)).map((page) => page.id)
+      : [editor.selectedId];
+  }
+
+  function clearPageSelectionState(samePage = false) {
+    picked.value = new Set();
     chosen.value = new Set();
     hoveredElement.value = undefined;
+    if (samePage) return;
     elementFilter.value = 'all';
     imageIndex.value = undefined;
   }
 
   function select(id: string, { scroll = true } = {}) {
+    picked.value = new Set();
     if (id === editor.selectedId) {
       if (scroll) scrollRequest.value++;
       return;
@@ -420,6 +432,29 @@ function create() {
     editor.select(id);
     clearPageSelectionState();
     changed({ scroll });
+  }
+
+  /** 一覧で ⌘/Ctrl を押して1ページずつ、Shift を押して選択中のページからの範囲を選ぶ。 */
+  function pick(id: string, { range = false } = {}) {
+    const ids = editor.pages.map((page) => page.id);
+    let next: Set<string>;
+    let current = id;
+    if (range) {
+      const [start, end] = [editor.selectedIndex, ids.indexOf(id)].sort((a, b) => a - b);
+      next = new Set(ids.slice(start, end! + 1));
+      // 範囲の起点を保ち、続けて Shift で選び直せるようにする。
+      current = editor.selectedId;
+    } else {
+      next = new Set(picked.value.size ? picked.value : [editor.selectedId]);
+      if (!next.has(id)) next.add(id);
+      else if (next.size > 1) {
+        next.delete(id);
+        if (id === editor.selectedId) current = ids.find((item) => next.has(item))!;
+        else current = editor.selectedId;
+      }
+    }
+    select(current);
+    picked.value = next.size > 1 ? next : new Set();
   }
 
   /** 前後のページを選ぶ。一覧にフォーカスがあれば、選んだページへ移す。 */
@@ -442,32 +477,43 @@ function create() {
   }
 
   const edit = (operation: () => boolean, { scroll = true } = {}) => {
+    const previousId = editor.selectedId;
     if (busy.value || !operation()) return false;
-    chosen.value = new Set();
-    hoveredElement.value = undefined;
+    clearPageSelectionState(previousId === editor.selectedId);
     changed({ scroll });
     return true;
   };
-  const rotateLeft = (id?: string) => edit(() => editor.rotate(-90, id), { scroll: false });
-  const rotateRight = (id?: string) => edit(() => editor.rotate(90, id), { scroll: false });
-  const removePage = (id?: string) => {
-    const targetId = id ?? editor.selectedId;
-    const pageIndex = editor.pages.findIndex((item) => item.id === targetId);
+  /** 回転してもページの並びは変わらないため、複数選択を残す。 */
+  const rotate = (direction: 90 | -90, ids = targets()) => {
+    const kept = picked.value;
+    const done = edit(() => editor.rotate(direction, ids), { scroll: false });
+    if (done) picked.value = kept;
+    return done;
+  };
+  const rotateLeft = (ids?: string[]) => rotate(-90, ids);
+  const rotateRight = (ids?: string[]) => rotate(90, ids);
+  const removePages = (ids = targets()) => {
+    const pageIndex = editor.pages.findIndex((item) => ids.includes(item.id));
     if (pageIndex < 0) return false;
-    if (!edit(() => editor.remove(targetId), { scroll: false })) return false;
+    if (!edit(() => editor.remove(ids), { scroll: false })) return false;
     const removed = JSON.stringify(editor.pages);
-    toast(`${pageIndex + 1}ページ目を削除しました。`, {
-      action: {
-        label: '元に戻す',
-        run: () => {
-          if (JSON.stringify(editor.pages) === removed) undo();
-          else
-            toast(
-              `削除した後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で戻してください。`,
-            );
+    toast(
+      ids.length > 1
+        ? `${ids.length}ページを削除しました。`
+        : `${pageIndex + 1}ページ目を削除しました。`,
+      {
+        action: {
+          label: '元に戻す',
+          run: () => {
+            if (JSON.stringify(editor.pages) === removed) undo();
+            else
+              toast(
+                `削除した後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で戻してください。`,
+              );
+          },
         },
       },
-    });
+    );
     return true;
   };
   const undo = () => edit(() => editor.undo());
@@ -476,18 +522,16 @@ function create() {
   // ── 倍率 ──
 
   function effectiveZoom() {
-    const element = stage.element?.querySelector<HTMLElement>(
-      `[data-preview-page="${editor.selectedId}"] .pe-paper`,
-    );
     const page = editor.selected;
     if (zoom.value !== 'fit') return zoom.value;
-    return element && page ? (element.clientWidth / ((size(page).width * 96) / 72)) * 100 : 100;
+    return page
+      ? (stageWidth.value / previewWidth(size(page).width, stageWidth.value, 100)) * 100
+      : 100;
   }
 
-  function setZoom(value: PreviewZoom) {
-    if (busy.value || !editor.pages.length || value === zoom.value) return;
+  function rememberPreviewPosition() {
     const paper = stage.element?.querySelector<HTMLElement>(
-      `[data-preview-page="${editor.selectedId}"] .pe-paper`,
+      `[data-preview-page="${editor.selectedId}"]`,
     );
     if (paper && stage.element) {
       const bounds = paper.getBoundingClientRect();
@@ -499,6 +543,11 @@ function create() {
         x: (centerX - bounds.left) / bounds.width,
       };
     }
+  }
+
+  function setZoom(value: PreviewZoom) {
+    if (busy.value || !editor.pages.length || value === zoom.value) return;
+    rememberPreviewPosition();
     zoom.value = value;
     rememberSession();
   }
@@ -527,6 +576,7 @@ function create() {
   }
 
   function toggleInspector(open = !inspecting.value) {
+    if (open) layout.value = 'preview';
     inspecting.value = open;
     hoveredElement.value = undefined;
     if (open) void loadInspection();
@@ -563,8 +613,7 @@ function create() {
         sourceIndex: 0,
         rotation: page.rotation,
       });
-      chosen.value = new Set();
-      hoveredElement.value = undefined;
+      clearPageSelectionState();
       changed({ scroll: false });
       // 知らせを出している間にほかの編集をしたら、その編集を取り消さない。
       const removed = JSON.stringify(editor.pages);
@@ -643,26 +692,38 @@ function create() {
   // ── キーボード ──
 
   function onKeyDown(event: KeyboardEvent) {
-    if (busy.value || isEditable(event.target) || !editor.pages.length) return;
+    if (busy.value || event.isComposing || !editor.pages.length) return;
+    if (event.key === 'Escape' && inspecting.value && !event.defaultPrevented) {
+      toggleInspector(false);
+      return;
+    }
+    if (event.key === 'Escape' && picked.value.size && !event.defaultPrevented) {
+      picked.value = new Set();
+      return;
+    }
+    const choice =
+      event.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(event.target.type);
+    if (!choice && isEditable(event.target)) return;
     if (hasMod(event) && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       undo();
       return;
     }
-    if (event.key === 'Escape' && inspecting.value) {
-      toggleInspector(false);
-      return;
-    }
-    if (!(event.target as Element).closest?.('.pe-rail-list')) return;
+    const rail = (event.target as Element).closest?.('.pe-rail-list');
+    if (!rail) return;
     if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    // 左のページ一覧では、縦並び・横並びのどちらでも矢印キーで前後のページを選ぶ。
-    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key];
+    // 一覧では上下で同じ列へ移動する。列数は画面幅に合わせたグリッドの実測値を使う。
+    const columns =
+      layout.value === 'organize'
+        ? getComputedStyle(rail).gridTemplateColumns.split(' ').length
+        : 1;
+    const step = { ArrowUp: -columns, ArrowLeft: -1, ArrowDown: columns, ArrowRight: 1 }[event.key];
     if (step) {
       event.preventDefault();
       selectAdjacent(step);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      removePage();
+      removePages();
       queueMicrotask(() =>
         document
           .querySelector<HTMLElement>(`[data-page="${editor.selectedId}"]`)
@@ -816,7 +877,7 @@ function create() {
       };
     }, [key]);
     const dims = size(page);
-    const selected = page.id === editor.selectedId;
+    const selected = picked.value.size ? picked.value.has(page.id) : page.id === editor.selectedId;
     const source = sources.get(page.sourceId)!;
     const off = busy.value;
     const isDragging = draggingId.value === page.id;
@@ -824,14 +885,11 @@ function create() {
 
     const computeDropPosition = (event: DragEvent): 'before' | 'after' => {
       const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      const horizontal = window.matchMedia('(max-width: 900px)').matches;
-      return horizontal
-        ? event.clientX < rect.left + rect.width / 2
-          ? 'before'
-          : 'after'
-        : event.clientY < rect.top + rect.height / 2
-          ? 'before'
-          : 'after';
+      const before =
+        layout.value === 'organize'
+          ? event.clientX < rect.left + rect.width / 2
+          : event.clientY < rect.top + rect.height / 2;
+      return before ? 'before' : 'after';
     };
 
     return (
@@ -883,10 +941,13 @@ function create() {
           data-page={page.id}
           aria-pressed={selected}
           aria-label={`${index + 1}ページ目`}
-          title={`${source.name} の ${page.sourceIndex + 1}ページ目（ドラッグで並べ替え）`}
+          title={`${source.name} の ${page.sourceIndex + 1}ページ目（ドラッグで並べ替え、${modKey}・Shift を押しながらクリックで複数選択）`}
+          onDblClick={() => (layout.value = 'preview')}
           disabled={off}
           onClick={(event) => {
-            select(page.id);
+            if (event.shiftKey) pick(page.id, { range: true });
+            else if (hasMod(event)) pick(page.id);
+            else select(page.id);
             (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
           }}
         >
@@ -914,26 +975,22 @@ function create() {
             </span>
           )}
           <div class="pe-thumb-actions">
-            <button
-              type="button"
-              class="pe-mini-btn"
-              aria-label={`${index + 1}ページ目を右に90度回転`}
-              title="右に90度回転"
+            <IconButton
+              size="small"
+              icon="rotate-cw"
+              label={`${index + 1}ページ目を右に90度回転`}
               disabled={off}
-              onClick={() => rotateRight(page.id)}
-            >
-              <Icon name="rotate-cw" />
-            </button>
-            <button
-              type="button"
-              class="pe-mini-btn pe-mini-btn-danger"
-              aria-label={`${index + 1}ページ目を削除`}
+              onClick={() => rotateRight([page.id])}
+            />
+            <IconButton
+              size="small"
+              icon="trash"
+              variant="danger"
+              label={`${index + 1}ページ目を削除`}
               title={total < 2 ? '最後の1ページは削除できません' : 'このページを削除'}
               disabled={off || total < 2}
-              onClick={() => removePage(page.id)}
-            >
-              <Icon name="trash" />
-            </button>
+              onClick={() => removePages([page.id])}
+            />
           </div>
         </div>
       </div>
@@ -945,6 +1002,7 @@ function create() {
     const index = editor.selectedIndex;
     const off = busy.value;
     const multiSource = new Set(list.map((item) => item.sourceId)).size > 1;
+    const organizing = layout.value === 'organize';
     const selectedRef = useRef<HTMLDivElement>(null);
     // 選んだページが一覧の外にあれば、一覧の中だけを動かして見せる（画面全体は動かさない）。
     useLayoutEffect(() => {
@@ -958,24 +1016,32 @@ function create() {
       else if (bounds.bottom > box.bottom) rail.scrollTop += bounds.bottom - box.bottom + 8;
       if (bounds.left < box.left) rail.scrollLeft += bounds.left - box.left - 8;
       else if (bounds.right > box.right) rail.scrollLeft += bounds.right - box.right + 8;
-    }, [editor.selectedId, revision.value]);
+    }, [editor.selectedId, revision.value, organizing, inspecting.value]);
     return (
       <nav class="pe-rail" aria-label="ページ一覧">
         <div class="pe-rail-head">
           <div class="pe-rail-title">
-            <span>ページ一覧</span>
-            <span class="pe-rail-count">{list.length}</span>
+            {organizing ? 'すべてのページ' : 'ページ'}
+            <span class="tb-badge">{list.length}</span>
           </div>
+          {organizing && (
+            <span class="pe-rail-hint">
+              {picked.value.size
+                ? `${picked.value.size}ページを選択中 · Esc で解除`
+                : `ドラッグで並べ替え · ${modKey}・Shift+クリックで複数選択 · ダブルクリックでプレビュー`}
+            </span>
+          )}
           <div class="pe-rail-reorder" role="group" aria-label="選択中ページの順番を変更">
+            {organizing && <span>{index + 1}ページ目を移動</span>}
             <IconButton
-              icon="arrow-up"
+              icon={organizing ? 'arrow-left' : 'arrow-up'}
               size="small"
               label="選択中ページを1つ前へ並べ替え"
               disabled={off || index <= 0}
               onClick={() => move(editor.selectedId, index - 1)}
             />
             <IconButton
-              icon="arrow-down"
+              icon={organizing ? 'arrow-right' : 'arrow-down'}
               size="small"
               label="選択中ページを1つ後ろへ並べ替え"
               disabled={off || index >= list.length - 1}
@@ -993,19 +1059,6 @@ function create() {
               multiSource={multiSource}
             />
           ))}
-        </div>
-        <div class="pe-rail-foot">
-          <Button
-            icon="plus"
-            size="small"
-            class="pe-rail-add"
-            disabled={off}
-            onClick={() => void chooseFiles()}
-            title="別の PDF を末尾に結合します"
-          >
-            PDFを追加
-          </Button>
-          <p class="pe-rail-hint">ドラッグで並べ替え・Delete で削除</p>
         </div>
       </nav>
     );
@@ -1112,7 +1165,6 @@ function create() {
         <div class="pe-page-meta">
           <div class="pe-page-info">
             <span class="pe-page-label">{index + 1}ページ目</span>
-            {selected && <span class="pe-page-selected-badge">選択中</span>}
             <span class="pe-page-dims">
               {Math.round((dims.width * 25.4) / 72)} × {Math.round((dims.height * 25.4) / 72)} mm
             </span>
@@ -1133,14 +1185,14 @@ function create() {
               size="small"
               label={`${index + 1}ページ目を左に90度回転`}
               disabled={off}
-              onClick={() => rotateLeft(page.id)}
+              onClick={() => rotateLeft([page.id])}
             />
             <IconButton
               icon="rotate-cw"
               size="small"
               label={`${index + 1}ページ目を右に90度回転`}
               disabled={off}
-              onClick={() => rotateRight(page.id)}
+              onClick={() => rotateRight([page.id])}
             />
             <IconButton
               icon="trash"
@@ -1148,7 +1200,7 @@ function create() {
               variant="danger"
               label={`${index + 1}ページ目を削除`}
               disabled={off || total < 2}
-              onClick={() => removePage(page.id)}
+              onClick={() => removePages([page.id])}
             />
           </div>
         </div>
@@ -1206,17 +1258,20 @@ function create() {
     const list = pages();
     const multiSource = new Set(list.map((item) => item.sourceId)).size > 1;
     const ref = useRef<HTMLDivElement>(null);
-    const [available, setAvailable] = useState(0);
+    const available = stageWidth.value;
     const frame = useRef(0);
     useLayoutEffect(() => {
       stage.element = ref.current;
       const element = ref.current;
       if (!element) return;
       const measure = () => {
+        if (!element.clientWidth) return;
         const style = getComputedStyle(element);
-        setAvailable(
-          element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-        );
+        const width =
+          element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (width <= 0 || width === stageWidth.value) return;
+        if (zoom.value === 'fit' && stageWidth.value > 0) rememberPreviewPosition();
+        stageWidth.value = width;
       };
       measure();
       // スクロールバーの出入りで領域が変わるため、同じ通知内で寸法を変えない。
@@ -1229,7 +1284,12 @@ function create() {
       return () => {
         observer.disconnect();
         cancelAnimationFrame(pending);
-        if (stage.element === element) stage.element = null;
+        cancelAnimationFrame(frame.current);
+        if (stage.element === element) {
+          stage.element = null;
+          stageWidth.value = 0;
+          zoomAnchor = null;
+        }
       };
     }, []);
     // 選んだページの上端へ動かす。
@@ -1252,7 +1312,7 @@ function create() {
       const anchor = zoomAnchor;
       zoomAnchor = null;
       const paper = anchor
-        ? element?.querySelector<HTMLElement>(`[data-preview-page="${anchor.id}"] .pe-paper`)
+        ? element?.querySelector<HTMLElement>(`[data-preview-page="${anchor.id}"]`)
         : null;
       if (!element || !anchor || !paper) return;
       const bounds = paper.getBoundingClientRect();
@@ -1281,31 +1341,29 @@ function create() {
 
     const marks = highlights.value;
     return (
-      <div class="pe-stage-wrap">
-        <div
-          class="pe-stage tb-scroll"
-          ref={ref}
-          onScroll={() => {
-            if (frame.current) return;
-            frame.current = requestAnimationFrame(() => {
-              frame.current = 0;
-              syncSelection();
-            });
-          }}
-        >
-          {available > 0 &&
-            list.map((page, index) => (
-              <PreviewPage
-                key={page.id}
-                page={page}
-                index={index}
-                total={list.length}
-                width={previewWidth(size(page).width, available, zoom.value)}
-                highlights={page.id === editor.selectedId ? marks : []}
-                multiSource={multiSource}
-              />
-            ))}
-        </div>
+      <div
+        class="pe-stage tb-scroll"
+        ref={ref}
+        onScroll={() => {
+          if (frame.current) return;
+          frame.current = requestAnimationFrame(() => {
+            frame.current = 0;
+            syncSelection();
+          });
+        }}
+      >
+        {available > 0 &&
+          list.map((page, index) => (
+            <PreviewPage
+              key={page.id}
+              page={page}
+              index={index}
+              total={list.length}
+              width={previewWidth(size(page).width, available, zoom.value)}
+              highlights={page.id === editor.selectedId ? marks : []}
+              multiSource={multiSource}
+            />
+          ))}
       </div>
     );
   }
@@ -1315,137 +1373,174 @@ function create() {
     const index = editor.selectedIndex;
     const count = editor.pages.length;
     const off = busy.value;
+    const organizing = layout.value === 'organize';
     const percent = effectiveZoom();
+    const several = picked.value.size;
     return (
-      <div class="pe-toolbar" role="toolbar" aria-label="ページの操作">
-        <div class="pe-tool-group pe-tool-edit">
-          <span
-            class="pe-target-pill"
-            title={`いま操作の対象になっているページ（${index + 1}ページ目）`}
-          >
-            {index + 1}ページ目
-          </span>
-          <div class="pe-btn-pair" role="group" aria-label="回転">
-            <Button
-              size="small"
-              icon="rotate-ccw"
-              disabled={off}
-              onClick={() => rotateLeft()}
-              title="選択中のページを左に90度回す"
-            >
-              <span class="pe-btn-label">左回転</span>
-            </Button>
-            <Button
-              size="small"
-              icon="rotate-cw"
-              disabled={off}
-              onClick={() => rotateRight()}
-              title="選択中のページを右に90度回す"
-            >
-              <span class="pe-btn-label">右回転</span>
-            </Button>
-          </div>
+      <div class="pe-toolbar" role="group" aria-label="ページの操作">
+        <Segmented<'preview' | 'organize'>
+          label="表示の切り替え"
+          value={layout.value}
+          options={[
+            {
+              value: 'preview',
+              label: (
+                <>
+                  <Icon name="sidebar" />
+                  プレビュー
+                </>
+              ),
+            },
+            {
+              value: 'organize',
+              label: (
+                <>
+                  <Icon name="files" />
+                  ページ整理
+                </>
+              ),
+            },
+          ]}
+          disabled={off}
+          onChange={(next) => {
+            if (next === 'organize') toggleInspector(false);
+            layout.value = next;
+          }}
+        />
+        <div
+          class="pe-edit"
+          role="group"
+          aria-label={several ? `選んだ${several}ページの編集` : `${index + 1}ページ目の編集`}
+        >
           <Button
-            variant="danger"
             size="small"
+            variant="quiet"
+            icon="rotate-ccw"
+            aria-label="左回転"
+            disabled={off}
+            onClick={() => rotateLeft()}
+            title="選択中のページを左に90度回す"
+          >
+            <span>左回転</span>
+          </Button>
+          <Button
+            size="small"
+            variant="quiet"
+            icon="rotate-cw"
+            aria-label="右回転"
+            disabled={off}
+            onClick={() => rotateRight()}
+            title="選択中のページを右に90度回す"
+          >
+            <span>右回転</span>
+          </Button>
+          <Button
+            size="small"
+            variant="danger"
             icon="trash"
-            disabled={off || count < 2}
-            onClick={() => removePage()}
+            aria-label={several ? `${several}ページを削除` : 'ページを削除'}
+            disabled={off || count < 2 || several >= count}
+            onClick={() => removePages()}
             title={
               count < 2
                 ? '最後の1ページは削除できません'
-                : '選択中のページを削除（一覧で Delete キー）'
+                : several >= count
+                  ? 'すべてのページは削除できません'
+                  : '選択中のページを削除（一覧で Delete キー）'
             }
           >
-            <span class="pe-btn-label">ページ削除</span>
-          </Button>
-          <span class="pe-tool-divider" aria-hidden="true" />
-          <Button
-            variant="quiet"
-            size="small"
-            icon="undo"
-            disabled={off || !editor.canUndo}
-            onClick={undo}
-            title={`直前の操作を取り消す（${modKey}+Z）`}
-          >
-            <span class="pe-btn-label">元に戻す</span>
-            {editor.undoCount > 0 && <span class="pe-undo-count">{editor.undoCount}</span>}
+            <span>{several ? `${several}ページを削除` : '削除'}</span>
           </Button>
         </div>
-
-        <div class="pe-tool-group pe-pager" role="group" aria-label="ページ移動">
-          <IconButton
-            icon="chevron-up"
-            size="small"
-            label="前のページへ移動"
-            disabled={off || index <= 0}
-            onClick={() => selectAdjacent(-1)}
-          />
-          <PageJump current={index + 1} total={count} disabled={off} onJump={jumpToPage} />
-          <IconButton
-            icon="chevron-down"
-            size="small"
-            label="次のページへ移動"
-            disabled={off || index >= count - 1}
-            onClick={() => selectAdjacent(1)}
-          />
-        </div>
-
-        <div class="pe-tool-group pe-view-group">
-          <div class="pe-zoom-box" role="group" aria-label="表示倍率">
+        <Button
+          variant="quiet"
+          size="small"
+          icon="undo"
+          class="pe-undo"
+          disabled={off || !editor.canUndo}
+          onClick={undo}
+          aria-label="元に戻す"
+          title={`直前の操作を取り消す（${modKey}+Z）・残り${editor.undoCount}回`}
+        >
+          <span>元に戻す</span>
+        </Button>
+        <div class="pe-navigation">
+          <div class="pe-pager" role="group" aria-label="ページ移動">
             <IconButton
-              icon="zoom-out"
+              icon="chevron-left"
               size="small"
-              label="縮小"
-              disabled={off || percent <= 25}
-              onClick={() => setZoom(stepZoom(effectiveZoom(), -1))}
+              label="前のページへ移動"
+              disabled={off || index <= 0}
+              onClick={() => selectAdjacent(-1)}
             />
-            <select
-              class="tb-input pe-zoom-select"
-              aria-label="表示倍率"
-              disabled={off}
-              value={String(zoom.value)}
-              onChange={(event) => {
-                const value = (event.target as HTMLSelectElement).value;
-                const next = value === 'fit' ? value : Number(value);
-                if (isPreviewZoom(next)) setZoom(next);
-              }}
-            >
-              <option value="fit">幅に合わせる</option>
-              {ZOOM_LEVELS.map((level) => (
-                <option key={level} value={String(level)}>
-                  {level}%
-                </option>
-              ))}
-            </select>
+            <PageJump current={index + 1} total={count} disabled={off} onJump={jumpToPage} />
             <IconButton
-              icon="zoom-in"
+              icon="chevron-right"
               size="small"
-              label="拡大"
-              disabled={off || percent >= 300}
-              onClick={() => setZoom(stepZoom(effectiveZoom(), 1))}
-            />
-            <IconButton
-              icon="fit"
-              size="small"
-              label={zoom.value === 'fit' ? '100%に戻す' : '幅に合わせる'}
-              aria-pressed={zoom.value === 'fit'}
-              disabled={off}
-              onClick={() => setZoom(zoom.value === 'fit' ? 100 : 'fit')}
+              label="次のページへ移動"
+              disabled={off || index >= count - 1}
+              onClick={() => selectAdjacent(1)}
             />
           </div>
-          <span class="pe-tool-divider" aria-hidden="true" />
-          <Button
-            size="small"
-            icon="layers"
-            aria-expanded={inspecting.value}
-            aria-pressed={inspecting.value}
-            onClick={() => toggleInspector()}
-            title="選択中ページの画像・文字の取り出しと、要素の削除"
-          >
-            ページの中身
-          </Button>
+
+          {!organizing && (
+            <div class="pe-zoom-box" role="group" aria-label="表示倍率">
+              <IconButton
+                icon="minus"
+                size="small"
+                label="縮小"
+                disabled={off || percent <= 25}
+                onClick={() => setZoom(stepZoom(effectiveZoom(), -1))}
+              />
+              <select
+                class="tb-input pe-zoom-select"
+                aria-label="表示倍率"
+                disabled={off}
+                value={String(zoom.value)}
+                onChange={(event) => {
+                  const value = (event.target as HTMLSelectElement).value;
+                  const next = value === 'fit' ? value : Number(value);
+                  if (isPreviewZoom(next)) setZoom(next);
+                }}
+              >
+                <option value="fit">幅合わせ</option>
+                {ZOOM_LEVELS.map((level) => (
+                  <option key={level} value={String(level)}>
+                    {level}%
+                  </option>
+                ))}
+              </select>
+              <IconButton
+                icon="plus"
+                size="small"
+                label="拡大"
+                disabled={off || percent >= 300}
+                onClick={() => setZoom(stepZoom(effectiveZoom(), 1))}
+              />
+              <IconButton
+                icon="fit"
+                size="small"
+                label={zoom.value === 'fit' ? '100%で表示' : '幅に合わせる'}
+                aria-pressed={zoom.value === 'fit'}
+                disabled={off}
+                onClick={() => setZoom(zoom.value === 'fit' ? 100 : 'fit')}
+              />
+            </div>
+          )}
         </div>
+        <Button
+          size="small"
+          variant="quiet"
+          icon="layers"
+          class="pe-inspect-button"
+          aria-expanded={inspecting.value}
+          aria-pressed={inspecting.value}
+          disabled={off}
+          onClick={() => toggleInspector()}
+          title="選択中ページの画像・文字の取り出しと、要素の削除"
+        >
+          ページの中身
+        </Button>
       </div>
     );
   }
@@ -1504,22 +1599,20 @@ function create() {
         </div>
         <div class="pe-inspector-body tb-scroll">
           {loading ? (
-            result?.state === 'error' ? (
-              <p class="pe-caption">このページの情報を取得できませんでした。</p>
-            ) : (
-              <p class="pe-caption">
-                <span class="tb-spinner" /> ページの中身を確認しています…
-              </p>
-            )
-          ) : content ? (
-            kind.value === 'text' ? (
-              <TextPanel text={content.text} position={position} />
-            ) : kind.value === 'images' ? (
-              <ImagePanel elements={content.elements} position={position} />
-            ) : (
-              <ElementPanel elements={content.elements} />
-            )
-          ) : null}
+            <p class="pe-caption">
+              <span class="tb-spinner" /> ページの中身を確認しています…
+            </p>
+          ) : !content ? (
+            <p class="pe-caption" role="alert">
+              このページの情報を取得できませんでした。
+            </p>
+          ) : kind.value === 'text' ? (
+            <TextPanel text={content.text} position={position} />
+          ) : kind.value === 'images' ? (
+            <ImagePanel elements={content.elements} position={position} />
+          ) : (
+            <ElementPanel elements={content.elements} />
+          )}
         </div>
       </aside>
     );
@@ -1615,8 +1708,8 @@ function create() {
     return (
       <>
         <p class="pe-caption">
-          このページの画像 {images.length}点
-          {images.length > 1 && '（プレビュー上をクリックしても切り替えられます）'}
+          画像 {selectedOrder} / {images.length}
+          {images.length > 1 && '　紙面上でも選択できます。'}
         </p>
         {images.length > 1 && (
           <div class="pe-image-chips" role="listbox" aria-label="画像の選択">
@@ -1709,9 +1802,7 @@ function create() {
     const visibleList = filteredElements.value;
     return (
       <>
-        <p class="pe-caption">
-          ページ上を直接クリックするか、一覧で選んで取り除けます。取り除いても元に戻せます（グループは中身ごと対象）。
-        </p>
+        <p class="pe-caption">紙面か一覧で選択。グループは中身ごと削除されます。</p>
         {activeKinds.length > 1 && (
           <div class="pe-filter-chips" role="group" aria-label="要素の種類で絞り込む">
             <button
@@ -1783,7 +1874,7 @@ function create() {
             disabled={!count || busy.value}
             onClick={() => void removeChosen()}
           >
-            {count ? `選んだ ${count} 個の要素を取り除く` : '取り除く要素を選んでください'}
+            {count ? `選んだ${count}個を取り除く` : '取り除く要素を選んでください'}
           </Button>
           {count > 0 && (
             <Button
@@ -1792,7 +1883,7 @@ function create() {
               class="pe-full-button"
               onClick={() => (chosen.value = new Set())}
             >
-              選択をすべて解除
+              選択を解除
             </Button>
           )}
         </div>
@@ -1816,21 +1907,21 @@ function create() {
         value: 'PDF',
         title: 'PDF',
         scope: `全 ${total} ページ`,
-        desc: '今のページの並び・回転・削除を反映して1つの PDF で保存',
+        desc: '編集した順番で1つのPDFにまとめます。',
         icon: 'pdf',
       },
       {
         value: 'PNG',
         title: 'PNG 画像',
         scope: `${current}ページ目のみ`,
-        desc: '文字や図表がくっきり残る高画質画像（約 144 dpi）',
+        desc: '文字や図表をくっきり残す（約144 dpi）',
         icon: 'image',
       },
       {
         value: 'JPEG',
         title: 'JPEG 画像',
         scope: `${current}ページ目のみ`,
-        desc: 'ファイルサイズを抑えた画像（約 144 dpi）',
+        desc: 'ファイルサイズを抑える（約144 dpi）',
         icon: 'image',
       },
     ];
@@ -1958,46 +2049,30 @@ function create() {
           toast('フォルダは開けません。PDFファイルをドロップしてください。');
       },
     });
-    const body: JSX.Element = count ? (
-      <div
-        class="pe-workbench"
-        data-inspecting={inspecting.value ? '' : undefined}
-        aria-busy={busy.value}
-      >
-        <Rail />
-        <div class="pe-main">
-          <Toolbar />
+    const body = count ? (
+      <div class="pe-editor" aria-busy={busy.value}>
+        <Toolbar />
+        <div
+          class="pe-workbench"
+          data-layout={layout.value}
+          data-inspecting={inspecting.value ? '' : undefined}
+        >
           {busy.value && <div class="tb-progress pe-progress" />}
-          <Stage />
+          <Rail />
+          {layout.value === 'preview' && <Stage />}
+          {inspecting.value && <Inspector />}
         </div>
-        {inspecting.value && <Inspector />}
       </div>
     ) : (
-      <EmptyState
-        icon="pdf"
-        title="PDF のページを自在に整える"
-        actions={
-          <Button
-            variant="primary"
-            size="large"
-            icon="folder-open"
-            disabled={busy.value}
-            onClick={() => void chooseFiles()}
-          >
-            PDFを選ぶ
-          </Button>
-        }
-        note="PDF をこの画面へドラッグ＆ドロップでも開けます。元のファイルは変更せず、PC の中だけで処理します。"
-      >
-        <ul class="pe-features">
-          <li>ページの並べ替え・回転・削除、複数 PDF の結合</li>
-          <li>埋め込み画像の PNG 保存、文字のコピー</li>
-          <li>ページ上の文字・図形・画像をクリックして削除</li>
-        </ul>
-      </EmptyState>
+      <Start
+        busy={busy.value}
+        choose={() => void chooseFiles()}
+        maxSize={formatBytes(MAX_FILE_SIZE)}
+      />
     );
     return (
       <ToolFrame
+        class="pe-frame"
         center={count ? <Header /> : undefined}
         actions={
           count > 0 && (
@@ -2011,8 +2086,14 @@ function create() {
               >
                 PDFを追加
               </Button>
-              <Button variant="primary" icon="download" disabled={busy.value} onClick={openSave}>
-                保存
+              <Button
+                variant="primary"
+                icon="download"
+                aria-label="保存"
+                disabled={busy.value}
+                onClick={openSave}
+              >
+                <span>保存</span>
               </Button>
               <Menu label="ほかの操作" disabled={busy.value}>
                 <MenuItem icon="plus" onClick={() => void chooseFiles()}>
@@ -2023,7 +2104,7 @@ function create() {
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem icon="x" class="pe-menu-danger" onClick={() => void closeDocument()}>
-                  閉じる
+                  閉じる（復元用データも消す）
                 </MenuItem>
               </Menu>
             </>
