@@ -94,3 +94,23 @@ test('PDFを追加したとき、前のページで選んだ削除対象は新�
   expect(host.querySelector<HTMLInputElement>('.pe-element input')?.checked).toBe(false);
   expect(remove().disabled).toBe(true);
 });
+
+test('ページ整理で Shift を押して選んだ複数のページを1回で削除し、取り消せる', async () => {
+  const { host, instance, click } = await openPdf();
+  await click('input[value="organize"]');
+  await act(async () => {
+    host
+      .querySelector('.pe-thumb-card:nth-child(2) .pe-thumb')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  });
+  expect(host.querySelectorAll('.pe-thumb-card[data-selected]')).toHaveLength(2);
+  await click('button[aria-label="2ページを削除"]');
+  expect(host.querySelectorAll('.pe-thumb-card')).toHaveLength(1);
+  expect(
+    host.querySelector<HTMLElement>('.pe-thumb-card[data-selected] .pe-thumb')?.title,
+  ).toContain('3ページ目');
+  expect(instance.status.value.unsaved).toBe(true);
+  await click('.pe-undo');
+  expect(host.querySelectorAll('.pe-thumb-card')).toHaveLength(3);
+  expect(instance.status.value.unsaved).toBe(false);
+});

@@ -337,3 +337,32 @@ test('遅いノート読込と保存待ちがあっても、最後の選択と�
   assert.equal(sessionStore.record.selectedPath, null);
   assert.deepEqual(sessionStore.record.expandedPaths, ['']);
 });
+
+test('フォルダを閉じると最初の画面に戻り、次回の起動でも開き直さない', async () => {
+  const root = new MemoryDirectory('root', [new MemoryFile('a.md', '本文')]);
+  const { app, $, edit, choose, sessionStore } = await setup(root);
+  assert.equal($('close-folder').hidden, false);
+  await app.openNote('a.md');
+  edit('下書き');
+  const canceled = app.closeFolder();
+  await tick();
+  choose('cancel');
+  await canceled;
+  assert.equal(app.state.root, root);
+  assert.equal(app.state.draft, '下書き');
+  const closing = app.closeFolder();
+  await tick();
+  choose('discard');
+  await closing;
+  await app.flushSession();
+  assert.equal(app.state.root, null);
+  assert.equal(app.state.current, null);
+  assert.equal($('tree').childElementCount, 0);
+  assert.equal($('close-folder').hidden, true);
+  assert.equal($('welcome-open').hidden, false);
+  assert.equal(sessionStore.record, undefined);
+  assert.equal(root.children.get('a.md').writes, 0);
+  const next = await setup(null, { sessionStore, autoOpen: false });
+  assert.equal(next.app.state.root, null);
+  assert.equal(root.permissionRequests.length, 0);
+});

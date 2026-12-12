@@ -178,6 +178,8 @@ function create() {
     | { pageId: string; state: 'done'; result: Inspection }
     | null
   >(null);
+  /** ⌘/Ctrl・Shift を押して一覧で選び足したページ。2ページ以上のときだけ持ち、選択中のページを含む。 */
+  const picked = signal<ReadonlySet<string>>(new Set());
   /** 要素の一覧で選んだ要素（取り除く対象）。 */
   const chosen = signal<ReadonlySet<number>>(new Set());
   /** プレビューまたは一覧でホバー中の要素番号。 */
@@ -404,7 +406,16 @@ function create() {
 
   // ── ページの操作 ──
 
+  /** 回転・削除の対象。複数選択していればそのページ（並び順）、なければ選択中のページ。 */
+  function targets() {
+    const set = picked.value;
+    return set.size > 1
+      ? editor.pages.filter((page) => set.has(page.id)).map((page) => page.id)
+      : [editor.selectedId];
+  }
+
   function clearPageSelectionState(samePage = false) {
+    picked.value = new Set();
     chosen.value = new Set();
     hoveredElement.value = undefined;
     if (samePage) return;
@@ -413,6 +424,7 @@ function create() {
   }
 
   function select(id: string, { scroll = true } = {}) {
+    picked.value = new Set();
     if (id === editor.selectedId) {
       if (scroll) scrollRequest.value++;
       return;
@@ -420,6 +432,29 @@ function create() {
     editor.select(id);
     clearPageSelectionState();
     changed({ scroll });
+  }
+
+  /** 一覧で ⌘/Ctrl を押して1ページずつ、Shift を押して選択中のページからの範囲を選ぶ。 */
+  function pick(id: string, { range = false } = {}) {
+    const ids = editor.pages.map((page) => page.id);
+    let next: Set<string>;
+    let current = id;
+    if (range) {
+      const [start, end] = [editor.selectedIndex, ids.indexOf(id)].sort((a, b) => a - b);
+      next = new Set(ids.slice(start, end! + 1));
+      // 範囲の起点を保ち、続けて Shift で選び直せるようにする。
+      current = editor.selectedId;
+    } else {
+      next = new Set(picked.value.size ? picked.value : [editor.selectedId]);
+      if (!next.has(id)) next.add(id);
+      else if (next.size > 1) {
+        next.delete(id);
+        if (id === editor.selectedId) current = ids.find((item) => next.has(item))!;
+        else current = editor.selectedId;
+      }
+    }
+    select(current);
+    picked.value = next.size > 1 ? next : new Set();
   }
 
   /** 前後のページを選ぶ。一覧にフォーカスがあれば、選んだページへ移す。 */
@@ -448,26 +483,37 @@ function create() {
     changed({ scroll });
     return true;
   };
-  const rotateLeft = (id?: string) => edit(() => editor.rotate(-90, id), { scroll: false });
-  const rotateRight = (id?: string) => edit(() => editor.rotate(90, id), { scroll: false });
-  const removePage = (id?: string) => {
-    const targetId = id ?? editor.selectedId;
-    const pageIndex = editor.pages.findIndex((item) => item.id === targetId);
+  /** 回転してもページの並びは変わらないため、複数選択を残す。 */
+  const rotate = (direction: 90 | -90, ids = targets()) => {
+    const kept = picked.value;
+    const done = edit(() => editor.rotate(direction, ids), { scroll: false });
+    if (done) picked.value = kept;
+    return done;
+  };
+  const rotateLeft = (ids?: string[]) => rotate(-90, ids);
+  const rotateRight = (ids?: string[]) => rotate(90, ids);
+  const removePages = (ids = targets()) => {
+    const pageIndex = editor.pages.findIndex((item) => ids.includes(item.id));
     if (pageIndex < 0) return false;
-    if (!edit(() => editor.remove(targetId), { scroll: false })) return false;
+    if (!edit(() => editor.remove(ids), { scroll: false })) return false;
     const removed = JSON.stringify(editor.pages);
-    toast(`${pageIndex + 1}ページ目を削除しました。`, {
-      action: {
-        label: '元に戻す',
-        run: () => {
-          if (JSON.stringify(editor.pages) === removed) undo();
-          else
-            toast(
-              `削除した後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で戻してください。`,
-            );
+    toast(
+      ids.length > 1
+        ? `${ids.length}ページを削除しました。`
+        : `${pageIndex + 1}ページ目を削除しました。`,
+      {
+        action: {
+          label: '元に戻す',
+          run: () => {
+            if (JSON.stringify(editor.pages) === removed) undo();
+            else
+              toast(
+                `削除した後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で戻してください。`,
+              );
+          },
         },
       },
-    });
+    );
     return true;
   };
   const undo = () => edit(() => editor.undo());
@@ -651,6 +697,10 @@ function create() {
       toggleInspector(false);
       return;
     }
+    if (event.key === 'Escape' && picked.value.size && !event.defaultPrevented) {
+      picked.value = new Set();
+      return;
+    }
     const choice =
       event.target instanceof HTMLInputElement && ['radio', 'checkbox'].includes(event.target.type);
     if (!choice && isEditable(event.target)) return;
@@ -673,7 +723,7 @@ function create() {
       selectAdjacent(step);
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      removePage();
+      removePages();
       queueMicrotask(() =>
         document
           .querySelector<HTMLElement>(`[data-page="${editor.selectedId}"]`)
@@ -827,7 +877,7 @@ function create() {
       };
     }, [key]);
     const dims = size(page);
-    const selected = page.id === editor.selectedId;
+    const selected = picked.value.size ? picked.value.has(page.id) : page.id === editor.selectedId;
     const source = sources.get(page.sourceId)!;
     const off = busy.value;
     const isDragging = draggingId.value === page.id;
@@ -891,11 +941,13 @@ function create() {
           data-page={page.id}
           aria-pressed={selected}
           aria-label={`${index + 1}ページ目`}
-          title={`${source.name} の ${page.sourceIndex + 1}ページ目（ドラッグで並べ替え）`}
+          title={`${source.name} の ${page.sourceIndex + 1}ページ目（ドラッグで並べ替え、${modKey}・Shift を押しながらクリックで複数選択）`}
           onDblClick={() => (layout.value = 'preview')}
           disabled={off}
           onClick={(event) => {
-            select(page.id);
+            if (event.shiftKey) pick(page.id, { range: true });
+            else if (hasMod(event)) pick(page.id);
+            else select(page.id);
             (event.currentTarget as HTMLButtonElement).focus({ preventScroll: true });
           }}
         >
@@ -928,7 +980,7 @@ function create() {
               icon="rotate-cw"
               label={`${index + 1}ページ目を右に90度回転`}
               disabled={off}
-              onClick={() => rotateRight(page.id)}
+              onClick={() => rotateRight([page.id])}
             />
             <IconButton
               size="small"
@@ -937,7 +989,7 @@ function create() {
               label={`${index + 1}ページ目を削除`}
               title={total < 2 ? '最後の1ページは削除できません' : 'このページを削除'}
               disabled={off || total < 2}
-              onClick={() => removePage(page.id)}
+              onClick={() => removePages([page.id])}
             />
           </div>
         </div>
@@ -973,7 +1025,11 @@ function create() {
             <span class="tb-badge">{list.length}</span>
           </div>
           {organizing && (
-            <span class="pe-rail-hint">ドラッグで並べ替え · ダブルクリックでプレビュー</span>
+            <span class="pe-rail-hint">
+              {picked.value.size
+                ? `${picked.value.size}ページを選択中 · Esc で解除`
+                : `ドラッグで並べ替え · ${modKey}・Shift+クリックで複数選択 · ダブルクリックでプレビュー`}
+            </span>
           )}
           <div class="pe-rail-reorder" role="group" aria-label="選択中ページの順番を変更">
             {organizing && <span>{index + 1}ページ目を移動</span>}
@@ -1129,14 +1185,14 @@ function create() {
               size="small"
               label={`${index + 1}ページ目を左に90度回転`}
               disabled={off}
-              onClick={() => rotateLeft(page.id)}
+              onClick={() => rotateLeft([page.id])}
             />
             <IconButton
               icon="rotate-cw"
               size="small"
               label={`${index + 1}ページ目を右に90度回転`}
               disabled={off}
-              onClick={() => rotateRight(page.id)}
+              onClick={() => rotateRight([page.id])}
             />
             <IconButton
               icon="trash"
@@ -1144,7 +1200,7 @@ function create() {
               variant="danger"
               label={`${index + 1}ページ目を削除`}
               disabled={off || total < 2}
-              onClick={() => removePage(page.id)}
+              onClick={() => removePages([page.id])}
             />
           </div>
         </div>
@@ -1319,6 +1375,7 @@ function create() {
     const off = busy.value;
     const organizing = layout.value === 'organize';
     const percent = effectiveZoom();
+    const several = picked.value.size;
     return (
       <div class="pe-toolbar" role="group" aria-label="ページの操作">
         <Segmented<'preview' | 'organize'>
@@ -1350,7 +1407,11 @@ function create() {
             layout.value = next;
           }}
         />
-        <div class="pe-edit" role="group" aria-label={`${index + 1}ページ目の編集`}>
+        <div
+          class="pe-edit"
+          role="group"
+          aria-label={several ? `選んだ${several}ページの編集` : `${index + 1}ページ目の編集`}
+        >
           <Button
             size="small"
             variant="quiet"
@@ -1377,16 +1438,18 @@ function create() {
             size="small"
             variant="danger"
             icon="trash"
-            aria-label="ページを削除"
-            disabled={off || count < 2}
-            onClick={() => removePage()}
+            aria-label={several ? `${several}ページを削除` : 'ページを削除'}
+            disabled={off || count < 2 || several >= count}
+            onClick={() => removePages()}
             title={
               count < 2
                 ? '最後の1ページは削除できません'
-                : '選択中のページを削除（一覧で Delete キー）'
+                : several >= count
+                  ? 'すべてのページは削除できません'
+                  : '選択中のページを削除（一覧で Delete キー）'
             }
           >
-            <span>削除</span>
+            <span>{several ? `${several}ページを削除` : '削除'}</span>
           </Button>
         </div>
         <Button

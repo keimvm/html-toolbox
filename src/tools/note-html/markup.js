@@ -21,6 +21,7 @@ const symbols = [
   'download',
   'save',
   'trash',
+  'x',
 ].map((name) => `<symbol id="nh-${name}" viewBox="0 0 24 24">${iconPaths[name]}</symbol>`);
 export const ICONS = `<svg class="icon-library" aria-hidden="true"><defs>${symbols.join('')}</defs></svg>`;
 
@@ -51,6 +52,7 @@ export const HEADER_END = `<div class="note-actions">
     <button id="settings-open" class="tb-button source-button">${icon('sliders')}設定</button>
     <button id="source-mode" class="tb-button source-button" aria-pressed="false" disabled>${icon('code')}<span id="source-label">Markdownソース</span></button>
     <button id="export" class="tb-button source-button" disabled>${icon('download')}エクスポート</button>
+    <button id="close-folder" class="tb-button source-button" hidden>${icon('x')}フォルダを閉じる</button>
     <p id="file-path" class="menu-path"></p>
   </div>
   <span class="save-state"><span class="tb-dot" aria-hidden="true"></span><span id="save-status" role="status" aria-live="polite"></span></span>

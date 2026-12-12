@@ -59,6 +59,7 @@ export function createApp(
   const ui = Object.fromEntries(
     [
       'open-folder',
+      'close-folder',
       'welcome-open',
       'welcome-create',
       'new-note',
@@ -192,6 +193,8 @@ export function createApp(
     workspace.classList.toggle('has-folder', Boolean(state.root));
     ui['open-folder'].hidden = !state.root && !pendingSession;
     ui['open-folder'].disabled = !supported || disabled;
+    ui['close-folder'].hidden = !state.root;
+    ui['close-folder'].disabled = disabled || state.composing;
     ui['welcome-open'].disabled = !supported || disabled;
     ui['welcome-create'].hidden = !state.root;
     for (const button of [ui['welcome-create'], ui['new-note'], ui['new-folder']])
@@ -881,6 +884,41 @@ export function createApp(
     if (!picked || disposed) return;
     await adoptFolder(picked, openFolder);
   }
+  /** 開いているノートを閉じ、本文と編集履歴を捨てる。 */
+  function closeNote() {
+    state.current = null;
+    state.draft = '';
+    state.saved = false;
+    state.mode = 'rich';
+    richEditor?.dispose();
+    richEditor = null;
+    renderer?.dispose();
+    renderer = null;
+    state.richProblem = '';
+    ui.preview.replaceChildren();
+    ui.editor.value = '';
+  }
+  /** 開いているフォルダを閉じて最初の画面に戻る。次回の起動でも開き直さないよう、復元情報を消す。 */
+  async function closeFolder() {
+    if (!state.root || locked() || disposed || !(await allowLeave()) || disposed) return;
+    // 読み込み途中のノート・ツリーの結果を捨てる。
+    state.sequence++;
+    state.treeSequence++;
+    state.root = null;
+    state.emptyRoot = false;
+    state.expanded = new Set(['']);
+    closeNote();
+    ui.tree.replaceChildren();
+    clearNotice();
+    sessionWrites = sessionWrites
+      .then(() => sessionStore.remove())
+      .catch(() => {
+        if (!disposed && ui.notice.hidden)
+          notify('前回のフォルダの記録を消せませんでした。次回の起動時に開き直す場合があります。');
+      });
+    update();
+    ui['welcome-open'].focus();
+  }
   /** 選んだ・置いたフォルダを開く。開いているノートに未保存の変更があれば先に確かめる。 */
   async function adoptFolder(picked, retry) {
     if (disposed || !(await allowLeave()) || disposed) return;
@@ -891,18 +929,8 @@ export function createApp(
       await loadTree(picked);
       if (disposed) return;
       state.root = picked;
-      state.current = null;
-      state.draft = '';
-      state.saved = false;
-      state.mode = 'rich';
       pendingSession = null;
-      richEditor?.dispose();
-      richEditor = null;
-      renderer?.dispose();
-      renderer = null;
-      state.richProblem = '';
-      ui.preview.replaceChildren();
-      ui.editor.value = '';
+      closeNote();
       clearNotice();
       rememberSession();
     } catch (error) {
@@ -1203,6 +1231,7 @@ export function createApp(
   }
 
   ui['open-folder'].addEventListener('click', () => void openFolder());
+  ui['close-folder'].addEventListener('click', () => void closeFolder());
   ui['welcome-open'].addEventListener(
     'click',
     () => void (pendingSession ? reconnectFolder() : openFolder()),
@@ -1368,6 +1397,7 @@ export function createApp(
     flushDisplay: display.flush,
     openFolder,
     openFolderHandle,
+    closeFolder,
     openNote,
     reload,
     save,

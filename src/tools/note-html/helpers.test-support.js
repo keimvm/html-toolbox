@@ -160,6 +160,11 @@ export class MemorySessionStore {
     this.record = { ...record, expandedPaths: [...record.expandedPaths] };
     this.saves.push(this.record);
   }
+  async remove() {
+    if (this.saveGate) await this.saveGate;
+    if (this.saveError) throw failure(this.saveError);
+    this.record = undefined;
+  }
 }
 export class MemoryLayoutStore {
   saves = [];
