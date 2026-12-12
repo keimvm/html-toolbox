@@ -1,6 +1,6 @@
 // ホーム。ツールのタイル（並べ替え・表示の切り替えができる）と版番号。
 // ファイル・フォルダを置くか貼り付けると、受け取れるツールを示して開く。
-import { useComputed, useSignal } from '@preact/signals';
+import { useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { canUseFolders, errorName, hasFiles } from '../lib/files';
@@ -169,12 +169,6 @@ export function Home({ active }: { active: boolean }) {
     cards.save(order, arranged.hidden);
   }
 
-  const working = useComputed(() =>
-    tools
-      .filter((tool) => instances.value.get(tool.id)?.status.value.unsaved)
-      .map((tool) => tool.name),
-  );
-
   return (
     <div class="home" ref={zone} data-dragging={hint.value ? '' : undefined}>
       <main class="home-main">
@@ -220,13 +214,6 @@ export function Home({ active }: { active: boolean }) {
             {editing.value ? '完了' : '並べ替え・表示'}
           </Button>
         </div>
-
-        {working.value.length > 0 && !editing.value && (
-          <p class="home-working">
-            <span class="tb-dot" />
-            {working.value.join('・')}に、保存していない作業があります。
-          </p>
-        )}
 
         <ul class="home-cards" data-editing={editing.value ? '' : undefined}>
           {visible.map((id, index) => {
