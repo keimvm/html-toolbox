@@ -3,7 +3,7 @@
 // 直前に読み直した内容に当てて書く（changeLibrary）。
 // ブラウザーの中（IndexedDB）にはフォルダの記録だけを置き、プロンプトの本文は入れない。
 import { batch, computed, signal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
@@ -25,6 +25,7 @@ import {
   toast,
 } from '../../ui/components';
 import { Icon } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { createFolderMemory } from './folder-memory';
 import {
   addPrompt,
@@ -147,7 +148,6 @@ function create() {
   const pending = signal<string | null>(null);
   /** 並び替え・表示の切り替えの画面。非表示のプロンプトも出す。 */
   const arranging = signal(false);
-  let active = false;
   let copiedTimer = 0;
   /** 並び替え・表示の切り替えの書き込みを、操作した順に1つずつ行う。 */
   let arrangeQueue = Promise.resolve();
@@ -532,9 +532,8 @@ function create() {
   }
 
   // 数字キー 1〜9 で、一覧の上から n 番目をコピーする。
-  document.addEventListener('keydown', (event) => {
+  function onKeyDown(event: KeyboardEvent) {
     if (
-      !active ||
       screen.value.kind !== 'library' ||
       arranging.value ||
       draft.value ||
@@ -543,7 +542,7 @@ function create() {
       event.ctrlKey ||
       event.metaKey ||
       isEditable(event.target) ||
-      document.querySelector('dialog[open], :popover-open')
+      document.querySelector(':popover-open')
     )
       return;
     const index = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
@@ -551,10 +550,7 @@ function create() {
     if (!prompt) return;
     event.preventDefault();
     void copy(prompt);
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (active && document.visibilityState === 'visible') void refresh();
-  });
+  }
 
   async function startUp() {
     if (!supported) {
@@ -1031,11 +1027,17 @@ function create() {
     );
   }
 
-  function View({ active: visible }: { active: boolean }) {
-    active = visible;
-    useEffect(() => {
-      if (visible) void refresh();
-    }, [visible]);
+  function View({ active }: { active: boolean }) {
+    usePageInput(active, 'keydown', onKeyDown);
+    useLayoutEffect(() => {
+      if (!active) return;
+      void refresh();
+      const onVisibilityChange = () => {
+        if (document.visibilityState === 'visible') void refresh();
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    }, [active]);
     const state = screen.value;
     const open = opened.value;
     return (
@@ -1081,7 +1083,7 @@ function create() {
           {state.kind === 'library' && <LibraryScreen />}
         </div>
         {/* 見えていない間は閉じておき、ほかの画面を操作できなくしない。戻ったら開き直す。 */}
-        <Editor open={visible} />
+        <Editor open={active} />
       </ToolFrame>
     );
   }

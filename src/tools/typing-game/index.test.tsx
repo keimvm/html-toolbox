@@ -1,58 +1,21 @@
 // @vitest-environment jsdom
 // IME 自体ではなく、ブラウザーから届くイベントと画面の更新を確かめる。
-import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { ToolInstance } from '../../app/tool';
-import { loadDiff } from '../../engine/diff';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
+import '../../engine/diff/jsdom.test-support';
+import { isMac } from '../../lib/platform';
+import { typingGame } from './index';
 
-vi.mock('../../app/frame', () => ({
-  ToolFrame: ({ children }: { children: ComponentChildren }) => children,
-}));
-
-// jsdom 用の Vite モジュールはブラウザーの URL を返すため、WASM だけ Node.js で読む。
-// 差分の本体と TypeScript の受け渡しは実物を使う。
-vi.mock('../../engine/diff/wasm/target/wasm32-unknown-unknown/release/text_diff.wasm?init', () => ({
-  default: async (imports: WebAssembly.Imports) => {
-    const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
-    const bytes = await readFile(
-      join(
-        process.cwd(),
-        'src/engine/diff/wasm/target/wasm32-unknown-unknown/release/text_diff.wasm',
-      ),
-    );
-    const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), imports);
-    return instance;
-  },
-}));
-
-let typingGame: typeof import('./index').typingGame;
-let defaultKeys: KeyboardEventInit;
-let game: ToolInstance;
+const defaultKeys = { key: 'Enter', ...(isMac ? { metaKey: true } : { ctrlKey: true }) };
 let host: HTMLDivElement;
 let typed: HTMLTextAreaElement;
 
-beforeAll(async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-  ({ typingGame } = await import('./index'));
-  const { isMac } = await import('../../lib/platform');
-  defaultKeys = { key: 'Enter', ...(isMac ? { metaKey: true } : { ctrlKey: true }) };
-  await loadDiff();
-});
-
 beforeEach(async () => {
   vi.useFakeTimers();
-  host = document.createElement('div');
-  document.body.append(host);
-  game = typingGame.create();
+  const game = typingGame.create();
   await game.receive!('sample', { kind: 'text', text: '今日はいい天気' });
-  const { View } = game;
-  act(() => render(<View active={true} />, host));
+  ({ host } = mountTool(typingGame, game));
   typed = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-input-title"]')!;
 });
 
@@ -64,16 +27,10 @@ function beginTyping() {
 }
 
 afterEach(() => {
-  const { View } = game;
-  act(() => render(<View active={false} />, host));
-  act(() => render(null, host));
-  host.remove();
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-afterAll(() => vi.unstubAllGlobals());
 
 test.each(['before', 'after'] as const)(
   '確定の input が compositionend の %s に届いても、追加の Enter なしで進む',

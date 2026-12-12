@@ -8,6 +8,7 @@ import { isEditable, modKey, prefersReducedMotion } from '../lib/platform';
 import { Button, IconButton, toast } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { useDropZone } from '../ui/drop';
+import { usePageInput } from '../ui/input';
 import { aboutOpen } from './About';
 import { createCards } from './cards';
 import { allTools } from './registry';
@@ -104,25 +105,15 @@ export function Home({ active }: { active: boolean }) {
   }, []);
 
   // 貼り付けた文章・画像を、受け取れるツールへ渡す。
-  useEffect(() => {
-    const paste = (event: ClipboardEvent) => {
-      if (
-        !active ||
-        editing.value ||
-        isEditable(event.target) ||
-        document.querySelector('dialog[open]')
-      )
-        return;
-      const files = Array.from(event.clipboardData?.files ?? []);
-      const text = event.clipboardData?.getData('text/plain') ?? '';
-      if (files.length) deliver({ kind: 'files', files });
-      else if (text.trim()) deliver({ kind: 'text', text });
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener('paste', paste);
-    return () => document.removeEventListener('paste', paste);
-  }, [active]);
+  usePageInput(active, 'paste', (event) => {
+    if (editing.value || isEditable(event.target)) return;
+    const files = Array.from(event.clipboardData?.files ?? []);
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (files.length) deliver({ kind: 'files', files });
+    else if (text.trim()) deliver({ kind: 'text', text });
+    else return;
+    event.preventDefault();
+  });
 
   const arranged = cards.arranged.value;
   const visible = arranged.order.filter((id) => editing.value || !arranged.hidden.has(id));

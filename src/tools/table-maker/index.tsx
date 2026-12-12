@@ -2,7 +2,7 @@
 // Excel・Markdown 表・CSV・TSV の貼り付けやファイル読み込みにも対応する。入力内容は保存しない。
 import { batch, computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyHtml, copyText } from '../../lib/clipboard';
@@ -20,6 +20,7 @@ import {
 } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon, type IconName } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { toExcelClipboard, toMarkdown } from './format';
 import { emptyHistory, redo, remember, sameTable, snapshot, undo } from './history';
 import icon from './icon.png';
@@ -95,7 +96,6 @@ function create() {
   const historyTick = signal(0);
   const dragReorder = signal<DragReorderState | null>(null);
 
-  let active = false;
   let rootElement: HTMLDivElement | null = null;
   let gridElement: HTMLDivElement | null = null;
   let activeTextarea: HTMLTextAreaElement | null = null;
@@ -819,8 +819,8 @@ function create() {
   }
 
   // ツール内（入力欄の外）でのショートカット。非表示の間は反応しない。
-  document.addEventListener('keydown', (event) => {
-    if (!active || document.querySelector('dialog[open]') || isEditable(event.target)) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (isEditable(event.target)) return;
     const mod = hasMod(event);
     if (!mod || event.altKey) return;
     const lower = event.key.toLowerCase();
@@ -837,28 +837,36 @@ function create() {
       event.preventDefault();
       void copyAsExcel();
     }
-  });
+  }
 
   // セル入力欄の外で貼り付けたとき、選択セル起点（空なら表全体）へ表データを取り込む。
-  document.addEventListener('paste', (event) => {
-    if (!active || isEditable(event.target) || document.querySelector('dialog[open]')) return;
+  function onPaste(event: ClipboardEvent) {
+    if (isEditable(event.target)) return;
     const html = event.clipboardData?.getData('text/html') ?? '';
     const text = event.clipboardData?.getData('text/plain') ?? '';
     const parsed = parseTableInput({ html, text, allowPlainLines: true });
     if (!parsed) return;
     event.preventDefault();
     applyImportedTable(parsed, 'paste');
-  });
+  }
 
-  window.addEventListener('mouseup', () => {
-    pointerSelecting = false;
-  });
-
-  function View({ active: visible }: { active: boolean }) {
-    active = visible;
+  function View({ active }: { active: boolean }) {
+    usePageInput(active, 'keydown', onKeyDown);
+    usePageInput(active, 'paste', onPaste);
+    useLayoutEffect(() => {
+      if (!active) return;
+      const endSelection = () => {
+        pointerSelecting = false;
+      };
+      window.addEventListener('mouseup', endSelection);
+      return () => {
+        window.removeEventListener('mouseup', endSelection);
+        endSelection();
+      };
+    }, [active]);
     useDropZone<HTMLDivElement>({
       element: () => rootElement,
-      enabled: () => visible,
+      enabled: () => active,
       label: () => 'CSV・TSV・Markdown の表を開く',
       onDrop: ({ files }) => void readTableFiles(files),
     });
@@ -877,8 +885,8 @@ function create() {
     const selectedColCount = norm.right - norm.left + 1;
 
     useEffect(() => {
-      if (visible && pendingFocus) flushFocus();
-    }, [visible, sel, current]);
+      if (active && pendingFocus) flushFocus();
+    }, [active, sel, current]);
 
     const actions = (
       <>

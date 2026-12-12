@@ -25,6 +25,7 @@ import {
 } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { createEditor } from './editor';
 import { createItems, isPending, type Item } from './items';
 import { mimeType } from './settings';
@@ -62,7 +63,6 @@ function create() {
   const store = createItems();
   const notice = signal('');
   const combine = signal<Combine | null>(null);
-  let active = false;
   let pasted = 0;
   const editor = createEditor(store, {
     onSave: (item) => {
@@ -268,12 +268,9 @@ function create() {
     combine.value = null;
   }
 
-  const dialogOpen = () =>
-    Boolean(combine.value) || Boolean(document.querySelector('dialog[open]'));
-
   // 画面を見ている間に貼り付けた画像を、一覧に加えて開く。
-  document.addEventListener('paste', (event) => {
-    if (!active || dialogOpen() || isEditable(event.target)) return;
+  function onPaste(event: ClipboardEvent) {
+    if (combine.value || isEditable(event.target)) return;
     const files = Array.from(event.clipboardData?.files ?? []).filter(
       (file) => isImage(file) || isPdf(file),
     );
@@ -287,12 +284,12 @@ function create() {
           : file,
       ),
     );
-  });
+  }
 
   // 編集のキー操作（道具の切り替え・取り消し・コピーなど）。入力欄では文字の入力を優先する。
   // 左の画像の列は自分で矢印キーを扱うため、⌘・Ctrl のショートカットだけを渡す。
-  document.addEventListener('keydown', (event) => {
-    if (!active || dialogOpen() || !store.items.value.length) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (combine.value || !store.items.value.length) return;
     const target = event.target as Element | null;
     const toggle =
       target instanceof HTMLInputElement && (target.type === 'radio' || target.type === 'checkbox');
@@ -300,7 +297,7 @@ function create() {
       return;
     if (target?.closest?.('.ic-rail') && !hasMod(event)) return;
     editor.handleKey(event);
-  });
+  }
 
   // ── 画面 ──
 
@@ -597,13 +594,14 @@ function create() {
     );
   }
 
-  function View({ active: visible }: { active: boolean }) {
-    active = visible;
+  function View({ active }: { active: boolean }) {
+    usePageInput(active, 'keydown', onKeyDown);
+    usePageInput(active, 'paste', onPaste);
     void store.revision.value;
     const items = store.items.value;
     const usable = items.filter((item) => !item.error);
     const zone = useDropZone<HTMLDivElement>({
-      enabled: () => active && !dialogOpen(),
+      enabled: () => active && !combine.value && !document.querySelector('dialog[open]'),
       label: () => 'ドロップして追加',
       onDrop: (dropped) => {
         if (dropped.files.length) void addFiles(dropped.files);
@@ -613,8 +611,8 @@ function create() {
     });
     // 見えなくなるときは、書いている途中の文字を確定しておく。
     useEffect(() => {
-      if (!visible) editor.finishText();
-    }, [visible]);
+      if (!active) editor.finishText();
+    }, [active]);
     return (
       <ToolFrame
         center={items.length ? <Current /> : undefined}
@@ -663,7 +661,7 @@ function create() {
             </div>
           )}
         </div>
-        <CombineDialog open={visible} />
+        <CombineDialog open={active} />
       </ToolFrame>
     );
   }

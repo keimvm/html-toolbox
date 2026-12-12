@@ -287,3 +287,8 @@ READMEの冒頭に、GitHub Releasesの最新添付ファイル`pdf-edit.html`�
 - 上記2件の修正のあと、ユーザーの指示で `node scripts/toolbox.mjs build 2026.11.25` を実行した。型チェックとビルドが成功し、`dist/index.html` と `out/toolbox-2026.11.25.zip`（6.5 MB）を作り直した。既知の `crypto` 外部化の警告のみ。テストは実行していない。
 - ヘッダーの文字の説明を減らした。「変更なし」「処理中…」の表示をやめ、変更があるときだけ「未保存の変更」を出す。復元用データの状態は盾のアイコンだけにし、説明はマウスを乗せたときの表示と読み上げに回した。保存に失敗したときだけ「復元用の保存に失敗」を文字でも出す。ユーザーの指示で `node scripts/toolbox.mjs build 2026.11.25` を実行し、型チェックとビルドが成功して `dist/index.html` と `out/toolbox-2026.11.25.zip`（6.5 MB）を作り直した。テスト・ブラウザー確認は未実施。
 - コミット前に、ユーザーの指示で `node scripts/toolbox.mjs test`（全37ファイル・346件が成功）と `node scripts/toolbox.mjs build 2026.11.25`（型チェック・ビルドが成功、`out/toolbox-2026.11.25.zip` 6.5 MB を作り直した）を実行した。lint・整形チェック・配布物の自動テスト・ブラウザー確認は未実施。
+
+## 画面全体のキー操作の共通化（2026年12月12日）
+
+- 通信を遮断した macOS のヘッドレス Chrome 159 で、総合検証が生成した `dist/index.html` を `file://` から開いた。`src/engine/pdf/samples.test-support.ts` の `createSamplePdf()` で作った4ページの PDF を模擬ドロップし、先頭のサムネイルから ↓ で2ページ目を選択、Delete で3ページに減り、⌘Z で4ページに戻ることを合成キーイベントで確認した。
+- コンソールエラー・外部通信は検出されなかった。OS からのファイル操作、実キーボード、ローカル HTTP、Windows／Edge は未確認。全体の確認結果は [設計方針](../../../../docs/system-design.md#検証の設計と区分) に記録した。

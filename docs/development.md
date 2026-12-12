@@ -79,6 +79,7 @@ pnpm dev
 | `src/ui/theme.css` | 配色・文字・角丸トークン（`--tb-*`）と詳細度 0（`:where()`）の部品クラス（`.tb-button`・`.tb-input`・`.tb-dialog`・`.tb-popover`・`.tb-chip`・`.tb-badge`・`.tb-empty`・`.tb-progress` 等） |
 | `src/ui/components.tsx` | `Button`・`IconButton`・`Dialog`・`Menu`／`MenuItem`・`Field`・`Segmented`・`EmptyState`、`toast()`、`ask()`・`confirmAction()`（選択肢の `start` は押下と同期実行でき、フォルダ許可要求に使える） |
 | `src/ui/drop.ts` | `useDropZone()`。画面全体で 1 か所がドラッグを監視し、受付外ドロップでの画面遷移を防ぐ（入れ子は内側優先） |
+| `src/ui/input.ts` | `View` 内で `usePageInput(active, 'keydown', onKeyDown)`・`usePageInput(active, 'paste', onPaste)` を呼ぶと、表示中かつダイアログが閉じている間だけ画面全体の操作を受け取る。入力欄に譲る条件（`isEditable`）や IME・修飾キーの判定は各ハンドラーに置く |
 | `src/lib/files.ts` | `pickFiles()`、`readDrop()`、`droppedFiles()`、`canUseFolders()`、`isPdf()`・`isImage()`・`isTextFile()`、`errorName()`・`errorText()` |
 | `src/lib/platform.ts` | `isMac`・`modKey`・`hasMod()`、`isEditable()`、`prefersReducedMotion` |
 | `src/lib/clipboard.ts` | `copyText()`・`copyHtml()`（HTML＋TSV、非対応時はテキストへフォールバック）・`copyImage()` |
@@ -136,6 +137,33 @@ await b.close();
 3. ホームからのドロップ・貼り付けを受け取るなら `intents`（`accepts`・`mayAccept`）を書く。
 4. `src/tools/index.ts` に追加する。新規依存を加える場合は直下 `package.json` で版を固定し、採用理由を [system-design.md](system-design.md#技術選定) に残す。
 5. テスト（`*.test.ts` / `.tsx` / `.js`）とツールの README・AGENTS.md・`docs/` を置き、直下 [README.md](../README.md) に紹介を足す。CI・リリース設定へのツール名追記は不要です。
+
+### ツールの画面テストを書く
+
+[共通テスト](../src/tools/index.test.ts) がツールのフォルダと登録 ID を照合し、各ツールを開いて非表示から戻せることを確かめます。データを受け取るツールでは、ツール内の intent ID の重複や `receive` の定義漏れも検出します。ツール側では固有の操作やデータをテストします。
+
+[mountTool](../src/app/tool.test-support.ts) をツール本体より先に読み込むと、jsdom で本番の共通ヘッダーを含む画面を開けます。テスト終了時に自動で片付けます。たとえば表作成で、入力した内容がほかの画面から戻っても残ることをこう確かめられます。
+
+```ts
+// @vitest-environment jsdom
+import { act } from 'preact/test-utils';
+import { expect, test } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
+import { tableMaker } from './index';
+
+test('画面を移っても入力した表を保持する', async () => {
+  const { host, instance, show } = mountTool(tableMaker);
+  await act(async () => {
+    await instance.receive!('open-table', { kind: 'text', text: '名前\t個数\nりんご\t2' });
+  });
+  show(false);
+  show(true);
+  expect(host.textContent).toContain('りんご');
+  expect(instance.status.value.guard).toBe(true);
+});
+```
+
+差分エンジンを使う画面は、ツール本体の前に `import '../../engine/diff/jsdom.test-support';` も加えます。実際の WASM を Node.js で読み込んでテストします。
 
 ## 手元で zip を作る
 

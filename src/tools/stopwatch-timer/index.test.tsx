@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 // 時刻を偽物にして、ストップウォッチ・タイマーの画面操作と、ホーム・タブに出す状態を確かめる。音は鳴らさない（jsdom に AudioContext はない）。
-import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
 import type { ToolInstance } from '../../app/tool';
+import { stopwatchTimer } from './index';
 
 const toastMock = vi.fn().mockReturnValue(1);
 const copyTextMock = vi.fn();
 
 vi.mock('../../lib/clipboard', () => ({ copyText: (text: string) => copyTextMock(text) }));
 const dismissMock = vi.fn();
-
-vi.mock('../../app/frame', () => ({
-  ToolFrame: ({ children }: { children: ComponentChildren }) => <div>{children}</div>,
-}));
 
 vi.mock('../../ui/components', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../ui/components')>();
@@ -24,18 +21,9 @@ vi.mock('../../ui/components', async (importOriginal) => {
   };
 });
 
-let stopwatchTimer: typeof import('./index').stopwatchTimer;
 let instance: ToolInstance;
 let host: HTMLDivElement;
-
-beforeAll(async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-  ({ stopwatchTimer } = await import('./index'));
-});
+let show: (active: boolean) => void;
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -52,24 +40,12 @@ beforeEach(() => {
   toastMock.mockClear();
   dismissMock.mockClear();
   copyTextMock.mockReset();
-  host = document.createElement('div');
-  document.body.append(host);
-  instance = stopwatchTimer.create();
-  show(true);
+  ({ host, instance, show } = mountTool(stopwatchTimer));
 });
 
 afterEach(() => {
-  // 前のテストの画面がキー操作に反応しないよう、隠してから外す。
-  show(false);
-  act(() => render(null, host));
-  host.remove();
   vi.useRealTimers();
 });
-
-function show(active: boolean) {
-  const { View } = instance;
-  act(() => render(<View active={active} />, host));
-}
 
 const digits = () => host.querySelector('.swt-digits')!.textContent;
 const button = (label: string) =>

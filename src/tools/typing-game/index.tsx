@@ -10,6 +10,7 @@ import { isTextFile } from '../../lib/files';
 import { prefersReducedMotion } from '../../lib/platform';
 import { Button, toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
+import { usePageInput } from '../../ui/input';
 import { loadDiff } from '../../engine/diff';
 import { countChars, createLocator, graphemes, isBlank, judge, type Judgement } from './judge';
 import {
@@ -364,8 +365,7 @@ function create() {
 
   // ── キー操作・貼り付け ──
 
-  addEventListener('keydown', (event) => {
-    if (!active || document.querySelector('dialog[open]')) return;
+  function onKeyDown(event: KeyboardEvent) {
     // 変換中のキーは日本語入力に任せる。
     if (event.defaultPrevented || event.isComposing || composing.value || event.keyCode === 229)
       return;
@@ -395,16 +395,15 @@ function create() {
       !['Tab', 'Shift'].includes(event.key)
     )
       elements.typed?.focus();
-  });
+  }
   // 欄の外にいても、そのまま貼り付けられるようにする。
-  document.addEventListener('paste', (event) => {
-    if (!active || phase.value !== 'setup' || event.target === elements.source) return;
-    if (document.querySelector('dialog[open]')) return;
+  function onPaste(event: ClipboardEvent) {
+    if (phase.value !== 'setup' || event.target === elements.source) return;
     const text = event.clipboardData?.getData('text/plain');
     if (!text) return;
     event.preventDefault();
     setSample(text);
-  });
+  }
 
   async function readTextFile(file: File) {
     try {
@@ -416,6 +415,8 @@ function create() {
 
   function View({ active: visible }: { active: boolean }) {
     active = visible;
+    usePageInput(visible, 'keydown', onKeyDown, 'window');
+    usePageInput(visible, 'paste', onPaste);
     useEffect(() => {
       const inputs = [elements.typed!, elements.source!];
       const start = () => (composing.value = true);

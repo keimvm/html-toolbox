@@ -9,6 +9,7 @@ import type { ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
 import { isEditable } from '../../lib/platform';
 import { Button, dismissToast, Segmented, toast } from '../../ui/components';
+import { usePageInput } from '../../ui/input';
 import { createAlarm } from './alarm';
 import {
   countdownIdle,
@@ -111,7 +112,6 @@ function create() {
     if (active && document.visibilityState === 'visible') frame = requestAnimationFrame(tick);
     else backgroundTimer = window.setTimeout(tick, BACKGROUND_TICK);
   }
-  document.addEventListener('visibilitychange', tick);
 
   /** タイマーの終わりは、表示の刻みとは別に1回の setTimeout で待つ（裏のタブでも遅れにくい）。 */
   function scheduleEnd() {
@@ -208,10 +208,9 @@ function create() {
   // ── キー操作 ──
   // Space：スタート・一時停止、L：ラップ、Esc：鳴っている音を止める。ボタンや入力欄にいるときはそちらに譲る。
 
-  addEventListener('keydown', (event) => {
-    if (!active || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape' && timerPhase.value === 'ringing') {
       event.preventDefault();
       stopRinging();
@@ -233,7 +232,7 @@ function create() {
       event.preventDefault();
       lap();
     }
-  });
+  }
 
   // ── 画面 ──
 
@@ -446,6 +445,11 @@ function create() {
 
   function View({ active: visible }: { active: boolean }) {
     active = visible;
+    usePageInput(visible, 'keydown', onKeyDown, 'window');
+    useEffect(() => {
+      document.addEventListener('visibilitychange', tick);
+      return () => document.removeEventListener('visibilitychange', tick);
+    }, []);
     useEffect(() => {
       tick();
     }, [visible]);

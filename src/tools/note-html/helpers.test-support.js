@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import { afterEach } from 'vitest';
-import { installPopover } from './popover.test-support.js';
+import { installPopover } from '../../ui/popover.test-support.ts';
 import { createApp } from './app.js';
 import { BODY, DIALOGS, HEADER_CENTER, HEADER_END, ICONS } from './markup.js';
 

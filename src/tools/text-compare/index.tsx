@@ -12,6 +12,7 @@ import { isEditable, modKey, prefersReducedMotion } from '../../lib/platform';
 import { Button, IconButton, Menu, Segmented, toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { compare, type Comparison, type Part } from './compare';
 import icon from './icon.png';
 import {
@@ -145,7 +146,6 @@ function create() {
   const showList = signal(false);
   const listFilter = signal<ListFilter>('all');
 
-  let active = false;
   let rootElement: HTMLDivElement | null = null;
   let resultBody: HTMLElement | null = null;
   let listBody: HTMLElement | null = null;
@@ -424,17 +424,17 @@ function create() {
   }
 
   // 欄の外で貼り付けても、空いている欄に入れる。
-  document.addEventListener('paste', (event) => {
-    if (!active || isEditable(event.target) || document.querySelector('dialog[open]')) return;
+  function onPaste(event: ClipboardEvent) {
+    if (isEditable(event.target)) return;
     const text = event.clipboardData?.getData('text/plain');
     if (!text || isBlankText(text)) return;
     event.preventDefault();
     putFree(text);
-  });
+  }
 
   // 入力欄の外でのキーボードショートカット（ブラウザーの矢印・Space スクロールとは競合させない）。
-  document.addEventListener('keydown', (event) => {
-    if (!active || isEditable(event.target) || document.querySelector('dialog[open]')) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (isEditable(event.target)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const result = outcome.value;
     const key = event.key.toLowerCase();
@@ -474,13 +474,14 @@ function create() {
         toggleFoldAll();
       }
     }
-  });
+  }
 
-  function View({ active: visible }: { active: boolean }) {
-    active = visible;
+  function View({ active }: { active: boolean }) {
+    usePageInput(active, 'keydown', onKeyDown);
+    usePageInput(active, 'paste', onPaste);
     useDropZone<HTMLDivElement>({
       element: () => rootElement,
-      enabled: () => visible,
+      enabled: () => active,
       label: () => 'テキストファイルを比べる',
       onDrop: ({ files }) => void readFiles(files),
     });
@@ -590,7 +591,7 @@ function create() {
                     fileName={fileNames[side].value}
                     charDelta={side === 'after' ? charDelta : 0}
                     waitingHere={waitingHere}
-                    visible={visible}
+                    visible={active}
                     fieldRef={(el) => {
                       fieldRefs[side] = el;
                     }}
