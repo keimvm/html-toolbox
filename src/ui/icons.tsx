@@ -114,6 +114,14 @@ const paths = {
   print:
     '<path d="M6.5 8.5V3.5h11v5"/><rect x="3.5" y="8.5" width="17" height="8" rx="1.5"/><path d="M6.5 14.5h11v6h-11Z"/>',
   timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>',
+  hourglass:
+    '<path d="M5 3h14M5 21h14M7 3v3c0 3 3 4 5 6-2 2-5 3-5 6v3M17 3v3c0 3-3 4-5 6 2 2 5 3 5 6v3M8 18h8"/>',
+  play: '<path fill="currentColor" d="M6 4.8a.8.8 0 0 1 1.2-.7l12 7.2a.8.8 0 0 1 0 1.4l-12 7.2a.8.8 0 0 1-1.2-.7Z"/>',
+  pause: '<path stroke-width="4" d="M8 5.5v13m8-13v13"/>',
+  flag: '<path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/>',
+  bell: '<path d="M18 9a6 6 0 1 0-12 0c0 5-2.5 6-2.5 8h17C20.5 15 18 14 18 9M10 20a2.5 2.5 0 0 0 4 0"/>',
+  'bell-off':
+    '<path d="m3 3 18 18M6.5 6.5A6 6 0 0 0 6 9c0 5-2.5 6-2.5 8H17M10 20a2.5 2.5 0 0 0 4 0M10 3.4A6 6 0 0 1 18 9c0 2 .4 3.4 1 4.5"/>',
 } as const;
 
 export type IconName = keyof typeof paths;
