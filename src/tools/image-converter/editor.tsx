@@ -1,6 +1,6 @@
 // 1枚の画像の編集と仕上がり。中央に画像を大きく出し、回転・切り抜きと書き込み（矢印・枠・文字・番号・蛍光ペン・黒塗り）を
 // 画像の上で直接行う。「見比べる」では左に元の画像、右に保存する画像を並べ、拡大したときは同じ場所を見せる。
-// ツールバーは道具・回転・履歴・表示切替だけに絞り、色・太さ・削除などの属性は必要なときだけキャンバス下に浮かべる。
+// 描く道具は画像の横にまとめ、色・太さ・削除などの操作は画像に重ならないよう上部のバーに出す。
 // 右パネル用に、仕上がり表示（ResultCard）・設定（ItemSettings）・操作ボタン（ItemActions）を提供する。
 import { computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
@@ -37,7 +37,7 @@ import {
   type ViewTransform,
 } from './geometry';
 import { redo, remember, sameEdits, snapshot, undo } from './history';
-import { isPending, type Item, type Items } from './items';
+import { isPending, outputName, type Item, type Items } from './items';
 import {
   fontSize,
   handlesOf,
@@ -62,6 +62,8 @@ import {
 import { MARK_FONT, measureLine, paintMarks } from './paint';
 import {
   clampScale,
+  defaultSettings,
+  FORMAT_LABELS,
   effective,
   MAX_QUALITY,
   MAX_SCALE,
@@ -183,8 +185,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   const zoom = signal<Zoom>('fit');
   /** 選んでいる書き込みの id。 */
   const selected = signal<number | null>(null);
-  /** キャンバス上でドラッグ操作中か（フローティングバーを透かして邪魔にしない）。 */
-  const dragging = signal(false);
   /** 次に描く書き込みの色・大きさ。蛍光ペンの色は別に覚える。 */
   const style = signal<{ color: MarkColor; size: MarkSize; highlight: MarkColor }>({
     color: 'red',
@@ -773,7 +773,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const kind = tool.value;
     if (kind === 'crop') {
       startCrop(point, handle, before);
-      dragging.value = true;
       return;
     }
     const chosen = markById(selected.value);
@@ -788,14 +787,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             ? shown.at
             : oppositeCorner(shown.rect, handle);
       drag = { kind: 'handle', id: chosen.id, handle, fixed, before };
-      dragging.value = true;
       return;
     }
     const hit = hitAt(point);
     if (hit) {
       selected.value = hit.id;
       drag = { kind: 'move', id: hit.id, start: point, origin: hit, before };
-      dragging.value = true;
       return;
     }
     selected.value = null;
@@ -811,7 +808,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       selected.value = mark.id;
       drag = { kind: 'move', id: mark.id, start: point, origin: mark, before };
     } else drag = { kind: 'draw', id: mark.id, start: point, before };
-    dragging.value = true;
     renderMarks();
   }
 
@@ -889,7 +885,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   function onPointerUp(event: PointerEvent) {
     const state = drag;
     drag = null;
-    dragging.value = false;
     const view = space();
     if (!state) return;
     if (!view) {
@@ -931,7 +926,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
 
   function onPointerCancel() {
     drag = null;
-    dragging.value = false;
     // 途中の形を捨てる（item.edits は離すまで書き換えていない）。
     draft = null;
     cropDraft = null;
@@ -1059,19 +1053,22 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
 
   // ── 開く・コピー ──
 
+  function clearSettingsDrafts() {
+    clearTimeout(scaleTimer);
+    clearTimeout(qualityTimer);
+    scaleDraft.value = null;
+    qualityDraft.value = null;
+  }
+
   /** 画像を開く。null で閉じる。 */
   async function open(item: Item | null) {
     if (current.value === item) return;
     finishText();
     drag = null;
-    dragging.value = false;
     draft = null;
     cropDraft = null;
     selected.value = null;
-    clearTimeout(scaleTimer);
-    clearTimeout(qualityTimer);
-    scaleDraft.value = null;
-    qualityDraft.value = null;
+    clearSettingsDrafts();
     bitmap?.close();
     bitmap = null;
     failed = false;
@@ -1167,10 +1164,42 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         <div class="ic-help-section">
           <div class="ic-help-heading">変換</div>
           <ul class="ic-help-list">
-            <li>形式「自動」は画面・図を PNG、写真を JPEG に自動判別</li>
+            <li>「自動」は容量を比べて PNG か JPEG を選びます。画質を下げると JPEG になります。</li>
+            <li>一覧では矢印キーで画像を選び、Shift＋矢印キーで順番を変えられます。</li>
           </ul>
         </div>
       </Menu>
+    );
+  }
+
+  function Palette() {
+    return (
+      <div class="ic-palette tb-scroll" role="group" aria-label="編集の道具">
+        {[BASE_TOOLS, DRAW_TOOLS].map((group, index) => (
+          <div
+            key={index}
+            class="ic-tools"
+            role="group"
+            aria-label={index ? '書き込み' : '選択・切り抜き'}
+          >
+            {group.map((info) => (
+              <Button
+                key={info.id}
+                variant="quiet"
+                icon={info.icon}
+                title={`${info.label} (${info.key})`}
+                aria-label={`${info.label} (${info.key})`}
+                aria-pressed={tool.value === info.id}
+                aria-keyshortcuts={info.key}
+                class="ic-tool"
+                onClick={() => setTool(info.id)}
+              >
+                <span>{info.label}</span>
+              </Button>
+            ))}
+          </div>
+        ))}
+      </div>
     );
   }
 
@@ -1179,71 +1208,67 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const item = current.value;
     const editing = mode.value === 'edit';
     return (
-      <div class="ic-toolbar" role="toolbar" aria-label="画像の編集">
+      <div class="ic-toolbar" role="group" aria-label="表示と操作">
+        <Segmented<Mode>
+          label="表示"
+          value={mode.value}
+          onChange={setMode}
+          options={[
+            {
+              value: 'edit',
+              label: (
+                <>
+                  <Icon name="pencil" />
+                  編集
+                </>
+              ),
+            },
+            {
+              value: 'compare',
+              label: (
+                <>
+                  <Icon name="columns" />
+                  比較
+                </>
+              ),
+              title: '元画像と仕上がりを見比べる',
+            },
+          ]}
+        />
         {editing ? (
           <>
-            <div class="ic-tool-group" role="group" aria-label="選択・切り抜き">
-              {BASE_TOOLS.map((info) => (
-                <IconButton
-                  key={info.id}
-                  icon={info.icon}
-                  label={`${info.label} (${info.key})`}
-                  aria-pressed={tool.value === info.id}
-                  aria-keyshortcuts={info.key}
-                  class="ic-tool"
-                  onClick={() => setTool(info.id)}
-                />
-              ))}
+            <div class="ic-context">
+              <ContextBar />
             </div>
-            <span class="ic-tool-divider" aria-hidden="true" />
-            <div class="ic-tool-group" role="group" aria-label="書き込み">
-              {DRAW_TOOLS.map((info) => (
-                <IconButton
-                  key={info.id}
-                  icon={info.icon}
-                  label={`${info.label} (${info.key})`}
-                  aria-pressed={tool.value === info.id}
-                  aria-keyshortcuts={info.key}
-                  class="ic-tool"
-                  onClick={() => setTool(info.id)}
-                />
-              ))}
-            </div>
-            <span class="ic-tool-divider" aria-hidden="true" />
             <div class="ic-tool-group" role="group" aria-label="回転">
               <IconButton
                 icon="rotate-ccw"
                 label="左に90°回転"
-                class="ic-tool"
                 onClick={() => change((edits) => (edits.rotation = turn(edits.rotation, -1)))}
               />
               <IconButton
                 icon="rotate-cw"
                 label="右に90°回転"
-                class="ic-tool"
                 onClick={() => change((edits) => (edits.rotation = turn(edits.rotation, 1)))}
               />
             </div>
-            <span class="ic-tool-divider" aria-hidden="true" />
             <div class="ic-tool-group" role="group" aria-label="履歴">
               <IconButton
                 icon="undo"
                 label={`元に戻す (${modKey}+Z)`}
-                class="ic-tool"
                 disabled={!item?.history.past.length}
                 onClick={undoEdit}
               />
               <IconButton
                 icon="redo"
                 label={`やり直す (${isMac ? '⇧⌘Z' : 'Ctrl+Y'})`}
-                class="ic-tool"
                 disabled={!item?.history.future.length}
                 onClick={redoEdit}
               />
             </div>
           </>
         ) : (
-          <div class="ic-tool-group">
+          <div class="ic-zoom">
             <Segmented<Zoom>
               label="表示倍率"
               value={zoom.value}
@@ -1259,42 +1284,23 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             />
           </div>
         )}
-        <div class="ic-tool-end">
-          <Segmented<Mode>
-            label="表示"
-            value={mode.value}
-            onChange={setMode}
-            options={[
-              { value: 'edit', label: '編集' },
-              { value: 'compare', label: '比較', title: '元画像と仕上がりを見比べる' },
-            ]}
-          />
-          <HelpPopover />
-        </div>
+        <HelpPopover />
       </div>
     );
   }
 
-  /**
-   * キャンバス下部に浮かぶコンテキストバー。
-   * 色・太さ・削除・切り抜き解除など、いまの道具や選択で使える操作だけを必要な瞬間に出す。
-   */
-  function FloatingBar() {
+  /** 色・太さ・削除・切り抜き解除など、いまの道具や選択で使える操作だけを出す。 */
+  function ContextBar() {
     void store.revision.value;
     void loaded.value;
     void tick.value;
-    if (mode.value !== 'edit' || failed || writing.value) return null;
     const item = current.value;
     if (!item) return null;
+    if (writing.value) return <span class="ic-tool-hint">Enter で改行、Esc で確定</span>;
     if (cropping()) {
-      if (!item.edits.crop) return null;
+      if (!item.edits.crop) return <span class="ic-tool-hint">残したい範囲をドラッグ</span>;
       return (
-        <div
-          class="ic-float"
-          role="toolbar"
-          aria-label="切り抜き操作"
-          data-dragging={dragging.value ? '' : undefined}
-        >
+        <div class="ic-options" role="toolbar" aria-label="切り抜き操作">
           <Button
             size="small"
             icon="x"
@@ -1320,19 +1326,19 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const colorable = chosen ? chosen.kind !== 'redact' : !COLORLESS.has(tool.value);
     const sizable = chosen ? !FILLED.has(chosen.kind) : !SIZELESS.has(tool.value);
     const deletable = Boolean(chosen);
-    if (!colorable && !sizable && !deletable) return null;
+    if (!colorable && !sizable && !deletable)
+      return (
+        <span class="ic-tool-hint">
+          {kind === 'redact' ? '隠したい範囲をドラッグ' : '画像の上で書き込みを選択・移動'}
+        </span>
+      );
     const color =
       chosen?.color ?? (kind === 'highlight' ? style.value.highlight : style.value.color);
     const size = chosen?.size ?? style.value.size;
     return (
-      <div
-        class="ic-float"
-        role="toolbar"
-        aria-label="書き込みのスタイル"
-        data-dragging={dragging.value ? '' : undefined}
-      >
+      <div class="ic-options" role="toolbar" aria-label="書き込みのスタイル">
         {colorable && (
-          <div class="ic-float-group" role="group" aria-label="色">
+          <div class="ic-options-group" role="group" aria-label="色">
             {(Object.keys(MARK_COLORS) as MarkColor[]).map((key) => (
               <button
                 key={key}
@@ -1347,9 +1353,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             ))}
           </div>
         )}
-        {colorable && sizable && <span class="ic-float-divider" aria-hidden="true" />}
+        {colorable && sizable && <span class="ic-options-divider" aria-hidden="true" />}
         {sizable && (
-          <div class="ic-float-group" role="group" aria-label="太さ・大きさ">
+          <div class="ic-options-group" role="group" aria-label="太さ・大きさ">
             {SIZES.map((option) => (
               <button
                 key={option.value}
@@ -1366,14 +1372,14 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
           </div>
         )}
         {deletable && (colorable || sizable) && (
-          <span class="ic-float-divider" aria-hidden="true" />
+          <span class="ic-options-divider" aria-hidden="true" />
         )}
         {deletable && (
           <IconButton
             icon="trash"
             variant="danger"
             label="削除 (Delete)"
-            class="ic-float-delete"
+            class="ic-options-delete"
             onClick={deleteSelected}
           />
         )}
@@ -1529,8 +1535,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const waiting = Boolean(item) && !bitmap && !failed;
     const editing = mode.value === 'edit';
     return (
-      <section class="ic-editor" aria-label="画像の編集">
-        <Toolbar />
+      <section class="ic-editor" aria-label="画像の編集" data-mode={mode.value}>
+        {!failed && <Toolbar />}
+        {editing && !failed && <Palette />}
         <div
           class="ic-stage"
           ref={(element) => {
@@ -1539,12 +1546,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         >
           {waiting && <span class="tb-spinner ic-stage-spinner" />}
           {failed && item && (
-            <p class="ic-stage-message">
+            <p class="ic-stage-message" role="status">
               <Icon name="image" />
               {item.error ?? 'この画像は開けません。'}
             </p>
           )}
-          <div class="ic-canvas" hidden={!editing || failed}>
+          <div class="ic-canvas" hidden={!editing || failed || waiting}>
             <div
               class="ic-frame"
               data-tool={tool.value}
@@ -1583,10 +1590,9 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
               <TextInput />
             </div>
           </div>
-          <FloatingBar />
           <div
             class="ic-compare"
-            hidden={editing || failed}
+            hidden={editing || failed || waiting}
             data-zoomed={zoom.value === 'fit' ? undefined : ''}
           >
             <figure class="ic-pane">
@@ -1658,69 +1664,60 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     );
   }
 
-  /** 右パネル最上部：いま開いている画像の仕上がり（容量・解像度・形式・元との比較）。 */
+  /** 元画像と仕上がりの容量を、同じ縮尺で表示する。 */
   function ResultCard() {
     void store.revision.value;
     const item = current.value;
     if (!item) return null;
     const result = item.result;
+    const original = item.file.size;
+    const size = result?.blob.size ?? 0;
+    const maximum = Math.max(original, size, 1);
+    const diff = result && original ? Math.round(((size - original) / original) * 100) : 0;
     const pending = isPending(item);
-    if (item.error) {
-      return (
-        <section class="ic-section ic-result" aria-label="仕上がり">
-          <p class="ic-gauge-error">{item.error}</p>
-        </section>
-      );
-    }
-    if (!result) {
-      return (
-        <section class="ic-section ic-result" aria-label="仕上がり">
-          <div class="ic-gauge" data-pending="">
-            <div class="ic-gauge-head">
-              <span class="tb-spinner" /> 計算中…
+    return (
+      <section
+        class="ic-section ic-result"
+        aria-label="仕上がり"
+        aria-live="polite"
+        aria-busy={pending}
+      >
+        <div class="ic-field-head">
+          <h2>仕上がり</h2>
+          {pending && <span class="tb-spinner" title="変換中" />}
+          {!pending && !item.error && diff !== 0 && (
+            <span class="ic-diff" data-smaller={diff < 0 ? '' : undefined}>
+              <Icon name={diff < 0 ? 'arrow-down' : 'arrow-up'} />
+              {diff === -100 ? '99%以上減' : `${Math.abs(diff)}%${diff < 0 ? '減' : '増'}`}
+            </span>
+          )}
+        </div>
+        {item.error ? (
+          <p class="tb-error">{item.error}</p>
+        ) : result ? (
+          <div class="ic-stats">
+            <div class="ic-meta-primary">
+              <strong>{formatBytes(size)}</strong>
+              <span>
+                {FORMAT_LABELS[result.format]} · {result.width} × {result.height} px
+              </span>
+            </div>
+            <div class="ic-bars" aria-hidden="true">
+              <span style={{ width: `${(size / maximum) * 100}%` }} />
+              <span style={{ width: `${(original / maximum) * 100}%` }} />
+            </div>
+            <div class="ic-meta-source">
+              <span>元画像 {formatBytes(original)}</span>
+              {item.size && (
+                <span>
+                  {item.size.width} × {item.size.height} px
+                </span>
+              )}
             </div>
           </div>
-        </section>
-      );
-    }
-    const size = result.blob.size;
-    const diffPct =
-      item.file.size > 0 ? Math.round(((size - item.file.size) / item.file.size) * 100) : null;
-    const formatText = result.format === 'png' ? 'PNG' : 'JPEG';
-    return (
-      <section class="ic-section ic-result" aria-label="仕上がり">
-        <div class="ic-gauge" data-pending={pending ? '' : undefined}>
-          <div class="ic-gauge-head">
-            <strong class="ic-gauge-size">{formatBytes(size)}</strong>
-            {pending && <span class="tb-spinner ic-gauge-end" title="再計算中" />}
-          </div>
-        </div>
-        <div class="ic-meta">
-          <div class="ic-meta-primary">
-            <span>
-              {result.width} × {result.height}
-            </span>
-            <span class="ic-meta-sep" aria-hidden="true">
-              ·
-            </span>
-            <span>
-              {formatText}
-              {result.quality !== null && ` Q${result.quality}`}
-            </span>
-            {result.auto && <span class="ic-tag">自動</span>}
-          </div>
-          <div class="ic-meta-sub">
-            <span>
-              元 {item.size ? `${item.size.width}×${item.size.height} · ` : ''}
-              {formatBytes(item.file.size)}
-            </span>
-            {diffPct !== null && diffPct !== 0 && (
-              <span class="ic-diff" data-smaller={diffPct < 0 ? '' : undefined}>
-                {diffPct < 0 ? `${diffPct}%` : `+${diffPct}%`}
-              </span>
-            )}
-          </div>
-        </div>
+        ) : (
+          <p class="tb-hint">変換中…</p>
+        )}
       </section>
     );
   }
@@ -1734,8 +1731,21 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const png = settings.format === 'png';
     const scalePercent = scaleDraft.value ?? settings.scale;
     const quality = qualityDraft.value ?? settings.quality;
-    const forcesJpeg = settings.format === 'auto' && quality < MAX_QUALITY;
+    const formatHint = {
+      auto:
+        quality < MAX_QUALITY
+          ? '画質が100%未満のためJPEGで保存します。'
+          : '画質を下げるとJPEGで保存します。',
+      jpeg: '透明な部分は白になります。',
+      png: 'PNGは画質を落とさずに保存します。',
+    };
     const multiple = store.items.value.length > 1;
+    const initial = defaultSettings();
+    const changed =
+      settings.format !== initial.format ||
+      scalePercent !== initial.scale ||
+      quality !== initial.quality;
+    const dimensions = item.size && scaleSize(editedSize(item.size, item.edits), scalePercent);
     const updateItem = (update: (target: Item) => void) => {
       update(item);
       store.schedule(item);
@@ -1748,15 +1758,31 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     };
     return (
       <section class="ic-section ic-settings" aria-label="出力設定">
+        <div class="ic-field-head">
+          <h2>変換設定</h2>
+          <Button
+            variant="quiet"
+            size="small"
+            icon="refresh"
+            disabled={!changed}
+            title="この画像の形式・サイズ・画質を初期値に戻す"
+            onClick={() => {
+              clearSettingsDrafts();
+              updateItem((target) => (target.overrides = initial));
+            }}
+          >
+            リセット
+          </Button>
+        </div>
         <div class="ic-conditions">
           <div class="ic-field">
-            <span>形式</span>
+            <span>保存形式</span>
             <Segmented<FormatChoice>
               label="形式"
               value={settings.format}
               onChange={(format) => updateItem((target) => (target.overrides.format = format))}
               options={[
-                { value: 'auto', label: '自動', title: '画面・図は PNG、写真は JPEG に自動判別' },
+                { value: 'auto', label: '自動', title: '容量を比べて PNG または JPEG を選択' },
                 { value: 'jpeg', label: 'JPEG', title: '写真向き' },
                 { value: 'png', label: 'PNG', title: '画面・図向き（無劣化）' },
               ]}
@@ -1764,7 +1790,14 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
           </div>
           <div class="ic-field">
             <div class="ic-field-head">
-              <span>サイズ</span>
+              <span>
+                サイズ{' '}
+                {dimensions && (
+                  <small>
+                    {dimensions.width} × {dimensions.height} px
+                  </small>
+                )}
+              </span>
               <output class="ic-slider-value">{scalePercent}%</output>
             </div>
             <input
@@ -1785,20 +1818,23 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 commitScale(clampScale(Number((event.target as HTMLInputElement).value)))
               }
             />
+            <div class="ic-presets" role="group" aria-label="サイズの候補">
+              {[25, 50, 75, 100].map((value) => (
+                <Button
+                  key={value}
+                  size="small"
+                  variant="quiet"
+                  aria-pressed={scalePercent === value}
+                  onClick={() => commitScale(value)}
+                >
+                  {value}%
+                </Button>
+              ))}
+            </div>
           </div>
           <div class="ic-field">
             <div class="ic-field-head">
-              <span>
-                画質
-                {forcesJpeg && (
-                  <span
-                    class="ic-tag"
-                    title="形式が自動でも、画質を 100% 未満にすると JPEG で保存します"
-                  >
-                    JPEG
-                  </span>
-                )}
-              </span>
+              <span>画質</span>
               <output class="ic-slider-value">{png ? '無劣化' : `${quality}%`}</output>
             </div>
             <input
@@ -1826,21 +1862,20 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 updateItem((target) => (target.overrides.quality = value));
               }}
             />
+            <p class="tb-hint">{formatHint[settings.format]}</p>
           </div>
           {multiple && (
             <Button
               size="small"
               class="ic-apply-all"
+              icon="layers"
               onClick={() => {
                 const next = {
                   format: settings.format,
                   scale: scaleDraft.value ?? settings.scale,
                   quality: qualityDraft.value ?? settings.quality,
                 };
-                clearTimeout(scaleTimer);
-                clearTimeout(qualityTimer);
-                scaleDraft.value = null;
-                qualityDraft.value = null;
+                clearSettingsDrafts();
                 store.applyToAll(next);
                 toast('すべての画像に設定を適用しました。', { tone: 'success' });
               }}
@@ -1859,8 +1894,18 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const item = current.value;
     if (!item) return null;
     const ready = Boolean(item.result && !isPending(item) && !item.error);
+    const saved = item.saved && !pendingText.value;
+    const name = ready ? outputName(item) : undefined;
     return (
       <div class="ic-panel-actions">
+        <span class="ic-file-name" title={name}>
+          {name && (
+            <>
+              <Icon name="file" />
+              <span>{name}</span>
+            </>
+          )}
+        </span>
         <Button
           icon="copy"
           disabled={!ready}
@@ -1871,12 +1916,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         </Button>
         <Button
           variant="primary"
-          icon={item.saved ? 'check' : 'download'}
+          icon={saved ? 'check' : 'download'}
           disabled={!ready}
           title={`この画像を保存 (${modKey}+S)`}
           onClick={() => onSave(item)}
         >
-          {item.saved ? '保存済み' : '保存'}
+          {saved ? '保存済み' : '保存'}
         </Button>
       </div>
     );

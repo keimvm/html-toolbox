@@ -1,9 +1,9 @@
 // 画像変換。写真・スクリーンショットの大きさ・容量・形式を、仕上がりを確かめながら変える。矢印・枠・文字などを書き込める。
-// 画面は1つ：左に画像の列、中央に開いた画像の編集（editor.tsx）、右に仕上がり（結果・選択中画像の設定・コピーと保存）。
+// 画面は1つ：画像の編集（editor.tsx）と仕上がり。複数枚のときだけ編集の下に一覧を出す。
 // PDF は、ページを画像にする・一覧の画像をまとめて1つの PDF にする（共有の PDF エンジン）。
 // 元のファイルは読むだけで、結果はすべてダウンロードで別のファイルとして保存する。作業内容はブラウザーに残さない。
 import { computed, signal } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { openTool } from '../../app/workspace';
@@ -17,7 +17,6 @@ import {
   Button,
   confirmAction,
   Dialog,
-  EmptyState,
   IconButton,
   Menu,
   MenuItem,
@@ -30,6 +29,7 @@ import { createEditor } from './editor';
 import { createItems, isPending, type Item } from './items';
 import { mimeType } from './settings';
 import icon from './icon.png';
+import sample from './lake.svg?inline';
 import './style.css';
 
 /** PDF のページを画像にするときの細かさ。サイズの設定で、ここから縮める。 */
@@ -39,7 +39,7 @@ const SAVE_INTERVAL = 300;
 const COMBINED_NAME = '画像まとめ.pdf';
 /** 一覧の中で画像を並べ替えるドラッグの印。ファイルのドロップとは区別する。 */
 const DRAG_TYPE = 'application/x-toolbox-image';
-/** 左の列で前後の画像へ移るキー。縦並び・横並び（狭い画面）のどちらでも使う。 */
+/** 画像の一覧で前後の画像へ移るキー。 */
 const RAIL_STEPS: Record<string, number> = {
   ArrowUp: -1,
   ArrowLeft: -1,
@@ -189,13 +189,15 @@ function create() {
   }
 
   async function clearAll() {
+    editor.finishText();
     const unsaved = store.items.value.some((item) => !item.error && !item.saved);
+    const single = store.items.value.length === 1;
     if (
       unsaved &&
       !(await confirmAction(
-        '一覧の画像をすべて消しますか？',
+        single ? 'この画像を外しますか？' : '一覧の画像をすべて消しますか？',
         '保存していない変換結果と書き込みは失われます。元のファイルは消えません。',
-        { ok: 'すべて消す', danger: true },
+        { ok: single ? '外す' : 'すべて消す', danger: true },
       ))
     )
       return;
@@ -237,7 +239,7 @@ function create() {
       if (!combine.value) return;
       combine.value = {
         busy: false,
-        message: `${ready.length} ページ・${formatBytes(content.byteLength)} の PDF ができました（左の一覧順）。`,
+        message: `${ready.length} ページ・${formatBytes(content.byteLength)} の PDF ができました。`,
         result: {
           blob: new Blob([content], { type: 'application/pdf' }),
           saved: false,
@@ -287,7 +289,7 @@ function create() {
   }
 
   // 編集のキー操作（道具の切り替え・取り消し・コピーなど）。入力欄では文字の入力を優先する。
-  // 左の画像の列は自分で矢印キーを扱うため、⌘・Ctrl のショートカットだけを渡す。
+  // 画像の一覧は自分で矢印キーを扱うため、⌘・Ctrl のショートカットだけを渡す。
   function onKeyDown(event: KeyboardEvent) {
     if (combine.value || !store.items.value.length) return;
     const target = event.target as Element | null;
@@ -306,7 +308,7 @@ function create() {
     return store.items.value.find((other) => other.id === id);
   };
 
-  /** 左の列の1枚。押すと開き、ドラッグで並べ替える。 */
+  /** 一覧の1枚。押すと開き、ドラッグで並べ替える。 */
   function RailItem({ item, index }: { item: Item; index: number }) {
     // signal を読む部品は、props が同じなら親が描き直しても省かれる。item は直接書き換えるため、revision を読んで変換の済んだ画像を描き直す。
     void store.revision.value;
@@ -316,7 +318,6 @@ function create() {
     return (
       <li
         class="ic-rail-item"
-        data-current={current ? '' : undefined}
         data-pending={pending ? '' : undefined}
         data-error={item.error ? '' : undefined}
         draggable
@@ -327,20 +328,20 @@ function create() {
         onDragOver={(event) => {
           if (!event.dataTransfer?.types.includes(DRAG_TYPE)) return;
           event.preventDefault();
-          (event.currentTarget as HTMLElement).dataset.dropTarget = '';
+          const target = event.currentTarget;
+          const box = target.getBoundingClientRect();
+          target.dataset.dropTarget = event.clientX < box.left + box.width / 2 ? 'before' : 'after';
         }}
-        onDragLeave={(event) => delete (event.currentTarget as HTMLElement).dataset.dropTarget}
+        onDragLeave={(event) => delete event.currentTarget.dataset.dropTarget}
         onDrop={(event) => {
-          delete (event.currentTarget as HTMLElement).dataset.dropTarget;
+          const after = event.currentTarget.dataset.dropTarget === 'after';
+          delete event.currentTarget.dataset.dropTarget;
           const dragged = draggedItem(event);
           if (!dragged) return;
           event.preventDefault();
-          // 落とした画像の前に入れる。
-          if (dragged !== item)
-            store.move(
-              dragged,
-              store.items.value.filter((other) => other !== dragged).indexOf(item),
-            );
+          if (dragged === item) return;
+          const others = store.items.value.filter((other) => other !== dragged);
+          store.move(dragged, others.indexOf(item) + Number(after));
         }}
       >
         <button
@@ -349,7 +350,8 @@ function create() {
           data-item={item.id}
           aria-current={current ? 'true' : undefined}
           aria-label={`${index + 1}枚目「${item.name}」を開く`}
-          title={item.source}
+          aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+          title={`${item.source}\nドラッグか Shift＋← → で並べ替え`}
           onClick={() => void editor.open(item)}
         >
           <span class="ic-rail-image">
@@ -371,7 +373,9 @@ function create() {
             ) : (
               <>
                 <span>{formatBytes(result.blob.size)}</span>
-                {item.saved && <Icon name="check" class="ic-rail-saved" label="保存済み" />}
+                {item.saved && !(current && editor.pendingText.value) && (
+                  <Icon name="check" class="ic-rail-saved" label="保存済み" />
+                )}
               </>
             )}
           </span>
@@ -395,47 +399,55 @@ function create() {
     const errors = items.length - usable.length;
     const total = ready.reduce((sum, item) => sum + item.result!.blob.size, 0);
     const original = usable.reduce((sum, item) => sum + item.file.size, 0);
-    const showFoot = items.length > 1 || Boolean(notice.value) || waiting > 0 || errors > 0;
     const list = useRef<HTMLOListElement>(null);
     const current = editor.current.value;
-    // 開いた画像が列の外にあれば、列の中だけを動かして見せる（画面全体は動かさない）。
+    // ページ全体を動かさず、開いた画像と並べ替えた画像を一覧内に収める。
     useLayoutEffect(() => {
       const rail = list.current;
       const element = rail?.querySelector<HTMLElement>(`[data-item="${current?.id}"]`);
       if (!rail || !element) return;
       const bounds = element.getBoundingClientRect();
       const box = rail.getBoundingClientRect();
-      if (bounds.top < box.top) rail.scrollTop += bounds.top - box.top - 8;
-      else if (bounds.bottom > box.bottom) rail.scrollTop += bounds.bottom - box.bottom + 8;
       if (bounds.left < box.left) rail.scrollLeft += bounds.left - box.left - 8;
       else if (bounds.right > box.right) rail.scrollLeft += bounds.right - box.right + 8;
-    }, [current]);
+    }, [current, items]);
+    if (items.length < 2) return null;
     return (
       <nav class="ic-rail" aria-label="画像の一覧">
-        <div class="ic-rail-head">
-          <span class="ic-rail-title">
-            画像 <span class="ic-rail-count">{items.length}</span>
-          </span>
-          <IconButton
-            icon="plus"
-            label="画像・PDFを追加"
-            class="tb-small ic-rail-plus"
-            onClick={() => void chooseFiles()}
-          />
+        <div class="ic-rail-summary" aria-live="polite">
+          <strong>{items.length} 枚</strong>
+          {waiting ? (
+            <span>
+              <span class="tb-spinner" /> {waiting} 枚を変換中
+            </span>
+          ) : (
+            <span>合計 {formatBytes(total)}</span>
+          )}
+          {errors > 0 ? (
+            <span class="ic-warning">エラー {errors} 件</span>
+          ) : (
+            <small>元 {formatBytes(original)}</small>
+          )}
         </div>
         <ol
           class="ic-rail-list tb-scroll"
           ref={list}
           onKeyDown={(event) => {
             const step = RAIL_STEPS[event.key];
-            if (!step || hasMod(event) || event.altKey || !current) return;
+            if (!step || hasMod(event) || event.altKey) return;
+            const focused = (event.target as Element).closest<HTMLElement>('[data-item]');
+            if (!focused) return;
             event.preventDefault();
             event.stopPropagation();
-            const next = items[items.indexOf(current) + step];
-            if (!next) return;
-            void editor.open(next);
+            const index = items.findIndex((item) => item.id === Number(focused.dataset.item));
+            const from = items[index];
+            const next = items[index + step];
+            if (!from || !next) return;
+            const destination = event.shiftKey ? from : next;
+            if (event.shiftKey) store.move(from, index + step);
+            void editor.open(destination);
             queueMicrotask(() =>
-              list.current?.querySelector<HTMLElement>(`[data-item="${next.id}"]`)?.focus(),
+              list.current?.querySelector<HTMLElement>(`[data-item="${destination.id}"]`)?.focus(),
             );
           }}
         >
@@ -447,11 +459,11 @@ function create() {
             onDragOver={(event) => {
               if (!event.dataTransfer?.types.includes(DRAG_TYPE)) return;
               event.preventDefault();
-              (event.currentTarget as HTMLElement).dataset.dropTarget = '';
+              event.currentTarget.dataset.dropTarget = '';
             }}
-            onDragLeave={(event) => delete (event.currentTarget as HTMLElement).dataset.dropTarget}
+            onDragLeave={(event) => delete event.currentTarget.dataset.dropTarget}
             onDrop={(event) => {
-              delete (event.currentTarget as HTMLElement).dataset.dropTarget;
+              delete event.currentTarget.dataset.dropTarget;
               const dragged = draggedItem(event);
               if (!dragged) return;
               event.preventDefault();
@@ -459,29 +471,16 @@ function create() {
               store.move(dragged, items.length);
             }}
           >
-            <button type="button" class="ic-rail-add" onClick={() => void chooseFiles()}>
-              <Icon name="plus" />
+            <Button
+              class="ic-rail-add"
+              variant="quiet"
+              icon="plus"
+              onClick={() => void chooseFiles()}
+            >
               追加
-            </button>
+            </Button>
           </li>
         </ol>
-        {showFoot && (
-          <div class="ic-rail-foot" aria-live="polite">
-            {notice.value && <p class="ic-rail-notice">{notice.value}</p>}
-            {items.length > 1 && (
-              <p class="ic-rail-total">
-                合計 <strong>{formatBytes(total)}</strong>
-                <span class="ic-muted">元 {formatBytes(original)}</span>
-              </p>
-            )}
-            {waiting > 0 && (
-              <p class="ic-rail-line">
-                <span class="tb-spinner" /> {waiting} 枚を計算中
-              </p>
-            )}
-            {errors > 0 && <p class="ic-rail-line ic-warning">エラー {errors} 件</p>}
-          </div>
-        )}
       </nav>
     );
   }
@@ -572,25 +571,73 @@ function create() {
   }
 
   function Empty() {
+    const photo = useRef<HTMLImageElement>(null);
+    const [opening, setOpening] = useState(false);
+    // 画面の見本を原寸の PNG にして、通常の画像と同じ経路に渡す。
+    async function openSample() {
+      const image = photo.current;
+      if (!image || opening) return;
+      setOpening(true);
+      try {
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('画像を作成できません。');
+        context.drawImage(image, 0, 0);
+        const blob = await canvas.convertToBlob({ type: 'image/png' });
+        if (photo.current === image) {
+          await addFiles([new File([blob], '見本・湖の風景.png', { type: blob.type })]);
+        }
+      } catch (error) {
+        toast(`見本を開けませんでした。${errorText(error)}`, { tone: 'error' });
+      } finally {
+        setOpening(false);
+      }
+    }
+
     return (
-      <EmptyState
-        icon="images"
-        title="画像・PDF を開く"
-        actions={
-          <Button variant="primary" size="large" icon="plus" onClick={() => void chooseFiles()}>
-            ファイルを選ぶ
-          </Button>
-        }
-        note={
-          <>
-            <kbd>{modKey}</kbd>
-            <kbd>V</kbd> で貼り付け・ドロップで追加（元ファイルは変更しません）
-          </>
-        }
-      >
-        <p>リサイズ・圧縮・注釈・PDF変換をブラウザ内で完結。Exif 情報は自動で除きます。</p>
-        {notice.value && <p class="ic-notice">{notice.value}</p>}
-      </EmptyState>
+      <div class="ic-empty tb-scroll">
+        <div class="tb-empty">
+          <div class="ic-welcome">
+            <div class="ic-prints" aria-hidden="true">
+              <img ref={photo} src={sample} alt="" draggable={false} />
+            </div>
+            <h2 class="tb-empty-title">画像やPDFをドロップ</h2>
+            <p class="tb-empty-text">
+              サイズや画質を調整して、<span>JPEG・PNG・PDFで保存できます。</span>
+            </p>
+            <div class="tb-empty-actions">
+              <Button
+                variant="primary"
+                size="large"
+                icon="folder-open"
+                onClick={() => void chooseFiles()}
+              >
+                ファイルを選ぶ
+              </Button>
+              <Button
+                size="large"
+                icon="image"
+                onClick={() => void openSample()}
+                disabled={opening}
+              >
+                見本で試す
+              </Button>
+            </div>
+            <p class="tb-empty-note">
+              複数選択できます。<kbd>{modKey}</kbd> <kbd>V</kbd> で画像を貼り付け
+            </p>
+            {notice.value && (
+              <p class="ic-notice" role="status">
+                {notice.value}
+              </p>
+            )}
+          </div>
+          <p class="ic-privacy">
+            <Icon name="shield" /> このPC内で処理し、元のファイルは変更しません
+          </p>
+        </div>
+      </div>
     );
   }
 
@@ -600,6 +647,8 @@ function create() {
     void store.revision.value;
     const items = store.items.value;
     const usable = items.filter((item) => !item.error);
+    const current = editor.current.value;
+    const unreadable = current?.error && !current.size;
     const zone = useDropZone<HTMLDivElement>({
       enabled: () => active && !combine.value && !document.querySelector('dialog[open]'),
       label: () => 'ドロップして追加',
@@ -615,50 +664,78 @@ function create() {
     }, [active]);
     return (
       <ToolFrame
+        class="ic-tool-view"
         center={items.length ? <Current /> : undefined}
         actions={
           items.length > 0 ? (
             <>
               <Button
+                icon="plus"
+                title="画像・PDFを追加"
+                aria-label="画像・PDFを追加"
+                onClick={() => void chooseFiles()}
+              >
+                <span>追加</span>
+              </Button>
+              <Button
                 icon="pdf"
                 disabled={!usable.length}
                 title="一覧の画像を1つの PDF にまとめる"
+                aria-label="PDFにする"
                 onClick={() => void makePdf()}
               >
-                PDFにする
+                <span>PDFにする</span>
               </Button>
               {usable.length > 1 && (
-                <Button variant="primary" icon="download" onClick={() => void saveAll()}>
-                  すべて保存
+                <Button
+                  icon="download"
+                  aria-label="すべて保存"
+                  title="すべて保存"
+                  onClick={() => void saveAll()}
+                >
+                  <span>すべて保存</span>
                 </Button>
               )}
-              <Menu label="その他の操作">
-                <MenuItem icon="plus" onClick={() => void chooseFiles()}>
-                  画像・PDFを追加
-                </MenuItem>
-                <MenuItem icon="trash" onClick={() => void clearAll()}>
-                  一覧をすべて消す
-                </MenuItem>
-              </Menu>
+              {items.length === 1 ? (
+                <IconButton icon="x" label="この画像を外す" onClick={() => void clearAll()} />
+              ) : (
+                <Menu label="その他の操作">
+                  {current && (
+                    <MenuItem icon="x" onClick={() => remove(current)}>
+                      この画像を外す
+                    </MenuItem>
+                  )}
+                  <MenuItem icon="trash" onClick={() => void clearAll()}>
+                    一覧をすべて消す
+                  </MenuItem>
+                </Menu>
+              )}
             </>
           ) : undefined
         }
       >
         <div class="ic" ref={zone}>
           {items.length ? (
-            <div class="ic-bench">
-              <Rail />
+            <div class="ic-bench" data-unreadable={unreadable ? '' : undefined}>
               <editor.Stage />
-              <aside class="ic-panel tb-scroll" aria-label="仕上がり">
-                <editor.ResultCard />
-                <editor.ItemSettings />
-                <editor.ItemActions />
-              </aside>
+              <div class="ic-collection">
+                {notice.value && (
+                  <p role="status" class="ic-notice">
+                    {notice.value}
+                  </p>
+                )}
+                <Rail />
+              </div>
+              {!unreadable && (
+                <aside class="ic-panel tb-scroll" aria-label="仕上がり">
+                  <editor.ResultCard />
+                  <editor.ItemSettings />
+                  <editor.ItemActions />
+                </aside>
+              )}
             </div>
           ) : (
-            <div class="ic-empty tb-scroll">
-              <Empty />
-            </div>
+            <Empty />
           )}
         </div>
         <CombineDialog open={active} />
