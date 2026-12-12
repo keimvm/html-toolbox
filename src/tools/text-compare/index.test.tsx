@@ -70,6 +70,42 @@ test('前後の文章を入力すると遅延後に比較結果が行番号付�
   expect(host.querySelectorAll('.tc-list-item')).toHaveLength(1);
 });
 
+test('同じ行の複数の違いを別々に確認でき、再比較で本文・一覧・ミニマップの状態が消える', () => {
+  const press = (key: string) => {
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  };
+  setText('before', '担当は甲で、引き渡し日は月曜です。');
+  setText('after', '担当は乙で、引き渡し日は木曜です。');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  press('l');
+  press('j');
+  press('c');
+  expect(host.querySelector('.tc-rows .is-current')?.getAttribute('data-change')).toBe('1');
+  expect(host.querySelector('.tc-list-item.is-current')?.getAttribute('data-list-change')).toBe(
+    '1',
+  );
+  expect(host.querySelectorAll('.tc-minimap-mark.is-reviewed')).toHaveLength(1);
+  expect(host.querySelector('.tc-change-group.is-reviewed')).toBeNull();
+  press('v');
+  press('c');
+  expect(host.querySelector('.tc-change-group.is-reviewed .is-reviewed-row')).not.toBeNull();
+  expect(host.querySelectorAll('.tc-list-item.is-reviewed')).toHaveLength(2);
+
+  setText('after', '担当は丙で、引き渡し日は金曜です。');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  expect(host.querySelectorAll('.tc-list-item')).toHaveLength(2);
+  expect(
+    host.querySelector('.is-current, .has-current, .is-reviewed, .is-reviewed-row'),
+  ).toBeNull();
+  expect(host.querySelector('progress')!.value).toBe(0);
+});
+
 test('サンプルで試すと即座に集中表示（コンパクトソースバー）になり、すべてクリアで初期状態へ戻る', () => {
   const sampleButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
     b.textContent?.includes('サンプルで試す'),

@@ -11,18 +11,18 @@ export interface History {
 
 export const emptyHistory = (): History => ({ past: [], future: [] });
 
-export const snapshot = (table: TableData): TableData => structuredClone(table);
-
+// 表は不変なので、履歴と編集中の表で変更のない行を共有できる。
 export const sameTable = (a: TableData, b: TableData): boolean =>
   a.hasHeader === b.hasHeader &&
   a.alignments.length === b.alignments.length &&
   a.rows.length === b.rows.length &&
-  a.alignments.every((align, index) => align === b.alignments[index]) &&
-  a.rows.every((row, r) => row.every((cell, c) => cell === b.rows[r]?.[c]));
+  (a.alignments === b.alignments ||
+    a.alignments.every((align, index) => align === b.alignments[index])) &&
+  a.rows.every((row, r) => row === b.rows[r] || row.every((cell, c) => cell === b.rows[r]?.[c]));
 
 /** 変える前の状態を積む。新しく変えたら、やり直しの分は捨てる。 */
 export function remember(history: History, before: TableData): void {
-  history.past.push(snapshot(before));
+  history.past.push(before);
   if (history.past.length > LIMIT) history.past.shift();
   history.future = [];
 }
@@ -31,7 +31,7 @@ export function remember(history: History, before: TableData): void {
 export function undo(history: History, current: TableData): TableData | null {
   const previous = history.past.pop();
   if (!previous) return null;
-  history.future.push(snapshot(current));
+  history.future.push(current);
   return previous;
 }
 
@@ -39,6 +39,6 @@ export function undo(history: History, current: TableData): TableData | null {
 export function redo(history: History, current: TableData): TableData | null {
   const next = history.future.pop();
   if (!next) return null;
-  history.past.push(snapshot(current));
+  history.past.push(current);
   return next;
 }

@@ -335,8 +335,10 @@ export const mojicodeConverter: ToolDefinition = {
       icon: 'type',
       accepts: (input) =>
         input.kind === 'text' &&
+        // 1コードポイントは UTF-16 で最大2単位。長文全体を配列にしない。
+        input.text.length <= MAX_INSPECT * 2 &&
         input.text.trim() !== '' &&
-        codePoints(input.text).length <= MAX_INSPECT,
+        (input.text.length <= MAX_INSPECT || codePoints(input.text).length <= MAX_INSPECT),
     },
   ],
   create,

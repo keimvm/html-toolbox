@@ -722,7 +722,8 @@ body {
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    /* 時間だけを指定すると、本来は遷移しない幅や高さまで初期値の all で動く。 */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
   :where(.tb-progress)::after {

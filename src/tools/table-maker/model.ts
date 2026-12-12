@@ -4,11 +4,11 @@ export type Align = 'left' | 'center' | 'right';
 
 export interface TableData {
   /** rows[r][c] にセルの文字列。全行が alignments.length と同じ列数を持つ。 */
-  rows: string[][];
+  readonly rows: readonly (readonly string[])[];
   /** 列ごとの揃え。列数と同じ長さ。 */
-  alignments: Align[];
+  readonly alignments: readonly Align[];
   /** 1行目を見出し行として扱うか。 */
-  hasHeader: boolean;
+  readonly hasHeader: boolean;
 }
 
 export interface CellPos {
@@ -90,17 +90,23 @@ export function isTableEmpty(table: TableData): boolean {
 
 /** 左上を基準にサイズを変える。表からはみ出す入力済みセルの数も確定前に知らせる。 */
 export function resizeTable(table: TableData, rowCount: number, colCount: number) {
-  const next = createEmptyTable(rowCount, colCount, table.hasHeader);
+  const height = Math.min(MAX_ROWS, Math.max(1, rowCount));
+  const width = Math.min(MAX_COLS, Math.max(1, colCount));
   let removed = 0;
   table.rows.forEach((row, r) => {
-    const target = next.rows[r];
-    row.forEach((cell, c) => {
-      if (target && c < target.length) target[c] = cell;
-      else if (cell !== '') removed += 1;
-    });
+    for (let c = r < height ? width : 0; c < row.length; c++) {
+      if (row[c] !== '') removed++;
+    }
   });
-  next.alignments = next.alignments.map((align, c) => table.alignments[c] ?? align);
-  return { table: next, removed };
+  const rows = Array.from({ length: height }, (_, r) => {
+    const row = table.rows[r];
+    return row?.length === width ? row : Array.from({ length: width }, (_, c) => row?.[c] ?? '');
+  });
+  const alignments: readonly Align[] =
+    width === table.alignments.length
+      ? table.alignments
+      : Array.from({ length: width }, (_, c) => table.alignments[c] ?? 'left');
+  return { table: { ...table, rows, alignments }, removed };
 }
 
 /** 列番号（0始まり）を A..Z, AA..AZ 形式に変換する。 */
@@ -149,9 +155,10 @@ export function setCell(table: TableData, row: number, col: number, value: strin
   if (!targetRow || col < 0 || col >= table.alignments.length) return table;
   const nextValue = normalizeNewlines(value);
   if (targetRow[col] === nextValue) return table;
-  const rows = table.rows.map((cells, r) =>
-    r === row ? cells.map((cell, c) => (c === col ? nextValue : cell)) : cells,
-  );
+  const rows = table.rows.slice();
+  const cells = targetRow.slice();
+  cells[col] = nextValue;
+  rows[row] = cells;
   return { ...table, rows };
 }
 
@@ -344,25 +351,27 @@ export function applyPasteGrid(
   const nextColCount = Math.min(MAX_COLS, wantedCols);
   const truncated = wantedRows > MAX_ROWS || wantedCols > MAX_COLS;
 
-  const alignments: Align[] = Array.from({ length: nextColCount }, (_, c) => {
-    if (c < table.alignments.length) return table.alignments[c] ?? 'left';
-    const imported = options.alignments?.[c - start.col];
-    return imported === 'center' || imported === 'right' ? imported : 'left';
-  });
-
-  const rows = Array.from({ length: nextRowCount }, (_, r) =>
-    Array.from({ length: nextColCount }, (_, c) => table.rows[r]?.[c] ?? ''),
-  );
+  const alignments: readonly Align[] =
+    nextColCount === table.alignments.length
+      ? table.alignments
+      : Array.from({ length: nextColCount }, (_, c) => {
+          if (c < table.alignments.length) return table.alignments[c] ?? 'left';
+          const imported = options.alignments?.[c - start.col];
+          return imported === 'center' || imported === 'right' ? imported : 'left';
+        });
 
   const endRow = Math.min(nextRowCount - 1, start.row + pasteRows - 1);
   const endCol = Math.min(nextColCount - 1, start.col + pasteCols - 1);
-  for (let r = start.row; r <= endRow; r += 1) {
+  const rows = Array.from({ length: nextRowCount }, (_, r) => {
+    const row = table.rows[r];
+    if ((r < start.row || r > endRow) && row?.length === nextColCount) return row;
     const sourceRow = grid[r - start.row];
-    const targetRow = rows[r]!;
-    for (let c = start.col; c <= endCol; c += 1) {
-      targetRow[c] = normalizeNewlines(sourceRow?.[c - start.col] ?? '');
-    }
-  }
+    return Array.from({ length: nextColCount }, (_, c) =>
+      sourceRow && c >= start.col && c <= endCol
+        ? normalizeNewlines(sourceRow[c - start.col] ?? '')
+        : (row?.[c] ?? ''),
+    );
+  });
 
   return {
     table: { ...table, rows, alignments },

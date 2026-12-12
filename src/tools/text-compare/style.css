@@ -1283,10 +1283,6 @@ button.tc-col-head:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tc,
-  .tc *,
-  .tc *::before,
-  .tc *::after,
   .tc-review-pill progress::-webkit-progress-value {
     transition: none !important;
   }

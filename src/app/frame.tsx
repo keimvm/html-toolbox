@@ -1,6 +1,7 @@
 // ツール画面の共通の枠。上部のヘッダーの左上の一角は全ツールで同じ中身・順序にする：
 // ホームへ戻る・ツールのアイコンと名前（押すとほかのツールへ移るメニュー）・配色の切り替え。
 // 右側にはツール固有の操作を置く。右下に版番号を出す。
+import { useSignal } from '@preact/signals';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useId, useRef } from 'preact/hooks';
 import type { JSX } from 'preact';
@@ -37,6 +38,7 @@ export function ThemeToggle() {
 function Switcher({ tool }: { tool: ToolDefinition }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const open = useSignal(false);
   const anchor = `--tb-switcher-${tool.id}`;
   return (
     <>
@@ -61,11 +63,15 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
         id={id}
         popover="auto"
         class="tb-popover tb-switcher"
+        onBeforeToggle={(event) => {
+          open.value = event.newState === 'open';
+        }}
         style={{ positionAnchor: anchor, positionArea: 'bottom span-right' } as JSX.CSSProperties}
       >
         <div class="tb-menu-label">ツールを切り替える</div>
         {allTools().map((other) => {
-          const status = instances.value.get(other.id)?.status.value;
+          // 作業状況を購読するのは表示中のメニューだけにする。
+          const status = open.value ? instances.value.get(other.id)?.status.value : undefined;
           const current = other.id === tool.id;
           return (
             <button

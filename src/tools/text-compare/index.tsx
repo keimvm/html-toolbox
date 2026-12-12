@@ -1,7 +1,7 @@
 // 文章比較。2つの文章を貼ると、違う箇所を色分けして示す。
 // 行ごとに差分を取り、変わった行の中を文字ごとに比べ直す（compare.ts）。
 // 表示用の行アライメント・行番号・変更一覧・ミニマップは rows.ts で組み立てる。貼った文章も結果も保存しない。
-import { batch, computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal, type ReadonlySignal } from '@preact/signals';
 import { Fragment, type JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
@@ -34,6 +34,11 @@ type Side = 'before' | 'after';
 /** split：前と後を左右に並べる、inline：1つの文章に削除と追加を差し込む。 */
 type Layout = 'split' | 'inline';
 type ListFilter = 'all' | 'unreviewed';
+
+type ChangeState = {
+  current: ReadonlySignal<boolean>;
+  reviewed: ReadonlySignal<boolean>;
+};
 
 const LABELS: Record<Side, string> = { before: '前の文章', after: '後の文章' };
 /** 打っている間は比べず、手を止めてからこの時間（ミリ秒）で比べる。 */
@@ -148,6 +153,24 @@ function create() {
   const current = signal(-1);
   /** 確認済みにした違い（セッション内のみ・保存しない）。 */
   const reviewed = signal<ReadonlySet<number>>(new Set());
+  // 本文・一覧・ミニマップで同じ違いを参照し、選択や確認が変わった箇所だけを更新する。
+  const states = computed(() => {
+    const result = outcome.value;
+    const count = result.kind === 'done' ? result.comparison.changes : 0;
+    return Array.from({ length: count }, (_, id) => ({
+      current: signal(false),
+      reviewed: computed(() => reviewed.value.has(id)),
+    }));
+  });
+  // 移動前と移動先の2か所だけに通知する。再比較でも前の選択を解除する。
+  effect(() => {
+    const selected = states.value[current.value];
+    if (!selected) return;
+    selected.current.value = true;
+    return () => {
+      selected.current.value = false;
+    };
+  });
   /** 上部の入力欄をコンパクトなバーに畳んで結果を広く見ているか。 */
   const inputsCollapsed = signal(false);
   /** ドラッグで調整した入力欄の高さ（px）。null なら既定。 */
@@ -500,6 +523,49 @@ function create() {
     }
   }
 
+  // 文章を入力している間は、前回の比較結果とミニマップをそのまま表示する。
+  function Rows() {
+    return (
+      <ResultBody
+        outcome={outcome.value}
+        layout={layout.value}
+        opened={opened.value}
+        states={states.value}
+        onOpen={(index) => {
+          opened.value = new Set(opened.value).add(index);
+        }}
+      />
+    );
+  }
+
+  function Overview() {
+    const result = outcome.value;
+    if (result.kind !== 'done') return null;
+    const marks = buildMinimapMarks(result.view, layout.value, opened.value);
+    if (!marks.length) return null;
+    return (
+      <Minimap
+        marks={marks}
+        states={states.value}
+        viewportRef={(el) => {
+          minimapViewport = el;
+        }}
+        onJumpRatio={(ratio) => {
+          if (!resultBody) return;
+          const target = Math.max(
+            0,
+            ratio * resultBody.scrollHeight - resultBody.clientHeight * 0.45,
+          );
+          resultBody.scrollTo({
+            top: target,
+            behavior: prefersReducedMotion.matches ? 'auto' : 'smooth',
+          });
+        }}
+        onSelectChange={(id) => selectChange(id)}
+      />
+    );
+  }
+
   function View({ active }: { active: boolean }) {
     usePageInput(active, 'keydown', onKeyDown);
     usePageInput(active, 'paste', onPaste);
@@ -524,9 +590,6 @@ function create() {
     const foldableCount = view?.foldableIndices.length ?? 0;
     const allExpanded =
       foldableCount > 0 && view!.foldableIndices.every((idx) => opened.value.has(idx));
-
-    const minimapMarks =
-      view && changes > 0 ? buildMinimapMarks(view, layout.value, opened.value) : [];
 
     useLayoutEffect(() => {
       if (resultBody) resultBody.scrollTop = 0;
@@ -742,15 +805,15 @@ function create() {
                 {done && changes > 0 && showList.value && view && (
                   <ChangeListPanel
                     items={view.changeItems}
-                    current={current.value}
-                    reviewed={reviewed.value}
+                    states={states.value}
+                    reviewed={reviewed}
                     filter={listFilter.value}
                     listRef={(el) => {
                       listBody = el;
                     }}
                     onFilter={(f) => (listFilter.value = f)}
-                    onSelect={(id) => selectChange(id)}
-                    onToggleReview={(id) => toggleReview(id)}
+                    onSelect={selectChange}
+                    onToggleReview={toggleReview}
                     onResetReviews={() => (reviewed.value = new Set())}
                     onClose={() => (showList.value = false)}
                   />
@@ -787,47 +850,17 @@ function create() {
                         onEdit={focusEditor}
                       />
                     )}
-                    <ResultBody
-                      outcome={result}
-                      layout={layout.value}
-                      opened={opened.value}
-                      current={current.value}
-                      reviewed={reviewed.value}
-                      onOpen={(index) => {
-                        opened.value = new Set(opened.value).add(index);
-                      }}
-                    />
+                    <Rows />
                   </div>
 
-                  {done && changes > 0 && minimapMarks.length > 0 && (
-                    <Minimap
-                      marks={minimapMarks}
-                      current={current.value}
-                      reviewed={reviewed.value}
-                      viewportRef={(el) => {
-                        minimapViewport = el;
-                      }}
-                      onJumpRatio={(ratio) => {
-                        if (!resultBody) return;
-                        const target = Math.max(
-                          0,
-                          ratio * resultBody.scrollHeight - resultBody.clientHeight * 0.45,
-                        );
-                        resultBody.scrollTo({
-                          top: target,
-                          behavior: prefersReducedMotion.matches ? 'auto' : 'smooth',
-                        });
-                      }}
-                      onSelectChange={(id) => selectChange(id)}
-                    />
-                  )}
+                  {changes > 0 && <Overview />}
                 </div>
               </div>
               {changes > 0 && view && (
                 <ReviewBar
                   items={view.changeItems}
-                  current={current.value}
-                  reviewed={reviewed.value}
+                  current={current}
+                  reviewed={reviewed}
                   onGo={go}
                   onReview={reviewCurrent}
                 />
@@ -983,17 +1016,19 @@ function ChangePreview({ item }: { item: ChangeItem }) {
 /** 違いごとの操作と進捗は本文をスクロールしても同じ位置に保つ。 */
 function ReviewBar({
   items,
-  current,
-  reviewed,
+  current: selection,
+  reviewed: checks,
   onGo,
   onReview,
 }: {
   items: ChangeItem[];
-  current: number;
-  reviewed: ReadonlySet<number>;
+  current: ReadonlySignal<number>;
+  reviewed: ReadonlySignal<ReadonlySet<number>>;
   onGo: (step: 1 | -1) => void;
   onReview: () => void;
 }) {
+  const current = selection.value;
+  const reviewed = checks.value;
   const selected = items[current];
   const checked = reviewed.has(current);
   const total = items.length.toLocaleString();
@@ -1089,8 +1124,8 @@ function ShortcutHelp() {
 /** 変更箇所の一覧とクイックジャンプのサイドパネル。 */
 function ChangeListPanel({
   items,
-  current,
-  reviewed,
+  states,
+  reviewed: checks,
   filter,
   listRef,
   onFilter,
@@ -1100,8 +1135,8 @@ function ChangeListPanel({
   onClose,
 }: {
   items: ChangeItem[];
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
+  reviewed: ReadonlySignal<ReadonlySet<number>>;
   filter: ListFilter;
   listRef: (el: HTMLElement | null) => void;
   onFilter: (filter: ListFilter) => void;
@@ -1110,6 +1145,7 @@ function ChangeListPanel({
   onResetReviews: () => void;
   onClose: () => void;
 }) {
+  const reviewed = checks.value;
   const visibleItems =
     filter === 'unreviewed' ? items.filter((item) => !reviewed.has(item.id)) : items;
   const unreviewedCount = items.length - reviewed.size;
@@ -1152,52 +1188,15 @@ function ChangeListPanel({
           <p class="tc-list-empty">未確認の違いはありません。</p>
         ) : (
           <ul class="tc-list-items">
-            {visibleItems.map((item) => {
-              const isCurrent = item.id === current;
-              const isDone = reviewed.has(item.id);
-              const lineLabel =
-                item.beforeLine !== null && item.afterLine !== null
-                  ? item.beforeLine === item.afterLine
-                    ? `${item.beforeLine}行目`
-                    : `${item.beforeLine}→${item.afterLine}行目`
-                  : item.beforeLine !== null
-                    ? `前 ${item.beforeLine}行目`
-                    : item.afterLine !== null
-                      ? `後 ${item.afterLine}行目`
-                      : '';
-              return (
-                <li
-                  key={item.id}
-                  data-list-change={item.id}
-                  class={`tc-list-item${isCurrent ? ' is-current' : ''}${isDone ? ' is-reviewed' : ''}`}
-                >
-                  <button type="button" class="tc-list-jump" onClick={() => onSelect(item.id)}>
-                    <span class="tc-list-meta">
-                      <span class={`tc-list-kind is-${item.kind}`}>
-                        {CHANGE_KIND_LABEL[item.kind]}
-                      </span>
-                      <span class="tc-list-index">#{item.id + 1}</span>
-                      {lineLabel && <span class="tc-list-line">{lineLabel}</span>}
-                    </span>
-                    <ChangePreview item={item} />
-                  </button>
-                  <button
-                    type="button"
-                    class="tc-list-check"
-                    aria-pressed={isDone}
-                    aria-label={
-                      isDone
-                        ? `#${item.id + 1} の確認済みを外す`
-                        : `#${item.id + 1} を確認済みにする`
-                    }
-                    title={isDone ? '確認済みを外す' : '確認済みにする'}
-                    onClick={() => onToggleReview(item.id)}
-                  >
-                    <Icon name="check" />
-                  </button>
-                </li>
-              );
-            })}
+            {visibleItems.map((item) => (
+              <ChangeListItem
+                key={item.id}
+                item={item}
+                state={states[item.id]!}
+                onSelect={onSelect}
+                onToggleReview={onToggleReview}
+              />
+            ))}
           </ul>
         )}
       </div>
@@ -1205,18 +1204,68 @@ function ChangeListPanel({
   );
 }
 
+function ChangeListItem({
+  item,
+  state,
+  onSelect,
+  onToggleReview,
+}: {
+  item: ChangeItem;
+  state: ChangeState;
+  onSelect: (id: number) => void;
+  onToggleReview: (id: number) => void;
+}) {
+  const isCurrent = state.current.value;
+  const isDone = state.reviewed.value;
+  const lineLabel =
+    item.beforeLine !== null && item.afterLine !== null
+      ? item.beforeLine === item.afterLine
+        ? `${item.beforeLine}行目`
+        : `${item.beforeLine}→${item.afterLine}行目`
+      : item.beforeLine !== null
+        ? `前 ${item.beforeLine}行目`
+        : item.afterLine !== null
+          ? `後 ${item.afterLine}行目`
+          : '';
+  return (
+    <li
+      data-list-change={item.id}
+      class={`tc-list-item${isCurrent ? ' is-current' : ''}${isDone ? ' is-reviewed' : ''}`}
+    >
+      <button type="button" class="tc-list-jump" onClick={() => onSelect(item.id)}>
+        <span class="tc-list-meta">
+          <span class={`tc-list-kind is-${item.kind}`}>{CHANGE_KIND_LABEL[item.kind]}</span>
+          <span class="tc-list-index">#{item.id + 1}</span>
+          {lineLabel && <span class="tc-list-line">{lineLabel}</span>}
+        </span>
+        <ChangePreview item={item} />
+      </button>
+      <button
+        type="button"
+        class="tc-list-check"
+        aria-pressed={isDone}
+        aria-label={
+          isDone ? `#${item.id + 1} の確認済みを外す` : `#${item.id + 1} を確認済みにする`
+        }
+        title={isDone ? '確認済みを外す' : '確認済みにする'}
+        onClick={() => onToggleReview(item.id)}
+      >
+        <Icon name="check" />
+      </button>
+    </li>
+  );
+}
+
 /** 結果の右端に置く変更オーバービュー・ミニマップ。クリック・ドラッグで全体を見渡しながら移動できる。 */
 function Minimap({
   marks,
-  current,
-  reviewed,
+  states,
   viewportRef,
   onJumpRatio,
   onSelectChange,
 }: {
   marks: MinimapMark[];
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
   viewportRef: (el: HTMLDivElement | null) => void;
   onJumpRatio: (ratio: number) => void;
   onSelectChange: (id: number) => void;
@@ -1254,23 +1303,41 @@ function Minimap({
     >
       <div class="tc-minimap-viewport" ref={viewportRef} />
       {marks.map((mark) => (
-        <button
+        <MarkButton
           key={mark.id}
-          type="button"
-          tabIndex={-1}
-          class={`tc-minimap-mark is-${mark.kind}${mark.id === current ? ' is-current' : ''}${reviewed.has(mark.id) ? ' is-reviewed' : ''}`}
-          style={{
-            top: `${mark.top * 100}%`,
-            height: `max(4px, ${mark.height * 100}%)`,
-          }}
-          title={`違い #${mark.id + 1}（${CHANGE_KIND_LABEL[mark.kind]}）へ移動`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelectChange(mark.id);
-          }}
+          mark={mark}
+          state={states[mark.id]!}
+          onSelectChange={onSelectChange}
         />
       ))}
     </div>
+  );
+}
+
+function MarkButton({
+  mark,
+  state,
+  onSelectChange,
+}: {
+  mark: MinimapMark;
+  state: ChangeState;
+  onSelectChange: (id: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      class={`tc-minimap-mark is-${mark.kind}${state.current.value ? ' is-current' : ''}${state.reviewed.value ? ' is-reviewed' : ''}`}
+      style={{
+        top: `${mark.top * 100}%`,
+        height: `max(4px, ${mark.height * 100}%)`,
+      }}
+      title={`違い #${mark.id + 1}（${CHANGE_KIND_LABEL[mark.kind]}）へ移動`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onSelectChange(mark.id);
+      }}
+    />
   );
 }
 
@@ -1416,15 +1483,13 @@ function ResultBody({
   outcome,
   layout,
   opened,
-  current,
-  reviewed,
+  states,
   onOpen,
 }: {
   outcome: Outcome;
   layout: Layout;
   opened: ReadonlySet<number>;
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
   onOpen: (index: number) => void;
 }) {
   if (outcome.kind !== 'done') {
@@ -1468,13 +1533,7 @@ function ResultBody({
               onOpen={() => onOpen(block.index)}
             />
           ) : (
-            <ChangeBlock
-              key={block.index}
-              block={block}
-              split={split}
-              current={current}
-              reviewed={reviewed}
-            />
+            <ChangeBlock key={block.index} block={block} split={split} states={states} />
           ),
         )}
       </div>
@@ -1559,21 +1618,26 @@ function SameBlock({
   );
 }
 
+function allReviewed(ids: number[], states: ChangeState[]) {
+  return ids.length > 0 && ids.every((id) => states[id]!.reviewed.value);
+}
+
+function hasCurrentChange(ids: number[], states: ChangeState[]) {
+  return ids.some((id) => states[id]!.current.value);
+}
+
 /** 変わった行のまとまり。左右揃えまたはインライン行で描画する。 */
 function ChangeBlock({
   block,
   split,
-  current,
-  reviewed,
+  states,
 }: {
   block: Extract<ViewBlock, { kind: 'change' }>;
   split: boolean;
-  current: number;
-  reviewed: ReadonlySet<number>;
+  states: ChangeState[];
 }) {
-  const isAllReviewed =
-    block.changeIds.length > 0 && block.changeIds.every((id) => reviewed.has(id));
-  const hasCurrent = current >= 0 && block.changeIds.includes(current);
+  const isAllReviewed = allReviewed(block.changeIds, states);
+  const hasCurrent = hasCurrentChange(block.changeIds, states);
 
   if (split) {
     return (
@@ -1581,7 +1645,7 @@ function ChangeBlock({
         class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
       >
         {block.splitLines.map((row, idx) => (
-          <SplitRow key={idx} row={row} current={current} reviewed={reviewed} />
+          <SplitRow key={idx} row={row} states={states} />
         ))}
       </div>
     );
@@ -1591,23 +1655,15 @@ function ChangeBlock({
       class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
     >
       {block.inlineLines.map((row, idx) => (
-        <InlineRow key={idx} row={row} current={current} reviewed={reviewed} />
+        <InlineRow key={idx} row={row} states={states} />
       ))}
     </div>
   );
 }
 
-function SplitRow({
-  row,
-  current,
-  reviewed,
-}: {
-  row: SplitLine;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
-  const isRowCurrent = current >= 0 && row.changeIds.includes(current);
-  const isRowReviewed = row.changeIds.length > 0 && row.changeIds.every((id) => reviewed.has(id));
+function SplitRow({ row, states }: { row: SplitLine; states: ChangeState[] }) {
+  const isRowCurrent = hasCurrentChange(row.changeIds, states);
+  const isRowReviewed = allReviewed(row.changeIds, states);
   return (
     <div
       class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
@@ -1621,9 +1677,7 @@ function SplitRow({
             ? '\u200b'
             : row.beforeParts.length === 0
               ? '\u200b'
-              : row.beforeParts.map((part, i) => (
-                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
-                ))}
+              : row.beforeParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
       <div class={`tc-cell is-${row.afterTone}`}>
@@ -1635,26 +1689,16 @@ function SplitRow({
             ? '\u200b'
             : row.afterParts.length === 0
               ? '\u200b'
-              : row.afterParts.map((part, i) => (
-                  <PartView key={i} part={part} current={current} reviewed={reviewed} />
-                ))}
+              : row.afterParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
     </div>
   );
 }
 
-function InlineRow({
-  row,
-  current,
-  reviewed,
-}: {
-  row: InlineLine;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
-  const isRowCurrent = current >= 0 && row.changeIds.includes(current);
-  const isRowReviewed = row.changeIds.length > 0 && row.changeIds.every((id) => reviewed.has(id));
+function InlineRow({ row, states }: { row: InlineLine; states: ChangeState[] }) {
+  const isRowCurrent = hasCurrentChange(row.changeIds, states);
+  const isRowReviewed = allReviewed(row.changeIds, states);
   return (
     <div
       class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
@@ -1669,9 +1713,7 @@ function InlineRow({
         <span class="tc-code">
           {row.parts.length === 0
             ? '\u200b'
-            : row.parts.map((part, i) => (
-                <PartView key={i} part={part} current={current} reviewed={reviewed} />
-              ))}
+            : row.parts.map((part, i) => <PartView key={i} part={part} states={states} />)}
         </span>
       </div>
     </div>
@@ -1681,20 +1723,13 @@ function InlineRow({
 /** 変更部分の中の半角空白・全角空白・タブ・改行を、コピーを汚さずに可視化して描く。 */
 const WHITESPACE_RE = /( |\u3000|\t|\n)/gu;
 
-function PartView({
-  part,
-  current,
-  reviewed,
-}: {
-  part: Part;
-  current: number;
-  reviewed: ReadonlySet<number>;
-}) {
+function PartView({ part, states }: { part: Part; states: ChangeState[] }) {
   if (part.kind === 'same') return <>{part.text}</>;
   const removed = part.kind === 'removed';
   const Tag = removed ? 'del' : 'ins';
-  const isCurrent = part.change === current;
-  const isReviewed = part.change !== undefined && reviewed.has(part.change);
+  const state = part.change === undefined ? undefined : states[part.change];
+  const isCurrent = state?.current.value;
+  const isReviewed = state?.reviewed.value;
   const segments = part.text.split(WHITESPACE_RE);
 
   return (

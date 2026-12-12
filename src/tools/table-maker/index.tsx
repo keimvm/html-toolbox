@@ -2,7 +2,7 @@
 // Excel・Markdown 表・CSV・TSV の貼り付けやファイル読み込みにも対応する。入力内容は保存しない。
 import { batch, computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyHtml, copyText } from '../../lib/clipboard';
@@ -23,7 +23,7 @@ import { useDropZone } from '../../ui/drop';
 import { Icon, type IconName } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
 import { toExcelClipboard, toMarkdown } from './format';
-import { emptyHistory, redo, remember, sameTable, snapshot, undo } from './history';
+import { emptyHistory, redo, remember, sameTable, undo } from './history';
 import icon from './icon.png';
 import {
   applyPasteGrid,
@@ -55,6 +55,7 @@ import {
   type Align,
   type CellPos,
   type CellRange,
+  type NormalizedRange,
   type TableData,
 } from './model';
 import { looksLikeTableText, parseTableInput, type ParsedTable } from './parse';
@@ -200,9 +201,9 @@ function create() {
   }
 
   function onCellInput(row: number, col: number, value: string) {
-    if (!editBaseline) editBaseline = snapshot(table.value);
     const next = setCell(table.value, row, col, value);
     if (next === table.value) return;
+    editBaseline ??= table.value;
     table.value = next;
     historyTick.value += 1;
     clearTimeout(editTimer);
@@ -215,7 +216,7 @@ function create() {
       const target = editBaseline;
       editBaseline = null;
       if (!sameTable(target, table.value)) {
-        history.future.push(snapshot(table.value));
+        history.future.push(table.value);
         batch(() => {
           table.value = target;
           selection.value = clampRange(target, selection.value);
@@ -808,6 +809,192 @@ function create() {
     applyImportedTable(parsed, 'paste');
   }
 
+  // 別の行の入力・選択で、この行のセルを作り直さない。操作の起点はイベント時に読む。
+  function GridRow({
+    row,
+    current,
+    norm,
+    single,
+    reordering,
+  }: {
+    row: number;
+    current: TableData;
+    norm: NormalizedRange;
+    single: boolean;
+    reordering: DragReorderState | null;
+  }) {
+    const cells = current.rows[row]!;
+    const { alignments } = current;
+    const colCount = alignments.length;
+    const isHeaderRow = current.hasHeader && row === 0;
+    const draggable = current.rows.length > 1;
+    const inSelectedRow = row >= norm.top && row <= norm.bottom;
+    const editing = single && inSelectedRow;
+    const top = row === norm.top;
+    const bottom = row === norm.bottom;
+    const left = inSelectedRow ? norm.left : -1;
+    const right = inSelectedRow ? norm.right : -1;
+    const isDragSource = reordering?.axis === 'row' && reordering.from === row;
+    const dropEdge =
+      reordering?.axis === 'row' && reordering.over === row && reordering.from !== row
+        ? reordering.from < row
+          ? 'after'
+          : 'before'
+        : undefined;
+
+    return useMemo(
+      () => (
+        <tr
+          class={isHeaderRow ? 'tm-header-row' : undefined}
+          data-short={
+            cells.every((value) => value.length <= 7 && !/[\n\t]/u.test(value)) ? '' : undefined
+          }
+          data-range-top={top ? '' : undefined}
+          data-range-bottom={bottom ? '' : undefined}
+          data-drag-source={isDragSource ? '' : undefined}
+          data-drop-edge={dropEdge}
+        >
+          <th
+            scope="row"
+            class="tm-row-head"
+            data-selected={inSelectedRow ? '' : undefined}
+            draggable={draggable}
+            title={`${row + 1}行目（クリックで行選択、ドラッグで並べ替え）`}
+            onClick={(event) => {
+              if (event.shiftKey) {
+                selectRange(
+                  {
+                    start: { row: selection.value.start.row, col: 0 },
+                    end: { row, col: colCount - 1 },
+                  },
+                  'grid',
+                );
+              } else {
+                selectRange(
+                  {
+                    start: { row, col: 0 },
+                    end: { row, col: colCount - 1 },
+                  },
+                  'grid',
+                );
+              }
+            }}
+            onDragStart={(event) => {
+              if (!draggable) return;
+              event.dataTransfer?.setData('text/plain', `row:${row}`);
+              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+              dragReorder.value = { axis: 'row', from: row, over: row };
+            }}
+            onDragOver={(event) => {
+              if (dragReorder.value?.axis !== 'row') return;
+              event.preventDefault();
+              if (dragReorder.value.over !== row) {
+                dragReorder.value = { ...dragReorder.value, over: row };
+              }
+            }}
+            onDrop={(event) => {
+              const state = dragReorder.value;
+              if (state?.axis !== 'row') return;
+              event.preventDefault();
+              dragReorder.value = null;
+              reorderRow(state.from, row);
+            }}
+            onDragEnd={() => {
+              dragReorder.value = null;
+            }}
+          >
+            {row + 1}
+          </th>
+
+          {cells.map((value, col) => {
+            const align = alignments[col] ?? 'left';
+            const isInRange = col >= left && col <= right;
+            const isActiveCell = editing && isInRange;
+            const placeholder = isHeaderRow ? `見出し ${col + 1}` : '';
+
+            return (
+              <td
+                key={col}
+                class="tm-cell"
+                aria-selected={isInRange}
+                data-align={align}
+                data-active={isActiveCell ? '' : undefined}
+                data-in-range={isInRange && !editing ? '' : undefined}
+                onMouseDown={(event) => {
+                  if (event.button !== 0) return;
+                  if (event.shiftKey) {
+                    event.preventDefault();
+                    selectRange({ start: selection.value.start, end: { row, col } }, 'grid');
+                    return;
+                  }
+                  // 文字入力中のアクティブセル内でのドラッグは、セル内の文字列選択を優先する。
+                  const selectingTextInCell =
+                    isActiveCell && document.activeElement === activeTextarea && value.length > 0;
+                  pointerSelecting = !selectingTextInCell;
+                  if (!isActiveCell || event.target !== activeTextarea) {
+                    event.preventDefault();
+                    selectCell({ row, col }, 'cell');
+                  }
+                }}
+                onMouseEnter={() => {
+                  if (!pointerSelecting) return;
+                  const sel = selection.value;
+                  if (row !== sel.end.row || col !== sel.end.col) {
+                    selectRange({ start: sel.start, end: { row, col } }, 'grid');
+                  }
+                }}
+              >
+                {isActiveCell ? (
+                  <div class="tm-cell-editor" data-value={value || ' '}>
+                    <textarea
+                      ref={(el) => {
+                        activeTextarea = el;
+                      }}
+                      class="tm-cell-input"
+                      rows={1}
+                      value={value}
+                      placeholder={placeholder}
+                      aria-label={`${columnLabel(col)}${row + 1} セル`}
+                      onInput={(event) =>
+                        onCellInput(row, col, (event.currentTarget as HTMLTextAreaElement).value)
+                      }
+                      onBlur={commitPendingEdit}
+                      onPaste={handleCellPaste}
+                      onKeyDown={(event) => handleCellKeyDown(event, row, col)}
+                    />
+                  </div>
+                ) : (
+                  <div class={`tm-cell-display${!value && placeholder ? ' is-placeholder' : ''}`}>
+                    {value
+                      ? value.endsWith('\n')
+                        ? `${value}\u200b`
+                        : value
+                      : placeholder || '\u200b'}
+                  </div>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ),
+      [
+        row,
+        cells,
+        alignments,
+        isHeaderRow,
+        draggable,
+        inSelectedRow,
+        editing,
+        top,
+        bottom,
+        left,
+        right,
+        isDragSource,
+        dropEdge,
+      ],
+    );
+  }
+
   function View({ active }: { active: boolean }) {
     const [sizing, setSizing] = useState(false);
     usePageInput(active, 'keydown', onKeyDown);
@@ -1195,163 +1382,16 @@ function create() {
                     </tr>
                   </thead>
                   <tbody>
-                    {current.rows.map((cells, row) => {
-                      const isHeaderRow = current.hasHeader && row === 0;
-                      const inSelectedRow = row >= norm.top && row <= norm.bottom;
-                      const isDragSource = reordering?.axis === 'row' && reordering.from === row;
-                      const dropEdge =
-                        reordering?.axis === 'row' &&
-                        reordering.over === row &&
-                        reordering.from !== row
-                          ? reordering.from < row
-                            ? 'after'
-                            : 'before'
-                          : undefined;
-                      return (
-                        <tr
-                          key={row}
-                          class={isHeaderRow ? 'tm-header-row' : undefined}
-                          data-range-top={row === norm.top ? '' : undefined}
-                          data-range-bottom={row === norm.bottom ? '' : undefined}
-                          data-drag-source={isDragSource ? '' : undefined}
-                          data-drop-edge={dropEdge}
-                        >
-                          <th
-                            scope="row"
-                            class="tm-row-head"
-                            data-selected={inSelectedRow ? '' : undefined}
-                            draggable={rowCount > 1}
-                            title={`${row + 1}行目（クリックで行選択、ドラッグで並べ替え）`}
-                            onClick={(event) => {
-                              if (event.shiftKey) {
-                                selectRange(
-                                  {
-                                    start: { row: sel.start.row, col: 0 },
-                                    end: { row, col: colCount - 1 },
-                                  },
-                                  'grid',
-                                );
-                              } else {
-                                selectRange(
-                                  {
-                                    start: { row, col: 0 },
-                                    end: { row, col: colCount - 1 },
-                                  },
-                                  'grid',
-                                );
-                              }
-                            }}
-                            onDragStart={(event) => {
-                              if (rowCount <= 1) return;
-                              event.dataTransfer?.setData('text/plain', `row:${row}`);
-                              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-                              dragReorder.value = { axis: 'row', from: row, over: row };
-                            }}
-                            onDragOver={(event) => {
-                              if (dragReorder.value?.axis !== 'row') return;
-                              event.preventDefault();
-                              if (dragReorder.value.over !== row) {
-                                dragReorder.value = { ...dragReorder.value, over: row };
-                              }
-                            }}
-                            onDrop={(event) => {
-                              const state = dragReorder.value;
-                              if (state?.axis !== 'row') return;
-                              event.preventDefault();
-                              dragReorder.value = null;
-                              reorderRow(state.from, row);
-                            }}
-                            onDragEnd={() => {
-                              dragReorder.value = null;
-                            }}
-                          >
-                            {row + 1}
-                          </th>
-
-                          {cells.map((value, col) => {
-                            const align = current.alignments[col] ?? 'left';
-                            const isActiveCell =
-                              single && sel.start.row === row && sel.start.col === col;
-                            const isInRange =
-                              row >= norm.top &&
-                              row <= norm.bottom &&
-                              col >= norm.left &&
-                              col <= norm.right;
-                            const placeholder = isHeaderRow ? `見出し ${col + 1}` : '';
-
-                            return (
-                              <td
-                                key={col}
-                                class="tm-cell"
-                                aria-selected={isInRange}
-                                data-align={align}
-                                data-active={isActiveCell ? '' : undefined}
-                                data-in-range={isInRange && !single ? '' : undefined}
-                                onMouseDown={(event) => {
-                                  if (event.button !== 0) return;
-                                  if (event.shiftKey) {
-                                    event.preventDefault();
-                                    selectRange({ start: sel.start, end: { row, col } }, 'grid');
-                                    return;
-                                  }
-                                  // 文字入力中のアクティブセル内でのドラッグは、セル内の文字列選択を優先する。
-                                  const selectingTextInCell =
-                                    isActiveCell &&
-                                    document.activeElement === activeTextarea &&
-                                    value.length > 0;
-                                  pointerSelecting = !selectingTextInCell;
-                                  if (!isActiveCell || event.target !== activeTextarea) {
-                                    event.preventDefault();
-                                    selectCell({ row, col }, 'cell');
-                                  }
-                                }}
-                                onMouseEnter={() => {
-                                  if (!pointerSelecting) return;
-                                  if (row !== sel.end.row || col !== sel.end.col) {
-                                    selectRange({ start: sel.start, end: { row, col } }, 'grid');
-                                  }
-                                }}
-                              >
-                                {isActiveCell ? (
-                                  <div class="tm-cell-editor" data-value={value || ' '}>
-                                    <textarea
-                                      ref={(el) => {
-                                        activeTextarea = el;
-                                      }}
-                                      class="tm-cell-input"
-                                      rows={1}
-                                      value={value}
-                                      placeholder={placeholder}
-                                      aria-label={`${columnLabel(col)}${row + 1} セル`}
-                                      onInput={(event) =>
-                                        onCellInput(
-                                          row,
-                                          col,
-                                          (event.currentTarget as HTMLTextAreaElement).value,
-                                        )
-                                      }
-                                      onBlur={commitPendingEdit}
-                                      onPaste={handleCellPaste}
-                                      onKeyDown={(event) => handleCellKeyDown(event, row, col)}
-                                    />
-                                  </div>
-                                ) : (
-                                  <div
-                                    class={`tm-cell-display${!value && placeholder ? ' is-placeholder' : ''}`}
-                                  >
-                                    {value
-                                      ? value.endsWith('\n')
-                                        ? `${value}\u200b`
-                                        : value
-                                      : placeholder || '\u200b'}
-                                  </div>
-                                )}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
+                    {current.rows.map((_, row) => (
+                      <GridRow
+                        key={row}
+                        row={row}
+                        current={current}
+                        norm={norm}
+                        single={single}
+                        reordering={reordering}
+                      />
+                    ))}
                   </tbody>
                 </table>
               </div>

@@ -34,6 +34,8 @@ export function parseMarkdownTable(
   text: string,
   { strict = true }: { strict?: boolean } = {},
 ): ParsedTable | null {
+  // 見出しの縦棒と区切り行のハイフンがなければ、全文の Markdown 解析は不要。
+  if (!text.includes('|') || !text.includes('-')) return null;
   const normalized = normalizeNewlines(stripBom(text)).trim();
   if (!normalized) return null;
 
@@ -253,6 +255,7 @@ export function parseDelimited(text: string, delimiter: '\t' | ','): string[][] 
   // 末尾の1個だけの改行は行末終端とみなして除く（空行の増加を防ぐ）。
   if (source.endsWith('\n')) source = source.slice(0, -1);
   if (source === '') return [];
+  if (!source.includes('"')) return source.split('\n').map((line) => line.split(delimiter));
 
   const rows: string[][] = [];
   let row: string[] = [];
@@ -304,13 +307,13 @@ export function parseDelimited(text: string, delimiter: '\t' | ','): string[][] 
   return rows;
 }
 
-function looksLikeCsv(text: string): boolean {
-  if (!text.includes(',')) return false;
+function csvRows(text: string): string[][] | null {
+  if (!text.includes(',')) return null;
   const rows = parseDelimited(text, ',');
-  if (rows.length < 2) return false;
+  if (rows.length < 2) return null;
   const firstCols = rows[0]!.length;
-  if (firstCols < 2) return false;
-  return rows.every((row) => row.length === firstCols);
+  if (firstCols < 2) return null;
+  return rows.every((row) => row.length === firstCols) ? rows : null;
 }
 
 /** ホームでの貼り付け時に「表として開く」を候補に出すべきか判定する。 */
@@ -319,10 +322,11 @@ export function looksLikeTableText(text: string): boolean {
   if (!trimmed) return false;
   if (parseMarkdownTable(trimmed, { strict: true })) return true;
   if (trimmed.includes('\t')) {
+    if (!trimmed.includes('"')) return true;
     const rows = parseDelimited(trimmed, '\t');
     if (rows.some((row) => row.length >= 2)) return true;
   }
-  return looksLikeCsv(trimmed);
+  return csvRows(trimmed) !== null;
 }
 
 export interface ParseInputOptions {
@@ -369,10 +373,8 @@ export function parseTableInput(options: ParseInputOptions): ParsedTable | null 
     if (rows.length) return { rows, format: 'tsv' };
   }
 
-  if (looksLikeCsv(normalized)) {
-    const rows = parseDelimited(normalized, ',');
-    if (rows.length) return { rows, format: 'csv' };
-  }
+  const csv = csvRows(normalized);
+  if (csv) return { rows: csv, format: 'csv' };
 
   if (allowPlainLines) {
     const lines = normalizeNewlines(normalized)

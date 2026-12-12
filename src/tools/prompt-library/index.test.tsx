@@ -105,6 +105,7 @@ test('編集中にほかの画面で変わったプロンプトは、確かめ�
   const { host, click, createWritable, file } = await openLibrary([first, second]);
   const dialog = host.querySelector('dialog')!;
   dialog.showModal = () => (dialog.open = true);
+  dialog.close = () => (dialog.open = false);
   click('.pl-preview-head button');
   const body = host.querySelector<HTMLTextAreaElement>('#pl-body')!;
   act(() => {
@@ -124,9 +125,11 @@ test('編集中にほかの画面で変わったプロンプトは、確かめ�
   };
   await save();
   expect(createWritable).not.toHaveBeenCalled();
+  expect(dialog.open).toBe(true);
   expect(host.querySelector('.pl-alert')?.textContent).toContain('ほかの画面で変更されています');
   await save();
   await vi.waitFor(() => expect(createWritable).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
   expect(JSON.parse(file.text).prompts[0]).toMatchObject({
     id: 'a',
     title: '要約',

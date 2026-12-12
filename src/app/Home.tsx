@@ -232,7 +232,7 @@ export function Home({ active }: { active: boolean }) {
         <ul class="home-cards" data-editing={editing.value ? '' : undefined}>
           {visible.map((id, index) => {
             const tool = tools.find((item) => item.id === id)!;
-            const status = instances.value.get(id)?.status.value;
+            const status = active ? instances.value.get(id)?.status.value : undefined;
             const hidden = arranged.hidden.has(id);
             const accepts = hint.value ? mayAccept(tool, hint.value) : null;
             const itemProps: JSX.HTMLAttributes<HTMLLIElement> = editing.value

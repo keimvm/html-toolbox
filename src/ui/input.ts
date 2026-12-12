@@ -10,8 +10,13 @@ export function usePageInput<K extends 'keydown' | 'paste'>(
   // 画面の切り替えと同時に付け替え、直後の操作が前の画面に届くのを防ぐ。
   useLayoutEffect(() => {
     if (!active) return;
+    // 要素の追加・削除にも追従する一覧を使い、キー入力ごとの全画面の検索を避ける。
+    const dialogs = document.getElementsByTagName('dialog');
     const listener = (event: GlobalEventHandlersEventMap[K]) => {
-      if (!document.querySelector('dialog[open]')) handle(event);
+      for (const dialog of dialogs) {
+        if (dialog.open) return;
+      }
+      handle(event);
     };
     if (target === 'window') {
       window.addEventListener(type, listener);

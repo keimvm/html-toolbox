@@ -211,7 +211,7 @@ function create() {
 
   function startCountdown() {
     const text = phase.value === 'setup' ? source.value.trim() : sampleText;
-    if ((phase.value !== 'setup' && phase.value !== 'result') || countChars(text) === 0) return;
+    if ((phase.value !== 'setup' && phase.value !== 'result') || !text) return;
     attempt++;
     stopTimers();
     sampleText = text;
@@ -304,7 +304,7 @@ function create() {
     const elapsed = performance.now() - startedAt;
     stopTimers();
     const input = elements.typed?.value ?? '';
-    if (countChars(input) === 0) {
+    if (!input.trim()) {
       toSetup({ message: '1文字も確定していなかったため、結果は出さずに戻りました。' });
       return;
     }
@@ -825,7 +825,7 @@ export const typingGame: ToolDefinition = {
       detail: 'タイピングゲーム：この文章を見本にタイピング練習',
       icon: 'keyboard',
       accepts: (input) =>
-        (input.kind === 'text' && countChars(input.text) > 0) ||
+        (input.kind === 'text' && input.text.trim() !== '') ||
         (input.kind === 'files' && input.files.length === 1 && isTextFile(input.files[0]!)),
       mayAccept: (hint) => hint.count === 1 && hint.types.some((type) => type.startsWith('text/')),
     },

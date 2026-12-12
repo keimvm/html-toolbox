@@ -59,16 +59,16 @@ function TabTitle({ tool }: { tool: ToolDefinition | undefined }) {
     .filter((entry) => entry.tool !== tool && entry.status?.ongoing)
     .map((entry) => `${entry.status!.ongoing} — `)
     .join('');
+  const name = tool && (status?.title ? `${status.title} — ${tool.name}` : tool.name);
+  const title = tool
+    ? `${status?.unsaved ? '● ' : ''}${ongoing}${name} — toolbox`
+    : `${ongoing}toolbox ${versionLabel}`;
   useEffect(() => {
-    if (!tool) {
-      document.title = `${ongoing}toolbox ${versionLabel}`;
-      setFavicon(toolboxIcon);
-      return;
-    }
-    const name = status?.title ? `${status.title} — ${tool.name}` : tool.name;
-    document.title = `${status?.unsaved ? '● ' : ''}${ongoing}${name} — toolbox`;
-    setFavicon(tool.icon);
-  });
+    document.title = title;
+  }, [title]);
+  useEffect(() => {
+    setFavicon(tool?.icon ?? toolboxIcon);
+  }, [tool]);
   return null;
 }
 

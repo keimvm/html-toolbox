@@ -27,16 +27,23 @@ test('切り替え直後の入力は表示中の画面だけが受け取り、�
     return received.splice(0);
   }
   const dialog = document.createElement('dialog');
-  document.body.append(dialog);
   try {
     show(true);
     expect(send()).toEqual([
       ['ホーム', 'a'],
       ['ホーム', 'paste'],
     ]);
+    // 画面を表示した後に追加したダイアログにも操作を譲る。
+    document.body.append(dialog);
     dialog.open = true;
     expect(send()).toEqual([]);
     dialog.open = false;
+    expect(send()).toEqual([
+      ['ホーム', 'a'],
+      ['ホーム', 'paste'],
+    ]);
+    dialog.open = true;
+    dialog.remove();
     show(false);
     expect(send()).toEqual([
       ['ツール', 'a'],

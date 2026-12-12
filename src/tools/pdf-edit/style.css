@@ -335,8 +335,8 @@
 .pe-thumb-card[data-dragging] {
   opacity: 0.35;
 }
-/* ドラッグ中は画像やボタンをまたいでも、同じカードをドロップ先に保つ。 */
-.pe-rail-list:has([data-dragging]) .pe-thumb-card > * {
+/* ドロップ先をカードに保つ。末尾を * にすると他のツールの DOM 更新でも広く再計算される。 */
+.pe-rail-list:has(> .pe-thumb-card[data-dragging]) .pe-thumb-card > :is(.pe-thumb, .pe-thumb-foot) {
   pointer-events: none;
 }
 .pe-thumb-card[data-drop-position]::before {
@@ -504,12 +504,6 @@
 }
 
 /* ── 連続プレビュー ── */
-/* 幅変更の直後に紙面の位置を測る。動きを減らす設定の 1ms の遷移も挟まない。 */
-.pe-stage,
-.pe-page,
-.pe-paper {
-  transition-property: none;
-}
 .pe-stage {
   display: flex;
   flex-direction: column;
