@@ -96,6 +96,52 @@ test('サンプルで試すと即座に集中表示（コンパクトソース�
   expect(host.querySelector('.tc-count-badge')).toBeNull();
 });
 
+test('サンプルを開いてすぐに違いを確認しても、遅延比較で選択と進捗が消えない', () => {
+  const sample = Array.from(host.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('サンプルで試す'),
+  )!;
+  act(() => sample.click());
+  const review = () => host.querySelector<HTMLButtonElement>('.tc-check-btn')!.click();
+  act(review);
+  expect(host.querySelector('.tc-rows .is-current')!.getAttribute('data-change')).toBe('0');
+  act(review);
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+
+  expect(host.querySelector('.tc-rows .is-current')!.getAttribute('data-change')).toBe('1');
+  expect(host.querySelector('.tc-rows [data-change="0"].is-reviewed')).not.toBeNull();
+  expect(host.querySelector('progress')!.value).toBe(1);
+});
+
+test('最後の違いの確認を取り消せる。一覧を開いたまま本文を一致させると確認状態も消える', () => {
+  setText('before', '担当は甲。\n');
+  setText('after', '担当は乙。\n');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  act(() => host.querySelector<HTMLElement>('ins.tc-added')!.click());
+  const review = () => host.querySelector<HTMLButtonElement>('.tc-check-btn')!.click();
+  act(review);
+  expect(host.querySelector('progress')!.position).toBe(1);
+  act(review);
+  expect(host.querySelector('progress')!.position).toBe(0);
+  act(review);
+  act(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+  });
+  expect(host.querySelector('.tc-list-check')!.getAttribute('aria-pressed')).toBe('true');
+
+  setText('after', '担当は甲。\n');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  expect(host.querySelector('.tc-equal')).not.toBeNull();
+  expect(host.querySelector('.tc-list')).toBeNull();
+  expect(host.querySelector('.tc-result-workspace')!.hasAttribute('data-list-open')).toBe(false);
+  expect(host.querySelector('progress')).toBeNull();
+});
+
 test('F キーで折りたたみを一括開閉でき、入れ替えでファイル名も一緒に入れ替わる', () => {
   const sampleButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
     b.textContent?.includes('サンプルで試す'),
@@ -126,6 +172,26 @@ test('F キーで折りたたみを一括開閉でき、入れ替えでファイ
     (el) => el.textContent,
   );
   expect(titlesAfter).toEqual(['サンプル（新版）', 'サンプル（旧版）']);
+});
+
+test('表示を切り替えた直後も J で移動でき、本文入力中と変換中には反応しない', () => {
+  setText('before', '甲は乙に支払う。');
+  setText('after', '甲は丙に支払う。');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  const inline = host.querySelector<HTMLInputElement>('input[value="inline"]')!;
+  act(() => inline.click());
+  const move = (target: Element, isComposing = false) => {
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true, isComposing }));
+    });
+  };
+  move(host.querySelector('textarea')!);
+  move(inline, true);
+  expect(host.querySelector('.tc-position')!.textContent).toBe('— / 1');
+  move(inline);
+  expect(host.querySelector('.tc-position')!.textContent).toBe('1 / 1');
 });
 
 test('非アクティブ（active=false）の間はキーボードショートカットに反応しない', () => {
