@@ -249,7 +249,7 @@ function create() {
 export const mojicodeConverter: ToolDefinition = {
   id: 'mojicode-converter',
   name: '文字コード変換',
-  description: '文字とUnicode・UTF-8・Shift_JISを相互変換',
+  description: 'Unicode・UTF-8・Shift_JIS を相互変換',
   icon,
   intents: [
     {

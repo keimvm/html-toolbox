@@ -1,76 +1,28 @@
 // @vitest-environment jsdom
 // 文章比較の主要な画面操作（入力・比較・折りたたみ・一覧・確認済み・入れ替え・クリア・キーボード）を確かめる。
-import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { ToolInstance } from '../../app/tool';
-import { loadDiff } from '../../engine/diff';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
+import '../../engine/diff/jsdom.test-support';
+import { textCompare } from './index';
 
-vi.mock('../../app/frame', () => ({
-  ToolFrame: ({
-    children,
-    actions,
-  }: {
-    children: ComponentChildren;
-    actions?: ComponentChildren;
-  }) => (
-    <div>
-      <div class="mock-actions">{actions}</div>
-      {children}
-    </div>
-  ),
-}));
-
-vi.mock('../../engine/diff/wasm/target/wasm32-unknown-unknown/release/text_diff.wasm?init', () => ({
-  default: async (imports: WebAssembly.Imports) => {
-    const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
-    const bytes = await readFile(
-      join(
-        process.cwd(),
-        'src/engine/diff/wasm/target/wasm32-unknown-unknown/release/text_diff.wasm',
-      ),
-    );
-    const { instance } = await WebAssembly.instantiate(new Uint8Array(bytes), imports);
-    return instance;
-  },
-}));
-
-let textCompare: typeof import('./index').textCompare;
-let instance: ToolInstance;
 let host: HTMLDivElement;
+let show: (active: boolean) => void;
 
-beforeAll(async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
+beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  ({ textCompare } = await import('./index'));
-  await loadDiff();
 });
 
 beforeEach(() => {
   vi.useFakeTimers();
-  host = document.createElement('div');
-  document.body.append(host);
-  instance = textCompare.create();
-  const { View } = instance;
-  act(() => render(<View active={true} />, host));
+  ({ host, show } = mountTool(textCompare));
 });
 
 afterEach(() => {
-  const { View } = instance;
-  act(() => render(<View active={false} />, host));
-  act(() => render(null, host));
-  host.remove();
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-afterAll(() => vi.unstubAllGlobals());
 
 function setText(side: 'before' | 'after', value: string) {
   const area = host.querySelector<HTMLTextAreaElement>(
@@ -183,15 +135,14 @@ test('非アクティブ（active=false）の間はキーボードショート�
     vi.advanceTimersByTime(250);
   });
 
-  const { View } = instance;
-  act(() => render(<View active={false} />, host));
+  show(false);
 
   act(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
   });
 
-  act(() => render(<View active={true} />, host));
+  show(true);
   expect(host.querySelector('.tc-position')!.textContent).toBe('— / 1');
   expect(host.querySelector('.tc-list')).toBeNull();
 });

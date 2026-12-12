@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 // 時刻を偽物にして、ストップウォッチ・タイマーの画面操作と、ホーム・タブに出す状態を確かめる。音は鳴らさない（jsdom に AudioContext はない）。
-import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
 import type { ToolInstance } from '../../app/tool';
+import { stopwatchTimer } from './index';
 
 const toastMock = vi.fn().mockReturnValue(1);
 const copyTextMock = vi.fn();
 
 vi.mock('../../lib/clipboard', () => ({ copyText: (text: string) => copyTextMock(text) }));
 const dismissMock = vi.fn();
-
-vi.mock('../../app/frame', () => ({
-  ToolFrame: ({ children }: { children: ComponentChildren }) => <div>{children}</div>,
-}));
 
 vi.mock('../../ui/components', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../ui/components')>();
@@ -24,18 +21,9 @@ vi.mock('../../ui/components', async (importOriginal) => {
   };
 });
 
-let stopwatchTimer: typeof import('./index').stopwatchTimer;
 let instance: ToolInstance;
 let host: HTMLDivElement;
-
-beforeAll(async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-  ({ stopwatchTimer } = await import('./index'));
-});
+let show: (active: boolean) => void;
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -52,24 +40,12 @@ beforeEach(() => {
   toastMock.mockClear();
   dismissMock.mockClear();
   copyTextMock.mockReset();
-  host = document.createElement('div');
-  document.body.append(host);
-  instance = stopwatchTimer.create();
-  show(true);
+  ({ host, instance, show } = mountTool(stopwatchTimer));
 });
 
 afterEach(() => {
-  // 前のテストの画面がキー操作に反応しないよう、隠してから外す。
-  show(false);
-  act(() => render(null, host));
-  host.remove();
   vi.useRealTimers();
 });
-
-function show(active: boolean) {
-  const { View } = instance;
-  act(() => render(<View active={active} />, host));
-}
 
 const digits = () => host.querySelector('.swt-digits')!.textContent;
 const button = (label: string) =>
@@ -105,10 +81,12 @@ function startOneMinute() {
 const sleep = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 test('ストップウォッチ：計る・ラップ・一時停止・リセット', () => {
+  chooseStopwatch();
   expect(digits()).toBe('00:00.00');
   act(() => button('スタート').click());
   advance(1234);
   expect(digits()).toMatch(/^00:01\.2\d$/);
+  expect(host.querySelector('.swt-lap-current td:nth-child(2)')?.textContent).toBe(digits());
   act(() => button('ラップ').click());
   advance(2000);
   act(() => button('一時停止').click());
@@ -130,6 +108,7 @@ test('ストップウォッチ：計る・ラップ・一時停止・リセッ�
 });
 
 test('ストップウォッチ：取ったラップを古い順にコピーする。計っている途中の区間は入れない', async () => {
+  chooseStopwatch();
   const copyButton = () =>
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (element) => element.textContent === 'ラップをコピー',
@@ -163,6 +142,7 @@ test('ストップウォッチ：取ったラップを古い順にコピーす�
 });
 
 test('ストップウォッチ：Space で動かし、L でラップを取る。ほかのツールを開いている間は反応しない', () => {
+  chooseStopwatch();
   press(' ');
   // 表示の刻み（偽の requestAnimationFrame は 16ms ごと）が 1 秒を過ぎるまで進める。
   advance(1100);
@@ -177,6 +157,40 @@ test('ストップウォッチ：Space で動かし、L でラップを取る。
   show(true);
   press(' ');
   expect(button('再開')).toBeTruthy();
+});
+
+test('タイマー：初期値は5分。クリアした後は時間を選ぶまで開始できない', () => {
+  expect(digits()).toBe('05:00');
+  act(() => host.querySelector<HTMLButtonElement>('.swt-heading button')!.click());
+  expect(digits()).toBe('00:00');
+  expect(button('スタート').disabled).toBe(true);
+  press(' ');
+  expect(instance.status.value.guard).toBe(false);
+  const preset = host.querySelector<HTMLButtonElement>('.swt-presets button')!;
+  act(() => {
+    preset.focus();
+    preset.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+  });
+  expect(document.activeElement).not.toBe(preset);
+  press(' ');
+  expect(instance.status.value.title).toBe('残り 01:00');
+  act(() => button('リセット').click());
+  expect(digits()).toBe('01:00');
+  expect(instance.status.value.guard).toBe(false);
+});
+
+test('タイマー：日をまたぐ終了予定を表示し、一時停止した分だけ再開時に延ばす', () => {
+  vi.setSystemTime(new Date(2026, 11, 12, 23, 59, 50));
+  startOneMinute();
+  const detail = () => host.querySelector('.swt-times')!.textContent;
+  expect(detail()).toContain('12/13 00:00:50');
+  advance(10_000);
+  press(' ');
+  expect(detail()).toContain('経過時間00:10');
+  advance(15_000);
+  press(' ');
+  expect(detail()).toContain('12/13 00:01:05');
+  expect(digits()).toBe('00:50');
 });
 
 test('タイマー：時間になったら知らせ、止めると決めた時間に戻る', () => {

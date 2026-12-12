@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // 表作成の主要な画面操作（入力・移動・行/列操作・揃え・見出し・転置・履歴・コピー・貼り付け拡張・非アクティブ制御）を確かめる。
-import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mountTool } from '../../app/tool.test-support';
 import type { ToolInstance } from '../../app/tool';
+import { tableMaker } from './index';
 
 const copyTextMock = vi.fn().mockResolvedValue(true);
 const copyHtmlMock = vi.fn().mockResolvedValue(true);
@@ -15,24 +16,6 @@ vi.mock('../../lib/clipboard', () => ({
   copyHtml: (...args: unknown[]) => copyHtmlMock(...args),
 }));
 
-vi.mock('../../app/frame', () => ({
-  ToolFrame: ({
-    children,
-    actions,
-    center,
-  }: {
-    children: ComponentChildren;
-    actions?: ComponentChildren;
-    center?: ComponentChildren;
-  }) => (
-    <div>
-      <div class="mock-center">{center}</div>
-      <div class="mock-actions">{actions}</div>
-      {children}
-    </div>
-  ),
-}));
-
 vi.mock('../../ui/components', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../ui/components')>();
   return {
@@ -42,41 +25,21 @@ vi.mock('../../ui/components', async (importOriginal) => {
   };
 });
 
-let tableMaker: typeof import('./index').tableMaker;
 let instance: ToolInstance;
 let host: HTMLDivElement;
-
-beforeAll(async () => {
-  vi.stubGlobal('matchMedia', () => ({
-    matches: true,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-  HTMLElement.prototype.hidePopover ??= () => {};
-  ({ tableMaker } = await import('./index'));
-});
+let show: (active: boolean) => void;
 
 beforeEach(() => {
   copyTextMock.mockClear();
   copyHtmlMock.mockClear();
   confirmMock.mockClear();
   toastMock.mockClear();
-  host = document.createElement('div');
-  document.body.append(host);
-  instance = tableMaker.create();
-  const { View } = instance;
-  act(() => render(<View active={true} />, host));
+  ({ host, instance, show } = mountTool(tableMaker));
 });
 
 afterEach(() => {
-  const { View } = instance;
-  act(() => render(<View active={false} />, host));
-  act(() => render(null, host));
-  host.remove();
   vi.restoreAllMocks();
 });
-
-afterAll(() => vi.unstubAllGlobals());
 
 function getActiveTextarea(): HTMLTextAreaElement {
   const area = host.querySelector<HTMLTextAreaElement>('textarea.tm-cell-input');
@@ -118,6 +81,7 @@ test('セル入力・Tab 移動・揃え変更・見出し切替を行い、Mark
   act(() => {
     getActiveTextarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   });
+  expect(document.activeElement).toBe(getActiveTextarea());
   typeIntoActiveCell('金額');
   clickButtonByTitle('B列を右揃えにする');
 
@@ -179,23 +143,27 @@ test('サンプル挿入・転置・行/列の移動・Undo/Redo・すべてク�
 
 test('TSV の貼り付けで行列が自動拡張され、非アクティブ時はショートカットや貼り付けに反応しない', async () => {
   // 空の表の A1 に 4行 × 4列 の TSV を貼り付けると自動で 4行 × 4列 に拡張される。
-  const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-  Object.defineProperty(pasteEvent, 'clipboardData', {
-    value: {
-      getData: (type: string) =>
-        type === 'text/plain' ? 'A\tB\tC\tD\n1\t2\t3\t4\n5\t6\t7\t8\n9\t10\t11\t12' : '',
-    },
-  });
-  act(() => {
-    getActiveTextarea().dispatchEvent(pasteEvent);
-  });
+  function paste(target: EventTarget) {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: (type: string) =>
+          type === 'text/plain' ? 'A\tB\tC\tD\n1\t2\t3\t4\n5\t6\t7\t8\n9\t10\t11\t12' : '',
+      },
+    });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  }
+  expect(paste(getActiveTextarea())).toBe(true);
   expect(host.querySelectorAll('tbody tr')).toHaveLength(4);
   expect(host.querySelectorAll('thead th.tm-col-head')).toHaveLength(4);
 
   // 非アクティブ（active=false）の間はコピーショートカットや貼り付けに反応しない。
-  const { View } = instance;
-  act(() => render(<View active={false} />, host));
+  show(false);
   copyTextMock.mockClear();
+  expect(paste(document)).toBe(false);
 
   act(() => {
     document.dispatchEvent(
@@ -211,7 +179,7 @@ test('TSV の貼り付けで行列が自動拡張され、非アクティブ時�
   expect(copyTextMock).not.toHaveBeenCalled();
 
   // receive で Markdown 表を受け取れる（既存データがあるため確認ダイアログを挟む）。
-  act(() => render(<View active={true} />, host));
+  show(true);
   await act(async () => {
     await instance.receive?.('open-table', {
       kind: 'text',
@@ -221,4 +189,90 @@ test('TSV の貼り付けで行列が自動拡張され、非アクティブ時�
   expect(confirmMock).toHaveBeenCalledTimes(1);
   expect(host.querySelectorAll('tbody tr')).toHaveLength(2);
   expect(host.querySelectorAll('thead th.tm-col-head')).toHaveLength(2);
+});
+
+test('末尾で Tab を押して追加した行と、Alt で移動した行に続けて入力できる', () => {
+  const last = host.querySelector('tbody tr:last-child td:last-child')!;
+  act(() => {
+    last.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  });
+  typeIntoActiveCell('末尾');
+  const press = (key: string, altKey = false) => {
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, altKey, bubbles: true }),
+      );
+    });
+    expect(document.activeElement).toBe(getActiveTextarea());
+  };
+  press('Tab');
+  expect(getActiveTextarea().getAttribute('aria-label')).toBe('A4 セル');
+  typeIntoActiveCell('追加');
+  press('ArrowUp', true);
+  expect(getActiveTextarea().getAttribute('aria-label')).toBe('A3 セル');
+  expect(getActiveTextarea().value).toBe('追加');
+  press('Enter');
+  expect(getActiveTextarea().getAttribute('aria-label')).toBe('A4 セル');
+});
+
+test('表のサイズ変更は上限を守り、入力を削る前に件数を示して1回で元に戻せる', () => {
+  const dialog = host.querySelector('dialog')!;
+  // jsdom にないモーダルの開閉だけを補う。
+  dialog.showModal = () => (dialog.open = true);
+  dialog.close = () => (dialog.open = false);
+  const setSize = (rows: number, cols: number) => {
+    act(() => {
+      dialog.querySelectorAll('input').forEach((input, i) => {
+        input.value = String(i === 0 ? rows : cols);
+        input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      });
+    });
+  };
+
+  act(() => host.querySelector<HTMLButtonElement>('.tm-start button')!.click());
+  clickButtonByTitle('表のサイズを変更');
+  const apply = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  setSize(501, 2);
+  expect(apply.disabled).toBe(true);
+  setSize(3, 2);
+  expect(apply.disabled).toBe(false);
+  expect(dialog.querySelector('[role="status"]')!.textContent).toContain('10 セル');
+  expect(instance.status.value.summary).toBe('4行 × 4列');
+  act(() => apply.click());
+  expect(dialog.open).toBe(false);
+  expect(instance.status.value.summary).toBe('3行 × 2列');
+  expect(host.textContent).not.toContain('動作確認');
+  clickButtonByTitle('元に戻す');
+  expect(instance.status.value.summary).toBe('4行 × 4列');
+  expect(host.textContent).toContain('動作確認');
+
+  clickButtonByTitle('表のサイズを変更');
+  setSize(2, 1);
+  show(false);
+  show(true);
+  expect(dialog.open).toBe(false);
+  expect(instance.status.value.summary).toBe('4行 × 4列');
+});
+
+test('揃えの違う列を一緒に選んで、範囲だけをコピー・クリアできる', async () => {
+  clickButtonByText('サンプルを入れる');
+  const cells = host.querySelectorAll('tbody tr')[1]!.querySelectorAll('td');
+  act(() => {
+    cells[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  });
+  act(() => {
+    cells[1]!.dispatchEvent(new MouseEvent('mousedown', { shiftKey: true, bubbles: true }));
+  });
+  expect(host.querySelector('.tm-address')!.textContent).toBe('B2:C2');
+  expect(host.querySelector('.tm-alignment [aria-pressed="true"]')).toBeNull();
+  clickButtonByTitle('選択範囲をコピー');
+  await vi.waitFor(() => expect(copyHtmlMock).toHaveBeenCalledTimes(1));
+  expect(copyHtmlMock.mock.calls[0]![1]).toBe('佐藤\t4');
+
+  clickButtonByTitle('選択範囲をクリア');
+  expect(cells[0]!.textContent).toBe('要件整理');
+  expect(host.textContent).not.toContain('佐藤');
+  expect(host.textContent).toContain('鈴木');
+  clickButtonByTitle('元に戻す');
+  expect(host.textContent).toContain('佐藤');
 });

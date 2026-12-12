@@ -138,7 +138,7 @@ function create() {
 export const noteHtml: ToolDefinition = {
   id: 'note-html',
   name: 'ローカルノート',
-  description: '手元のMarkdownを、フォルダのまま読み書き',
+  description: 'フォルダ内の Markdown を閲覧・編集',
   icon,
   intents: [
     {

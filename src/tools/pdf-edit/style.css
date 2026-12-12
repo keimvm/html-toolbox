@@ -18,7 +18,7 @@
   text-align: left;
 }
 .pe-features li::marker {
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 
 /* ── ヘッダーのファイル名と状態 ── */
@@ -31,7 +31,7 @@
   font-size: 13px;
 }
 .pe-file-icon {
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 .pe-file-name {
   overflow: hidden;
@@ -199,8 +199,8 @@
   background: var(--tb-tint);
 }
 .pe-thumb-card[data-selected] {
-  border-color: var(--tb-gold);
-  background: var(--tb-gold-tint);
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
 }
 .pe-thumb-card[data-dragging] {
   opacity: 0.35;
@@ -213,7 +213,7 @@
   right: 4px;
   height: 3px;
   border-radius: 999px;
-  background: var(--tb-gold);
+  background: var(--tb-accent);
   pointer-events: none;
   z-index: 2;
 }
@@ -375,9 +375,9 @@
   height: 26px;
   padding: 0 9px;
   margin-right: 2px;
-  border: 1px solid color-mix(in srgb, var(--tb-gold) 45%, var(--tb-line));
+  border: 1px solid color-mix(in srgb, var(--tb-accent) 45%, var(--tb-line));
   border-radius: 999px;
-  background: var(--tb-gold-tint);
+  background: var(--tb-accent-tint);
   color: var(--tb-ink);
   font-size: 12px;
   font-weight: 600;
@@ -510,8 +510,8 @@
 .pe-page-selected-badge {
   padding: 0 7px;
   border-radius: 999px;
-  background: var(--tb-gold-tint);
-  color: var(--tb-gold);
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.7;
@@ -558,7 +558,7 @@
 }
 .pe-page[aria-current='page'] .pe-paper {
   box-shadow:
-    0 0 0 2.5px var(--tb-gold),
+    0 0 0 2.5px var(--tb-accent),
     var(--tb-elevation);
 }
 .pe-paper[data-pick-mode='elements'] {
@@ -873,8 +873,8 @@
   background: var(--tb-subtle);
 }
 .pe-format-card[data-checked] {
-  border-color: var(--tb-gold);
-  background: var(--tb-gold-tint);
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
 }
 .pe-format-card input {
   position: absolute;
@@ -887,7 +887,7 @@
 }
 .pe-format-icon {
   margin-top: 2px;
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 .pe-format-body {
   display: grid;

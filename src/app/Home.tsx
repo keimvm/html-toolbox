@@ -1,19 +1,20 @@
-// ホーム。ツールのタイル（並べ替え・表示の切り替えができる）、版番号、背景の流れ。
+// ホーム。ツールのタイル（並べ替え・表示の切り替えができる）と版番号。
 // ファイル・フォルダを置くか貼り付けると、受け取れるツールを示して開く。
-import { useComputed, useSignal, useSignalEffect } from '@preact/signals';
+import { useComputed, useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { canUseFolders, hasFiles } from '../lib/files';
-import { isEditable, modKey, prefersReducedMotion } from '../lib/platform';
+import { canUseFolders, errorName, hasFiles } from '../lib/files';
+import { isEditable, modKey } from '../lib/platform';
 import { Button, IconButton, toast } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { useDropZone } from '../ui/drop';
+import { usePageInput } from '../ui/input';
 import { aboutOpen } from './About';
 import { createCards } from './cards';
 import { allTools } from './registry';
 import { deliver, mayAccept } from './deliver';
-import { createFlow, flowEnabled } from './flow';
-import { ThemeToggle, versionLabel } from './frame';
+import { ThemeToggle, VERSION, versionLabel } from './frame';
+import toolboxIcon from './toolbox-icon.png';
 import type { DragHint, Incoming } from './tool';
 import { instances, openTool, routeRendered } from './workspace';
 
@@ -26,6 +27,37 @@ function dragHint(event: DragEvent): DragHint {
   return { types: items.map((item) => item.type), count: items.length };
 }
 
+// 案内の波は静止画。タイマーなどの作業状況が変わっても、曲線は作り直さない。
+const waves = (
+  <svg class="home-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="home-wave">
+        <stop stop-color="#788bff" stop-opacity="0" />
+        <stop offset=".34" stop-color="#859bff" />
+        <stop offset=".62" stop-color="#8bf4ff" />
+        <stop offset=".85" stop-color="#bba1ff" />
+        <stop offset="1" stop-color="#788fff" />
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#home-wave)">
+      {Array.from({ length: 76 }, (_, i) => (
+        <path
+          key={i}
+          opacity={0.14 + 0.65 * Math.cos(i / 25) ** 4}
+          d={`M0 ${140 + i} C${280 + i} ${-140 + i * 7} ${355 + i * 3} ${410 - i * 5} 860 ${-158 + i * 3}`}
+        />
+      ))}
+      {Array.from({ length: 46 }, (_, i) => (
+        <path
+          key={i}
+          opacity={0.11 + 0.5 * Math.cos(i / 15) ** 4}
+          d={`M0 ${147 + i * 4} C${281 + i * 3} ${452 - i * 6} ${449 + i * 4} ${-324 + i * 8} 860 ${245 - i * 2}`}
+        />
+      ))}
+    </g>
+  </svg>
+);
+
 export function Home({ active }: { active: boolean }) {
   const cards = useCards();
   const tools = allTools();
@@ -33,29 +65,6 @@ export function Home({ active }: { active: boolean }) {
   const hint = useSignal<DragHint | null>(null);
   const over = useSignal<string | null>(null);
   const dragged = useRef<string | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useSignal(!prefersReducedMotion.matches);
-  const activeSignal = useSignal(active);
-  activeSignal.value = active;
-
-  useEffect(() => {
-    const listener = () => {
-      motion.value = !prefersReducedMotion.matches;
-    };
-    prefersReducedMotion.addEventListener('change', listener);
-    return () => prefersReducedMotion.removeEventListener('change', listener);
-  }, []);
-
-  // 背景の流れ。ホームが見えていて、止めておらず、動きを減らす設定でないときだけ動かす。
-  const flow = useRef<ReturnType<typeof createFlow>>(null);
-  useEffect(() => {
-    flow.current = canvas.current ? createFlow(canvas.current) : null;
-    return () => flow.current?.dispose();
-  }, []);
-  useSignalEffect(() => {
-    flow.current?.set(flowEnabled.value && motion.value && activeSignal.value);
-  });
-
   useEffect(() => {
     if (active) routeRendered();
   }, [active]);
@@ -104,25 +113,49 @@ export function Home({ active }: { active: boolean }) {
   }, []);
 
   // 貼り付けた文章・画像を、受け取れるツールへ渡す。
-  useEffect(() => {
-    const paste = (event: ClipboardEvent) => {
-      if (
-        !active ||
-        editing.value ||
-        isEditable(event.target) ||
-        document.querySelector('dialog[open]')
-      )
-        return;
-      const files = Array.from(event.clipboardData?.files ?? []);
-      const text = event.clipboardData?.getData('text/plain') ?? '';
-      if (files.length) deliver({ kind: 'files', files });
-      else if (text.trim()) deliver({ kind: 'text', text });
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener('paste', paste);
-    return () => document.removeEventListener('paste', paste);
-  }, [active]);
+  usePageInput(active, 'paste', (event) => {
+    if (editing.value || isEditable(event.target)) return;
+    const files = Array.from(event.clipboardData?.files ?? []);
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (files.length) deliver({ kind: 'files', files });
+    else if (text.trim()) deliver({ kind: 'text', text });
+    else return;
+    event.preventDefault();
+  });
+
+  // 案内を押すとフォルダを選べる。選んだフォルダは、置いたときと同じく受け取れるツールへ渡す。
+  const pickable = !editing.value && canUseFolders();
+  async function pickFolder() {
+    let folder: FileSystemDirectoryHandle;
+    try {
+      folder = await window.showDirectoryPicker!({ id: 'home' });
+    } catch (error) {
+      if (errorName(error) !== 'AbortError')
+        toast('フォルダを開けませんでした。', { tone: 'error' });
+      return;
+    }
+    deliver({ kind: 'folder', folder });
+  }
+
+  // button の中にも置けるよう、p ではなく span にする。
+  const guide = (
+    <>
+      {waves}
+      <Icon name={editing.value ? 'grip' : 'download'} />
+      {editing.value ? (
+        <span>
+          <strong>ツールを並べ替える</strong>
+          ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
+        </span>
+      ) : (
+        <span>
+          <strong>ファイルやフォルダをドロップ</strong>
+          {pickable ? 'クリックでフォルダを選ぶか、' : 'または '}
+          <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
+        </span>
+      )}
+    </>
+  );
 
   const arranged = cards.arranged.value;
   const visible = arranged.order.filter((id) => editing.value || !arranged.hidden.has(id));
@@ -144,26 +177,17 @@ export function Home({ active }: { active: boolean }) {
 
   return (
     <div class="home" ref={zone} data-dragging={hint.value ? '' : undefined}>
-      <canvas ref={canvas} class="home-flow" aria-hidden="true" />
       <main class="home-main">
         <header class="home-header">
-          <div>
-            <h1 class="home-title">toolbox</h1>
-            <p class="home-lead">PC の中で完結する、便利ツール集</p>
-          </div>
+          <h1 class="home-title">
+            <img src={toolboxIcon} alt="" />
+            toolbox
+          </h1>
+          <p class="home-version">
+            {VERSION !== 'dev' && 'v'}
+            {versionLabel}
+          </p>
           <div class="home-meta">
-            <p class="home-version">
-              版 <strong>{versionLabel}</strong>
-            </p>
-            {motion.value && (
-              <IconButton
-                icon={flowEnabled.value ? 'waves' : 'waves-off'}
-                label={flowEnabled.value ? '背景の流れを止める' : '背景の流れを動かす'}
-                aria-pressed={String(flowEnabled.value) as 'true' | 'false'}
-                class="home-flow-toggle"
-                onClick={() => flowEnabled.set(!flowEnabled.value)}
-              />
-            )}
             <ThemeToggle />
             <IconButton
               icon="info"
@@ -173,26 +197,26 @@ export function Home({ active }: { active: boolean }) {
           </div>
         </header>
 
+        {pickable ? (
+          <button type="button" class="home-hint" onClick={pickFolder}>
+            {guide}
+          </button>
+        ) : (
+          <div class="home-hint">{guide}</div>
+        )}
+
         <div class="home-toolbar">
-          {editing.value ? (
-            <p class="home-hint">
-              ドラッグや「前へ」「後へ」で並べ替え。「表示」を外すと一覧から隠れます。
-            </p>
-          ) : (
-            <p class="home-hint home-drop-hint">
-              <Icon name="inbox" />
-              <span>
-                ファイルやフォルダをドロップ、または <kbd>{modKey}</kbd>+<kbd>V</kbd>{' '}
-                で貼り付けると使えるツールで開きます。
-              </span>
-            </p>
-          )}
+          <h2>ツール一覧</h2>
           {editing.value && (
             <Button variant="quiet" disabled={!cards.customized} onClick={() => cards.reset()}>
               元の並びに戻す
             </Button>
           )}
-          <Button variant="secondary" onClick={() => (editing.value = !editing.value)}>
+          <Button
+            variant={editing.value ? 'primary' : 'secondary'}
+            icon={editing.value ? 'check' : 'sliders'}
+            onClick={() => (editing.value = !editing.value)}
+          >
             {editing.value ? '完了' : '並べ替え・表示'}
           </Button>
         </div>
@@ -256,30 +280,31 @@ export function Home({ active }: { active: boolean }) {
                     openTool(id);
                   }}
                 >
-                  <span class="home-card-top">
-                    <img
-                      class="home-card-icon"
-                      src={tool.icon}
-                      alt=""
-                      style={
-                        {
-                          viewTransitionName: active ? `tool-${id}` : undefined,
-                        } as JSX.CSSProperties
-                      }
-                    />
-                    {status?.unsaved && (
-                      <span class="tb-badge" data-tone="accent">
-                        <span class="tb-dot" />
-                        作業中
-                      </span>
-                    )}
-                  </span>
+                  <img
+                    class="home-card-icon"
+                    src={tool.icon}
+                    alt=""
+                    style={
+                      {
+                        viewTransitionName: active ? `tool-${id}` : undefined,
+                      } as JSX.CSSProperties
+                    }
+                  />
                   <span class="home-card-name">{tool.name}</span>
+                  <Icon name={editing.value ? 'grip' : 'arrow-mark'} class="home-card-arrow" />
                   <span class="home-card-description">{tool.description}</span>
-                  {status?.summary && <span class="home-card-status">{status.summary}</span>}
-                  <span class="home-card-open" aria-hidden="true">
-                    {accepts ? 'ここに置いて開く' : status?.summary ? '続ける' : '開く'}
-                  </span>
+                  {(status?.summary || status?.unsaved) && (
+                    <span class="home-card-status">
+                      {status.unsaved && (
+                        <span class="tb-badge" data-tone="accent">
+                          <span class="tb-dot" />
+                          作業中
+                        </span>
+                      )}
+                      {status.summary && <span class="home-summary">{status.summary}</span>}
+                    </span>
+                  )}
+                  {accepts && <span class="home-card-drop">ここに置いて開く</span>}
                 </a>
                 {editing.value && (
                   <div class="home-card-controls">
@@ -324,6 +349,10 @@ export function Home({ active }: { active: boolean }) {
             表示するツールがありません。「並べ替え・表示」から選んでください。
           </p>
         )}
+        <p class="home-privacy">
+          <Icon name="shield" />
+          すべての処理はこの PC 内で完結します
+        </p>
       </main>
       {/* ドラッグ中の種類を読む。受け付けるかの判断と印は ui/drop.ts が行う。 */}
       <DragWatcher active={active && !editing.value} onHint={(value) => (hint.value = value)} />

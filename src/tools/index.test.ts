@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+// ツールが増えても、同じ一覧から登録・画面切り替え・受け取りの約束を確かめる。
+import 'fake-indexeddb/auto';
+import { beforeAll, expect, test } from 'vitest';
+import { mountTool } from '../app/tool.test-support';
+import '../engine/diff/jsdom.test-support';
+import { registerTools, toolById } from '../app/registry';
+import { tools } from './index';
+
+beforeAll(() => registerTools(tools));
+
+test('ツールのフォルダと登録した ID が重複や抜けなく対応する', () => {
+  const entries = Object.keys(import.meta.glob('./*/index.tsx'));
+  expect(tools.map(({ id }) => `./${id}/index.tsx`).sort()).toEqual(entries.sort());
+});
+
+test.each(tools)('$id は画面を切り替えても作業画面を保持する', (tool) => {
+  expect(tool.id).toMatch(/^[A-Za-z0-9-]+$/);
+  expect(toolById(tool.id)).toBe(tool);
+  const { host, instance, show } = mountTool(tool);
+  if (tool.intents.length) {
+    expect(instance.receive).toBeTypeOf('function');
+    expect(new Set(tool.intents.map(({ id }) => id)).size).toBe(tool.intents.length);
+  }
+  const body = host.querySelector('.tb-tool-body');
+  expect(body).not.toBeNull();
+  show(false);
+  expect(host.querySelector('dialog[open]')).toBeNull();
+  show(true);
+  expect(host.querySelector('.tb-tool-body')).toBe(body);
+  expect(
+    host.querySelector('.tb-switcher [aria-current="page"] .tb-switcher-name')?.textContent,
+  ).toBe(tool.name);
+});

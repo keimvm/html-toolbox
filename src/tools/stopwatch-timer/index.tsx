@@ -9,8 +9,11 @@ import type { ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
 import { isEditable } from '../../lib/platform';
 import { Button, dismissToast, Segmented, toast } from '../../ui/components';
+import { Icon } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { createAlarm } from './alarm';
 import {
+  type CountdownPhase,
   countdownIdle,
   countdownLeft,
   formatCountdown,
@@ -37,6 +40,7 @@ type Mode = 'stopwatch' | 'timer';
 /** タイマーの時間をすぐ決めるボタン（分）。 */
 const PRESETS = [1, 3, 5, 10, 15, 30];
 const FIRST_DURATION = 5 * 60_000;
+const ACTIONS = { idle: 'スタート', running: '一時停止', paused: '再開', ringing: '止める' };
 /** 画面が見えていない間の、ホームのタイルとタブの題名を書き直す間隔。 */
 const BACKGROUND_TICK = 500;
 /**
@@ -46,7 +50,7 @@ const BACKGROUND_TICK = 500;
 const clockNow = () => Date.now();
 
 function create() {
-  const mode = signal<Mode>('stopwatch');
+  const mode = signal<Mode>('timer');
   const watch = signal(stopwatchIdle());
   const countdown = signal(countdownIdle(FIRST_DURATION));
   const sound = signal(true);
@@ -61,11 +65,30 @@ function create() {
 
   const watchRunning = computed(() => watch.value.startedAt !== null);
   const timerPhase = computed(() => countdown.value.phase);
+  const displayPhase = computed<CountdownPhase>(() => {
+    if (mode.value === 'timer') return timerPhase.value;
+    if (watchRunning.value) return 'running';
+    return watch.value.carried > 0 ? 'paused' : 'idle';
+  });
   const elapsed = computed(() => stopwatchElapsed(watch.value, now.value));
   const watchText = computed(() => formatStopwatch(elapsed.value));
   const watchSeconds = computed(() => formatStopwatch(elapsed.value, { centiseconds: false }));
+  const fraction = computed(() => watchText.value.slice(-3));
   const lapText = computed(() => formatStopwatch(elapsed.value - (watch.value.laps.at(-1) ?? 0)));
-  const timerText = computed(() => formatCountdown(countdownLeft(countdown.value, now.value)));
+  const left = computed(() => countdownLeft(countdown.value, now.value));
+  const timerText = computed(() => formatCountdown(left.value));
+  const mainDigits = computed(() =>
+    mode.value === 'timer' ? timerText.value : watchSeconds.value,
+  );
+  const longTime = computed(() => mainDigits.value.length > 5);
+  // タイマーは設定時間を一周として減らし、ストップウォッチは毎分一周する。
+  const progress = computed(() => {
+    if (mode.value === 'stopwatch') return (elapsed.value % 60_000) / 60_000;
+    const { duration } = countdown.value;
+    return duration ? Math.min(1, left.value / duration) : 0;
+  });
+  const offset = computed(() => 1 - progress.value);
+  const rotation = computed(() => `rotate(${progress.value * 360})`);
 
   const status = computed(() => {
     const phase = timerPhase.value;
@@ -105,13 +128,11 @@ function create() {
     frame = backgroundTimer = 0;
     now.value = clockNow();
     // スリープから戻ったときなど、終わりの setTimeout より先に時間を過ぎていたら、ここで知らせる。
-    if (timerPhase.value === 'running' && countdownLeft(countdown.value, now.value) <= 0)
-      return ring();
+    if (timerPhase.value === 'running' && left.value <= 0) return ring();
     if (!watchRunning.value && timerPhase.value !== 'running') return;
     if (active && document.visibilityState === 'visible') frame = requestAnimationFrame(tick);
     else backgroundTimer = window.setTimeout(tick, BACKGROUND_TICK);
   }
-  document.addEventListener('visibilitychange', tick);
 
   /** タイマーの終わりは、表示の刻みとは別に1回の setTimeout で待つ（裏のタブでも遅れにくい）。 */
   function scheduleEnd() {
@@ -186,6 +207,7 @@ function create() {
       if (countdownLeft(current, at) <= 0) return ring();
       countdown.value = pauseCountdown(current, at);
     } else {
+      if (!current.left) return;
       // 押した操作の中で、時間になったときに音を出せるようにしておく。
       alarm.prepare();
       countdown.value = startCountdown(current, at);
@@ -208,10 +230,9 @@ function create() {
   // ── キー操作 ──
   // Space：スタート・一時停止、L：ラップ、Esc：鳴っている音を止める。ボタンや入力欄にいるときはそちらに譲る。
 
-  addEventListener('keydown', (event) => {
-    if (!active || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape' && timerPhase.value === 'ringing') {
       event.preventDefault();
       stopRinging();
@@ -233,42 +254,94 @@ function create() {
       event.preventDefault();
       lap();
     }
-  });
+  }
 
   // ── 画面 ──
 
-  function StopwatchPanel() {
+  function Dial() {
+    const timer = mode.value === 'timer';
+    const phase = displayPhase.value;
+    const label = timer ? (phase === 'idle' ? '設定時間' : '残り時間') : '経過時間';
+    return (
+      <div class="swt-dial" data-phase={phase}>
+        <svg class="swt-scale" viewBox="-200 -200 400 400" aria-hidden="true">
+          <circle r="182" class="swt-track" />
+          <circle
+            r="182"
+            class="swt-arc"
+            transform="rotate(-90)"
+            pathLength="1"
+            stroke-dasharray="1 1"
+            stroke-dashoffset={offset}
+          />
+          {Array.from({ length: 60 }, (_, i) => (
+            <path
+              key={i}
+              class={i % 5 === 0 ? 'swt-major' : 'swt-minor'}
+              d={i % 5 === 0 ? 'M0 -165v13' : 'M0 -165v6'}
+              transform={`rotate(${i * 6})`}
+            />
+          ))}
+          <g transform={rotation}>
+            <circle class="swt-hand" cy="-182" r="9" />
+          </g>
+        </svg>
+        {phase === 'ringing' ? (
+          <p class="swt-ring" role="alert">
+            時間です
+          </p>
+        ) : (
+          <div class="swt-caption">{phase === 'paused' ? '一時停止中' : label}</div>
+        )}
+        <div
+          class="swt-digits"
+          data-long={longTime.value || undefined}
+          role="timer"
+          aria-label={label}
+        >
+          {mainDigits}
+          {!timer && <span class="swt-fraction">{fraction}</span>}
+        </div>
+        {timer ? (
+          <Button
+            class="swt-sound"
+            variant="quiet"
+            icon={sound.value ? 'bell' : 'bell-off'}
+            aria-pressed={sound.value}
+            aria-label="終了音"
+            onClick={() => {
+              sound.value = !sound.value;
+              if (!sound.value) alarm.stop();
+            }}
+          >
+            終了音 {sound.value ? 'オン' : 'オフ'}
+          </Button>
+        ) : (
+          <div class="swt-count">
+            <Icon name="flag" />
+            ラップ {watch.value.laps.length} 件
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function Laps() {
     const current = watch.value;
     const running = watchRunning.value;
     const rows = lapRows(current.laps);
-    const started = running || current.carried > 0;
     return (
-      <section class="swt-panel" aria-label="ストップウォッチ">
-        <div class="swt-digits" role="timer" aria-label="経過時間">
-          {watchText}
+      <section class="swt-details" aria-label="ラップの記録">
+        <div class="swt-heading">
+          <h2>ラップ</h2>
+          {rows.length > 0 && (
+            <Button size="small" variant="quiet" icon="copy" onClick={copyLaps}>
+              ラップをコピー
+            </Button>
+          )}
         </div>
-        <div class="swt-controls">
-          <Button
-            variant={running ? 'secondary' : 'primary'}
-            size="large"
-
-            onClick={toggleWatch}
-          >
-            {running ? '一時停止' : started ? '再開' : 'スタート'}
-          </Button>
-          <Button size="large" onClick={lap} disabled={!running}>
-            ラップ
-          </Button>
-          <Button size="large" onClick={resetWatch} disabled={running || !started}>
-            リセット
-          </Button>
-        </div>
-        <p class="swt-hint">
-          <kbd>Space</kbd> スタート・一時停止{'　'}
-          <kbd>L</kbd> ラップ
-        </p>
-        {rows.length > 0 && (
-          <div class="swt-laps-frame">
+        {running || rows.length > 0 ? (
+          <div class="swt-laps-frame tb-scroll">
             <table class="swt-laps">
               <thead>
                 <tr>
@@ -280,7 +353,7 @@ function create() {
               <tbody>
                 {running && (
                   <tr class="swt-lap-current">
-                    <td>{rows.length + 1}</td>
+                    <td>計測中</td>
                     <td>{lapText}</td>
                     <td>{watchText}</td>
                   </tr>
@@ -295,11 +368,15 @@ function create() {
               </tbody>
             </table>
           </div>
-        )}
-        {rows.length > 0 && (
-          <Button size="small" icon="copy" onClick={copyLaps}>
-            ラップをコピー
-          </Button>
+        ) : (
+          <div class="swt-empty">
+            <Icon name="flag" />
+            <p>
+              計測中に「ラップ」を押すと、
+              <br />
+              区間と合計の時間を記録できます。
+            </p>
+          </div>
         )}
       </section>
     );
@@ -325,6 +402,7 @@ function create() {
           min={0}
           max={max}
           value={value}
+          onFocus={(event) => event.currentTarget.select()}
           onInput={(event) => onValue(Number(event.currentTarget.value))}
           onKeyDown={(event) => {
             if (
@@ -344,100 +422,136 @@ function create() {
     );
   }
 
-  function TimerPanel() {
+  function TimerDetails() {
     const current = countdown.value;
-    const phase = current.phase;
+    const { phase } = current;
+    if (phase !== 'idle') {
+      return (
+        <dl class="swt-details swt-times">
+          <div>
+            <dt>設定時間</dt>
+            <dd>{formatCountdown(current.duration)}</dd>
+          </div>
+          {phase === 'paused' ? (
+            <div>
+              <dt>経過時間</dt>
+              <dd>{formatStopwatch(current.duration - current.left, { centiseconds: false })}</dd>
+            </div>
+          ) : (
+            <div>
+              <dt>{phase === 'running' ? '終了予定' : '終了時刻'}</dt>
+              <dd>
+                {new Date(current.endsAt).toLocaleString('ja-JP', {
+                  month: 'numeric',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hourCycle: 'h23',
+                })}
+              </dd>
+            </div>
+          )}
+        </dl>
+      );
+    }
     const { hours, minutes, seconds } = splitDuration(current.duration);
     return (
-      <section class="swt-panel" aria-label="タイマー">
-        <div
-          class="swt-digits"
-          data-ringing={phase === 'ringing' ? '' : undefined}
-          role="timer"
-          aria-label="残り時間"
-        >
-          {timerText}
-        </div>
-        {phase === 'ringing' ? (
-          <p class="swt-ring" role="alert">
-            時間です
-          </p>
-        ) : phase === 'idle' ? (
-          <div class="swt-setting">
-            <fieldset class="swt-duration">
-              <legend class="tb-sr">タイマーの時間</legend>
-              <DurationInput
-                label="時間"
-                value={hours}
-                max={99}
-                onValue={(value) => setDuration(joinDuration(value, minutes, seconds))}
-              />
-              <DurationInput
-                label="分"
-                value={minutes}
-                max={59}
-                onValue={(value) => setDuration(joinDuration(hours, value, seconds))}
-              />
-              <DurationInput
-                label="秒"
-                value={seconds}
-                max={59}
-                onValue={(value) => setDuration(joinDuration(hours, minutes, value))}
-              />
-            </fieldset>
-            <div class="swt-presets" role="group" aria-label="よく使う時間">
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  class="tb-chip"
-                  aria-pressed={current.duration === preset * 60_000}
-                  onClick={() => setDuration(preset * 60_000)}
-                >
-                  {preset}分
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <p class="swt-of">{formatCountdown(current.duration)} のタイマー</p>
-        )}
-        <div class="swt-controls">
-          {phase === 'ringing' ? (
-            <Button variant="primary" size="large" onClick={stopRinging}>
-              止める
-            </Button>
-          ) : (
-            <Button
-              variant={phase === 'running' ? 'secondary' : 'primary'}
-              size="large"
-
-              onClick={toggleTimer}
-              disabled={current.left <= 0}
-            >
-              {phase === 'running' ? '一時停止' : phase === 'paused' ? '再開' : 'スタート'}
-            </Button>
-          )}
-          <Button size="large" onClick={resetTimer} disabled={phase === 'idle'}>
-            リセット
+      <section class="swt-details" aria-label="タイマーの設定">
+        <div class="swt-heading">
+          <h2>時間を設定</h2>
+          <Button
+            size="small"
+            variant="quiet"
+            onClick={() => setDuration(0)}
+            disabled={!current.duration}
+          >
+            クリア
           </Button>
         </div>
-        <label class="swt-sound">
-          <input
-            type="checkbox"
-            checked={sound.value}
-            onChange={(event) => {
-              sound.value = event.currentTarget.checked;
-              if (!sound.value) alarm.stop();
-            }}
+        <fieldset class="swt-duration">
+          <legend class="tb-sr">タイマーの時間</legend>
+          <DurationInput
+            label="時間"
+            value={hours}
+            max={99}
+            onValue={(value) => setDuration(joinDuration(value, minutes, seconds))}
           />
-          時間になったら音を鳴らす
-        </label>
-        <p class="swt-hint">
-          <kbd>Space</kbd> スタート・一時停止{'　'}
-          <kbd>Esc</kbd> 音を止める
-        </p>
+          <DurationInput
+            label="分"
+            value={minutes}
+            max={59}
+            onValue={(value) => setDuration(joinDuration(hours, value, seconds))}
+          />
+          <DurationInput
+            label="秒"
+            value={seconds}
+            max={59}
+            onValue={(value) => setDuration(joinDuration(hours, minutes, value))}
+          />
+        </fieldset>
+        <div class="swt-presets" role="group" aria-label="よく使う時間">
+          {PRESETS.map((preset) => (
+            <Button
+              key={preset}
+              aria-pressed={current.duration === preset * 60_000}
+              onClick={() => setDuration(preset * 60_000)}
+            >
+              {preset}分
+            </Button>
+          ))}
+        </div>
       </section>
+    );
+  }
+
+  function Controls() {
+    const timer = mode.value === 'timer';
+    const phase = displayPhase.value;
+    const running = phase === 'running';
+    const ringing = phase === 'ringing';
+    const action = ACTIONS[phase];
+    return (
+      <div class="swt-actions">
+        <div class="swt-controls">
+          <Button
+            variant={ringing ? 'primary-danger' : 'primary'}
+            icon={ringing ? 'bell-off' : running ? 'pause' : 'play'}
+            size="large"
+            onClick={timer ? toggleTimer : toggleWatch}
+            disabled={timer && phase === 'idle' && !countdown.value.duration}
+          >
+            {action}
+          </Button>
+          {phase === 'paused' || (timer && running) ? (
+            <Button
+              key="reset"
+              size="large"
+              icon="rotate-ccw"
+              onClick={timer ? resetTimer : resetWatch}
+            >
+              リセット
+            </Button>
+          ) : !timer ? (
+            <Button key="lap" size="large" icon="flag" onClick={lap} disabled={!running}>
+              ラップ
+            </Button>
+          ) : null}
+        </div>
+        <p class="swt-hint">
+          <kbd>Space</kbd> {action}
+          {ringing && (
+            <>
+              <kbd>Esc</kbd> 止める
+            </>
+          )}
+          {!timer && phase !== 'paused' && (
+            <>
+              <kbd>L</kbd> ラップ
+            </>
+          )}
+        </p>
+      </div>
     );
   }
 
@@ -446,6 +560,11 @@ function create() {
 
   function View({ active: visible }: { active: boolean }) {
     active = visible;
+    usePageInput(visible, 'keydown', onKeyDown, 'window');
+    useEffect(() => {
+      document.addEventListener('visibilitychange', tick);
+      return () => document.removeEventListener('visibilitychange', tick);
+    }, []);
     useEffect(() => {
       tick();
     }, [visible]);
@@ -457,26 +576,51 @@ function create() {
       }
     }, [visible, mode.value]);
     const options: { value: Mode; label: JSX.Element }[] = [
-      { value: 'stopwatch', label: <>ストップウォッチ{live(watchRunning.value)}</> },
       {
         value: 'timer',
         label: (
-          <>タイマー{live(timerPhase.value === 'running' || timerPhase.value === 'ringing')}</>
+          <>
+            <Icon name="hourglass" />
+            タイマー{live(timerPhase.value === 'running' || timerPhase.value === 'ringing')}
+          </>
+        ),
+      },
+      {
+        value: 'stopwatch',
+        label: (
+          <>
+            <Icon name="timer" />
+            ストップウォッチ{live(watchRunning.value)}
+          </>
         ),
       },
     ];
     return (
       <ToolFrame>
-        <div class="swt">
-          <Segmented
-            label="計り方"
-            value={mode.value}
-            options={options}
-            onChange={(value) => {
-              mode.value = value;
+        <div class="swt tb-scroll">
+          <section
+            class="swt-panel"
+            data-mode={mode.value}
+            onClickCapture={(event) => {
+              // マウスで時間などを選んだ直後も Space・L を使えるようにする。
+              // キーボードで押した場合は、引き続きボタンを操作できるようフォーカスを保つ。
+              if (event.detail && event.target instanceof Element)
+                event.target.closest('button')?.blur();
             }}
-          />
-          {mode.value === 'stopwatch' ? <StopwatchPanel /> : <TimerPanel />}
+            aria-label={mode.value === 'timer' ? 'タイマー' : 'ストップウォッチ'}
+          >
+            <Segmented
+              label="計り方"
+              value={mode.value}
+              options={options}
+              onChange={(value) => {
+                mode.value = value;
+              }}
+            />
+            <Dial />
+            {mode.value === 'timer' ? <TimerDetails /> : <Laps />}
+            <Controls />
+          </section>
         </div>
       </ToolFrame>
     );
@@ -488,7 +632,7 @@ function create() {
 export const stopwatchTimer: ToolDefinition = {
   id: 'stopwatch-timer',
   name: 'タイマー',
-  description: 'ラップ付きのストップウォッチと、時間になると音で知らせるタイマー',
+  description: 'ストップウォッチとアラーム付きタイマー',
   icon,
   intents: [],
   create,

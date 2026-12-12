@@ -40,7 +40,7 @@
   font-size: 13px;
 }
 .ic-current .tb-icon {
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 .ic-current-name {
   overflow: hidden;
@@ -132,7 +132,7 @@
   inset: -3px 4px auto;
   height: 2px;
   border-radius: 2px;
-  background: var(--tb-gold);
+  background: var(--tb-accent);
 }
 .ic-rail-thumb {
   display: grid;
@@ -154,8 +154,8 @@
   background: var(--tb-tint);
 }
 .ic-rail-thumb[aria-current='true'] {
-  border-color: color-mix(in srgb, var(--tb-gold) 55%, var(--tb-line));
-  background: var(--tb-gold-tint);
+  border-color: color-mix(in srgb, var(--tb-accent) 55%, var(--tb-line));
+  background: var(--tb-accent-tint);
   color: var(--tb-ink);
 }
 .ic-rail-image {
@@ -262,7 +262,7 @@
   height: 15px;
 }
 .ic-rail-add:hover {
-  border-color: var(--tb-gold);
+  border-color: var(--tb-accent);
   background: var(--tb-surface);
   color: var(--tb-ink);
 }
@@ -456,7 +456,7 @@
   box-shadow:
     inset 0 0 0 1px rgb(0 0 0 / 0.2),
     0 0 0 2px var(--tb-surface),
-    0 0 0 3.5px var(--tb-gold);
+    0 0 0 3.5px var(--tb-accent);
 }
 .ic-size {
   --tb-control-height: 30px;

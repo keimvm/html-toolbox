@@ -1,164 +1,397 @@
-/* タイマーの画面配置。配色・部品は ui/theme.css の --tb-* とクラスを使う。 */
-/* 計り方の切り替えの下に、大きな数字と操作を中央に縦に並べる。ラップの一覧だけが枠の中でスクロールする。 */
+/* 計り方を変えても文字盤と操作の位置を揃える。狭い画面では文字盤を切り替えの下へ。 */
 .swt {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 640px;
   height: 100%;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 24px 18px 30px;
+  overflow: auto;
+  padding: 38px 24px 52px;
+  font-variant-numeric: tabular-nums;
 }
 .swt-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+  --swt-gap: clamp(32px, 7vw, 108px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(336px, 1fr);
+  grid-template-rows: auto clamp(216px, 29vh, 270px) auto;
+  align-content: center;
   align-items: center;
-  gap: 16px;
+  gap: clamp(24px, 4.5vh, 40px) var(--swt-gap);
   width: 100%;
-  min-height: 0;
+  max-width: calc(872px + var(--swt-gap));
+  margin: auto;
 }
-
-/* 動いている計り方の印。 */
+.swt .tb-segmented {
+  display: grid;
+  grid-template-columns: 0.88fr 1.12fr;
+  padding: 4px;
+  background: light-dark(var(--tb-tint), var(--tb-subtle));
+}
+.swt .tb-segmented > label {
+  min-height: 42px;
+  justify-content: center;
+  padding-inline: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.swt .tb-segmented > label:has(input:checked) {
+  background: light-dark(var(--tb-raised), var(--tb-accent-tint));
+  color: var(--tb-accent-ink);
+}
+.swt .tb-segmented .tb-icon {
+  width: 20px;
+  height: 20px;
+}
 .swt-live {
+  position: absolute;
+  right: 7px;
+  top: 7px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--tb-gold);
 }
 
-.swt-digits {
-  margin-top: 8px;
-  color: var(--tb-ink);
-  font: 300 clamp(52px, 15vw, 112px) / 1.1 var(--tb-font);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+/* 外周は時刻から求めた割合。内側に60本の目盛りを置く。 */
+.swt-dial {
+  --swt-color: var(--tb-accent);
+  grid-area: 1 / 1 / 4 / 2;
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  container-type: inline-size;
+  width: min(100%, max(380px, 63vh));
+  aspect-ratio: 1;
+  border: 1px solid var(--tb-line);
+  border-radius: 50%;
+  background: var(--tb-surface);
+  box-shadow: var(--tb-elevation);
 }
-.swt-digits[data-ringing] {
+.swt-dial[data-phase='paused'] {
+  --swt-color: var(--tb-gold);
+}
+.swt-dial[data-phase='ringing'] {
+  --swt-color: var(--tb-danger);
+}
+.swt-scale {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.swt-track,
+.swt-arc {
+  stroke: var(--tb-line);
+  stroke-width: 10;
+}
+.swt-arc {
+  stroke: var(--swt-color);
+}
+.swt-major {
+  stroke: var(--tb-muted);
+  stroke-width: 2.2;
+}
+.swt-minor {
+  stroke: var(--tb-line-strong);
+  stroke-width: 1.5;
+}
+.swt-hand {
+  fill: var(--swt-color);
+  stroke: var(--tb-surface);
+  stroke-width: 3;
+}
+.swt-caption,
+.swt-ring {
+  position: absolute;
+  top: 28%;
+  transform: translateY(-50%);
+  color: var(--tb-muted);
+  font-size: clamp(14px, 3.7cqw, 18px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.swt-dial[data-phase='paused'] .swt-caption,
+.swt-ring {
+  color: var(--swt-color);
+}
+.swt-ring {
+  font-size: 5.5cqw;
+}
+.swt-digits {
+  font: 550 23.5cqw/1 var(--tb-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  padding-right: 0.025em;
+}
+.swt-digits[data-long] {
+  font-size: 15cqw;
+}
+.swt-panel[data-mode='stopwatch'] .swt-digits {
+  font-size: 18cqw;
+}
+.swt-panel[data-mode='stopwatch'] .swt-digits[data-long] {
+  font-size: 12cqw;
+}
+.swt-fraction {
+  font-size: 0.63em;
+  letter-spacing: -0.02em;
+  color: var(--swt-color);
+}
+.swt-dial[data-phase='ringing'] .swt-digits {
   color: var(--tb-danger);
-  animation: swt-blink 1s steps(2, jump-none) infinite;
+  animation: swt-blink 1s ease-in-out infinite;
 }
 @keyframes swt-blink {
   50% {
-    opacity: 0.35;
+    opacity: 0.45;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .swt-digits[data-ringing] {
+  .swt-arc,
+  .swt-hand {
+    display: none;
+  }
+  .swt-track {
+    stroke: var(--swt-color);
+  }
+  .swt-dial[data-phase='ringing'] .swt-digits {
     animation: none;
   }
 }
-.swt-ring {
-  margin: 0;
-  color: var(--tb-danger);
-  font: 600 20px/1.4 var(--tb-font-display);
-}
-.swt-of {
-  margin: 0;
-  color: var(--tb-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.swt-controls {
+.swt-sound,
+.swt-count {
+  position: absolute;
+  top: 72%;
+  translate: 0 -50%;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(13px, 3.2cqw, 15px);
+  font-weight: 500;
+  border-radius: 999px;
 }
-.swt-controls .tb-button {
-  min-width: 112px;
-  justify-content: center;
+.swt-sound[aria-pressed='false'],
+.swt-count {
+  color: var(--tb-muted);
+}
+.swt-sound[aria-pressed='false'] {
+  border-color: var(--tb-line);
+}
+.swt-sound[aria-pressed='true'] {
+  border-color: transparent;
+}
+.swt-sound[aria-pressed='true']:hover {
+  border-color: var(--tb-accent);
 }
 
-.swt-setting {
+/* 時間の指定・計測中の情報・ラップの一覧が同じ場所を使う。 */
+.swt-details {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+  justify-content: center;
 }
-.swt-duration {
+.swt-heading,
+.swt-times > div {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.swt-heading {
+  min-height: 30px;
+}
+.swt-heading h2 {
+  font: 650 16px/1.4 var(--tb-font-display);
+}
+.swt-heading .tb-button {
+  color: var(--tb-accent-ink);
+  padding-inline: 6px;
+}
+.swt-duration,
+.swt-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .swt-unit {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--tb-muted);
+  position: relative;
 }
 .swt-unit .tb-input {
-  width: 4.5em;
+  width: 100%;
+  padding: 8px 42% 8px 4px;
+  font: 550 28px/1.45 var(--tb-font);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: center;
+  border-radius: 12px;
 }
-.swt-presets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
+.swt-unit input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.swt-unit span {
+  position: absolute;
+  top: 50%;
+  translate: 0 -45%;
+  left: 56%;
+  font-size: 14px;
+  color: var(--tb-muted);
+}
+.swt-presets .tb-button {
+  min-height: 42px;
+  font-size: 15px;
+}
+.swt-times > div {
+  gap: 8px;
+  padding-block: 18px;
+}
+.swt-times > div + div {
+  border-top: 1px solid var(--tb-line);
+}
+.swt-times dt {
+  color: var(--tb-muted);
+}
+.swt-times dd {
+  font-size: clamp(20px, 2.1vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-.swt-sound {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--tb-muted);
-  font-size: 14px;
+.swt-controls {
+  display: flex;
+  gap: 12px;
 }
-.swt-sound input {
-  accent-color: var(--tb-accent);
+.swt-controls .tb-button {
+  min-height: 58px;
+  padding-inline: 16px;
+  font-size: 16px;
+  border-radius: 14px;
+  flex: 1;
+}
+.swt-controls .tb-primary {
+  flex: 1.6;
+  font-size: 18px;
+}
+.swt-controls .tb-primary:not(.tb-danger) {
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--tb-accent) 17%, transparent);
+}
+.swt-controls .tb-icon {
+  width: 20px;
+  height: 20px;
 }
 .swt-hint {
-  margin: 0;
+  margin-top: 14px;
+  text-align: center;
   color: var(--tb-faint);
   font-size: 13px;
 }
+.swt-hint kbd:not(:first-child) {
+  margin-left: 10px;
+}
 
+.swt-empty,
 .swt-laps-frame {
-  width: 100%;
-  max-width: 440px;
+  flex: 1;
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--tb-line);
   border-radius: var(--tb-radius-large);
   background: var(--tb-surface);
 }
+.swt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--tb-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.swt-empty .tb-icon {
+  width: 30px;
+  height: 30px;
+  color: var(--tb-accent);
+}
 .swt-laps {
   width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
+  border-spacing: 0;
+  font-size: 15px;
+  text-align: right;
+}
+.swt-laps th,
+.swt-laps td {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--tb-line);
 }
 .swt-laps th {
   position: sticky;
   top: 0;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--tb-line);
-  background: var(--tb-surface);
+  background: var(--tb-subtle);
   color: var(--tb-muted);
   font-size: 12px;
   font-weight: 600;
-  text-align: right;
-}
-.swt-laps td {
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--tb-line);
-  text-align: right;
 }
 .swt-laps th:first-child,
 .swt-laps td:first-child {
   text-align: left;
 }
-.swt-laps tr:last-child td {
+.swt-laps tbody tr:last-child td {
   border-bottom: 0;
 }
-.swt-lap-current td {
-  color: var(--tb-muted);
+.swt-lap-current {
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .swt {
+    padding: 12px 16px 22px;
+  }
+  .swt-panel {
+    max-width: 388px;
+    grid-template-columns: 100%;
+    grid-template-rows: auto;
+    gap: clamp(10px, 8vh - 44px, 18px);
+  }
+  .swt-dial {
+    grid-area: 2 / 1;
+    width: min(100%, clamp(222px, 70vh - 245px, 350px));
+  }
+  .swt-sound {
+    min-height: 32px;
+    padding: 5px 9px;
+  }
+  .swt .tb-segmented > label {
+    font-size: 14px;
+    min-height: 36px;
+  }
+  .swt-details {
+    gap: 8px;
+    height: 184px;
+  }
+  .swt-unit .tb-input {
+    padding-block: 6px;
+    font-size: 24px;
+  }
+  .swt-presets .tb-button {
+    min-height: 38px;
+  }
+  .swt-controls .tb-button {
+    min-height: 52px;
+  }
+  .swt-hint {
+    margin-top: 10px;
+  }
+  .swt-laps th,
+  .swt-laps td {
+    padding-inline: 8px;
+  }
 }

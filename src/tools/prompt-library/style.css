@@ -82,7 +82,7 @@
 .pl-filter-label .tb-icon {
   width: 15px;
   height: 15px;
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 .pl-tags,
 .pl-tag-choices {
@@ -256,8 +256,8 @@
   border-color: var(--tb-line-strong);
 }
 .pl-card-tag[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--tb-gold) 60%, var(--tb-line));
-  background: var(--tb-gold-tint);
+  border-color: color-mix(in srgb, var(--tb-accent) 60%, var(--tb-line));
+  background: var(--tb-accent-tint);
 }
 .pl-card-actions {
   display: flex;
@@ -282,7 +282,7 @@
   margin: 18px 0 10px;
   padding: 10px 14px;
   border-radius: var(--tb-radius);
-  background: var(--tb-gold-tint);
+  background: var(--tb-accent-tint);
 }
 .pl-arrange-note {
   flex: 1 1 320px;
@@ -319,14 +319,14 @@
 .pl-row[data-hidden] .pl-row-text {
   opacity: 0.5;
 }
-/* ドラッグ中は、落とす位置（行の上か下）に真鍮色の線を引く。 */
+/* ドラッグ中は、落とす位置（行の上か下）に主色の線を引く。 */
 .pl-row[data-drop]::after {
   content: '';
   position: absolute;
   inset-inline: 6px;
   height: 2px;
   border-radius: 1px;
-  background: var(--tb-gold);
+  background: var(--tb-accent);
 }
 .pl-row[data-drop='before']::after {
   top: -5px;

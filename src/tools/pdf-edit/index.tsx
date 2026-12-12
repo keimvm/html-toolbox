@@ -31,6 +31,7 @@ import {
 } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon, type IconName } from '../../ui/icons';
+import { usePageInput } from '../../ui/input';
 import { Editor, type EditorPage } from './editor';
 import {
   currentPreviewPage,
@@ -194,7 +195,6 @@ function create() {
   const scrollRequest = signal(0);
   let restoring = true;
   let recoveryRevision = 0;
-  let active = false;
   let inspectVersion = 0;
   const thumbnails = new Map<string, string>();
   const thumbnailJobs = new Map<string, Promise<string>>();
@@ -642,10 +642,8 @@ function create() {
 
   // ── キーボード ──
 
-  document.addEventListener('keydown', (event) => {
-    if (!active || busy.value || document.querySelector('dialog[open]') || isEditable(event.target))
-      return;
-    if (!editor.pages.length) return;
+  function onKeyDown(event: KeyboardEvent) {
+    if (busy.value || isEditable(event.target) || !editor.pages.length) return;
     if (hasMod(event) && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       undo();
@@ -671,7 +669,7 @@ function create() {
           ?.focus({ preventScroll: true }),
       );
     }
-  });
+  }
 
   /** 前回の復元が済むまで、受け取った PDF を開かない（復元と重ならないように）。 */
   const restored = restoreSession();
@@ -1947,8 +1945,8 @@ function create() {
     );
   }
 
-  function View({ active: visible }: { active: boolean }) {
-    active = visible;
+  function View({ active }: { active: boolean }) {
+    usePageInput(active, 'keydown', onKeyDown);
     const count = pages().length;
     const zone = useDropZone<HTMLDivElement>({
       enabled: () => active && !busy.value && !document.querySelector('dialog[open]'),
@@ -2035,7 +2033,7 @@ function create() {
         <div class="pe" ref={zone}>
           {body}
         </div>
-        <SaveDialog open={visible} />
+        <SaveDialog open={active} />
       </ToolFrame>
     );
   }
@@ -2068,7 +2066,7 @@ function create() {
 export const pdfEdit: ToolDefinition = {
   id: 'pdf-edit',
   name: 'PDF編集',
-  description: 'ページの整理・結合、画像や文字の取り出し、不要な要素の削除',
+  description: 'ページの整理・結合や文字と画像の抽出',
   icon,
   intents: [
     {
