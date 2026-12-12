@@ -238,8 +238,9 @@
   position: relative;
   isolation: isolate;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 16px 22px;
   min-height: clamp(124px, 17vh, 166px);
   padding: 24px clamp(24px, 3.5vw, 48px);
   overflow: hidden;
@@ -250,20 +251,6 @@
     linear-gradient(115deg, #111933, #192678 50%, #2a39d5 76%, #201967);
   color: #dae4ff;
   font-size: 14px;
-}
-/* フォルダを選べるブラウザーでは、案内がフォルダを選ぶボタンになる。 */
-button.home-hint {
-  width: 100%;
-  border: 0;
-  text-align: left;
-  cursor: pointer;
-}
-button.home-hint:hover > .tb-icon {
-  background: #ffffff26;
-}
-button.home-hint:focus-visible {
-  outline-color: white;
-  outline-offset: 3px;
 }
 .home-waves {
   position: absolute;
@@ -291,6 +278,23 @@ button.home-hint:focus-visible {
   font-size: clamp(20px, 2vw, 24px);
   line-height: 1.45;
   letter-spacing: 0.02em;
+}
+.home-hint-text {
+  margin-right: auto;
+}
+.home-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color-scheme: light;
+  color: var(--tb-ink);
+}
+.home-inputs .tb-button {
+  font-weight: 600;
+  box-shadow: 0 2px 6px #10134540;
+}
+.home-inputs .tb-button:focus-visible {
+  outline-color: white;
 }
 .home-hint kbd {
   min-width: 22px;
@@ -484,6 +488,9 @@ button.home-hint:focus-visible {
   .home-hint {
     background: linear-gradient(110deg, #111938, #192877 65%, #4b49ea);
   }
+  .home-hint > .tb-icon {
+    display: none;
+  }
   .home-waves {
     width: 55%;
     mask-image: linear-gradient(to right, transparent, black 80%);
@@ -516,8 +523,8 @@ button.home-hint:focus-visible {
     padding: 24px 20px;
     font-size: 13px;
   }
-  .home-hint > .tb-icon {
-    display: none;
+  .home-inputs .tb-button {
+    font-size: 13px;
   }
   .home-hint strong {
     font-size: 19px;

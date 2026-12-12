@@ -1,9 +1,9 @@
 // ホーム。ツールのタイル（並べ替え・表示の切り替えができる）と版番号。
-// ファイル・フォルダを置くか貼り付けると、受け取れるツールを示して開く。
+// 選択・ドロップ・貼り付けで受け取ったものを対応するツールで開く。
 import { useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { canUseFolders, errorName, hasFiles } from '../lib/files';
+import { canUseFolders, errorName, hasFiles, pickFiles } from '../lib/files';
 import { isEditable, modKey } from '../lib/platform';
 import { Button, IconButton, toast } from '../ui/components';
 import { Icon } from '../ui/icons';
@@ -123,9 +123,12 @@ export function Home({ active }: { active: boolean }) {
     event.preventDefault();
   });
 
-  // 案内を押すとフォルダを選べる。選んだフォルダは、置いたときと同じく受け取れるツールへ渡す。
-  const pickable = !editing.value && canUseFolders();
-  async function pickFolder() {
+  async function selectFiles() {
+    const files = await pickFiles();
+    if (files.length) deliver({ kind: 'files', files });
+  }
+
+  async function selectFolder() {
     let folder: FileSystemDirectoryHandle;
     try {
       folder = await window.showDirectoryPicker!({ id: 'home' });
@@ -136,26 +139,6 @@ export function Home({ active }: { active: boolean }) {
     }
     deliver({ kind: 'folder', folder });
   }
-
-  // button の中にも置けるよう、p ではなく span にする。
-  const guide = (
-    <>
-      {waves}
-      <Icon name={editing.value ? 'grip' : 'download'} />
-      {editing.value ? (
-        <span>
-          <strong>ツールを並べ替える</strong>
-          ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
-        </span>
-      ) : (
-        <span>
-          <strong>ファイルやフォルダをドロップ</strong>
-          {pickable ? 'クリックでフォルダを選ぶか、' : 'または '}
-          <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
-        </span>
-      )}
-    </>
-  );
 
   const arranged = cards.arranged.value;
   const visible = arranged.order.filter((id) => editing.value || !arranged.hidden.has(id));
@@ -191,13 +174,33 @@ export function Home({ active }: { active: boolean }) {
           </div>
         </header>
 
-        {pickable ? (
-          <button type="button" class="home-hint" onClick={pickFolder}>
-            {guide}
-          </button>
-        ) : (
-          <div class="home-hint">{guide}</div>
-        )}
+        <div class="home-hint">
+          {waves}
+          <Icon name={editing.value ? 'grip' : 'download'} />
+          {editing.value ? (
+            <div>
+              <strong>ツールを並べ替える</strong>
+              ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
+            </div>
+          ) : (
+            <>
+              <div class="home-hint-text">
+                <strong>ファイルやフォルダをドロップ</strong>
+                <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
+              </div>
+              <div class="home-inputs">
+                <Button icon="file" onClick={selectFiles}>
+                  ファイルを選ぶ
+                </Button>
+                {canUseFolders() && (
+                  <Button icon="folder" onClick={selectFolder}>
+                    フォルダを選ぶ
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
 
         <div class="home-toolbar">
           <h2>ツール一覧</h2>
