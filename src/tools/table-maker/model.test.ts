@@ -15,6 +15,7 @@ import {
   moveCol,
   moveRow,
   replaceWithGrid,
+  resizeTable,
   setAlignment,
   setCell,
   setRangeAlignment,
@@ -33,6 +34,30 @@ test('初期表は 3行 × 3列・見出しあり・空で作成され、列ラ�
   expect(columnLabel(25)).toBe('Z');
   expect(columnLabel(26)).toBe('AA');
   expect(columnLabel(27)).toBe('AB');
+});
+
+test('サイズ変更は左上のデータ・揃え・見出し設定を保ち、枠外の入力だけを重複なく数える', () => {
+  const original: TableData = {
+    hasHeader: false,
+    alignments: ['center', 'right', 'left'],
+    rows: [
+      ['品名', '金額', ''],
+      ['りんご', '100', '備考'],
+    ],
+  };
+  const smaller = resizeTable(original, 1, 2);
+  expect(smaller.removed).toBe(3);
+  const larger = resizeTable(smaller.table, 2, 3);
+  expect(larger.removed).toBe(0);
+  expect(larger.table).toEqual({
+    hasHeader: false,
+    alignments: ['center', 'right', 'left'],
+    rows: [
+      ['品名', '金額', ''],
+      ['', '', ''],
+    ],
+  });
+  expect(original.rows[1]).toEqual(['りんご', '100', '備考']);
 });
 
 test('行・列の追加、削除、移動ができ、最後の1行・1列は削除されない', () => {

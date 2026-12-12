@@ -2,7 +2,7 @@
 // Excel・Markdown 表・CSV・TSV の貼り付けやファイル読み込みにも対応する。入力内容は保存しない。
 import { batch, computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyHtml, copyText } from '../../lib/clipboard';
@@ -11,6 +11,7 @@ import { hasMod, isEditable, modKey } from '../../lib/platform';
 import {
   Button,
   confirmAction,
+  Dialog,
   IconButton,
   Menu,
   MenuItem,
@@ -32,6 +33,8 @@ import {
   columnLabel,
   createEmptyTable,
   createSampleTable,
+  DEFAULT_COLS,
+  DEFAULT_ROWS,
   deleteCol,
   deleteRow,
   insertCol,
@@ -55,6 +58,7 @@ import {
   type TableData,
 } from './model';
 import { looksLikeTableText, parseTableInput, type ParsedTable } from './parse';
+import { SizeForm } from './SizeForm';
 import './style.css';
 
 const TABLE_FILE_ACCEPT = '.csv,.tsv,.md,.markdown,.txt,text/csv,text/tab-separated-values';
@@ -90,7 +94,8 @@ const singleSelection = (row: number, col: number): CellRange => ({
 });
 
 function create() {
-  const table = signal<TableData>(createEmptyTable());
+  const initialTable = createEmptyTable();
+  const table = signal<TableData>(initialTable);
   const selection = signal<CellRange>(singleSelection(0, 0));
   const history = emptyHistory();
   const historyTick = signal(0);
@@ -130,12 +135,8 @@ function create() {
     if (!editBaseline) return;
     const before = editBaseline;
     editBaseline = null;
-    if (!sameTable(before, table.value)) {
-      remember(history, before);
-      historyTick.value += 1;
-    } else {
-      historyTick.value += 1;
-    }
+    if (!sameTable(before, table.value)) remember(history, before);
+    historyTick.value += 1;
   }
 
   function mutateTable(
@@ -145,14 +146,16 @@ function create() {
     commitPendingEdit();
     const before = table.value;
     const next = updater(before);
+    const range = nextSelection && clampRange(next, nextSelection);
+    if (range) pendingFocus = isSingleCellRange(range) ? 'cell-end' : 'grid';
     if (sameTable(before, next)) {
-      if (nextSelection) selection.value = clampRange(next, nextSelection);
+      if (range) selection.value = range;
       return false;
     }
     remember(history, before);
     batch(() => {
       table.value = next;
-      selection.value = clampRange(next, nextSelection ?? selection.value);
+      selection.value = range ?? clampRange(next, selection.value);
       historyTick.value += 1;
     });
     return true;
@@ -161,6 +164,7 @@ function create() {
   function selectRange(next: CellRange, focusMode: 'cell-end' | 'cell' | 'grid' | null = null) {
     const clamped = clampRange(table.value, next);
     const current = selection.value;
+    pendingFocus = focusMode;
     if (
       clamped.start.row !== current.start.row ||
       clamped.start.col !== current.start.col ||
@@ -169,10 +173,8 @@ function create() {
     ) {
       commitPendingEdit();
       selection.value = clamped;
-    }
-    if (focusMode) {
-      pendingFocus = focusMode;
-      requestAnimationFrame(flushFocus);
+    } else {
+      flushFocus();
     }
   }
 
@@ -220,7 +222,6 @@ function create() {
           historyTick.value += 1;
         });
         pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-        requestAnimationFrame(flushFocus);
         return;
       }
       historyTick.value += 1;
@@ -233,7 +234,6 @@ function create() {
       historyTick.value += 1;
     });
     pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-    requestAnimationFrame(flushFocus);
   }
 
   function runRedo() {
@@ -246,53 +246,24 @@ function create() {
       historyTick.value += 1;
     });
     pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-    requestAnimationFrame(flushFocus);
   }
 
-  function addRowAt(at: number, moveFocus = false) {
-    commitPendingEdit();
+  function addRowAt(at: number, col = selection.value.start.col) {
     const result = insertRow(table.value, at);
     if (result.limited) {
       toast(`行数は最大 ${MAX_ROWS} 行までです。`, { tone: 'error' });
       return;
     }
-    remember(history, table.value);
-    const col = selection.value.start.col;
-    batch(() => {
-      table.value = result.table;
-      selection.value = singleSelection(
-        result.insertedAt,
-        Math.min(col, result.table.alignments.length - 1),
-      );
-      historyTick.value += 1;
-    });
-    if (moveFocus) {
-      pendingFocus = 'cell-end';
-      requestAnimationFrame(flushFocus);
-    }
+    mutateTable(() => result.table, singleSelection(result.insertedAt, col));
   }
 
-  function addColAt(at: number, moveFocus = false) {
-    commitPendingEdit();
+  function addColAt(at: number) {
     const result = insertCol(table.value, at);
     if (result.limited) {
       toast(`列数は最大 ${MAX_COLS} 列までです。`, { tone: 'error' });
       return;
     }
-    remember(history, table.value);
-    const row = selection.value.start.row;
-    batch(() => {
-      table.value = result.table;
-      selection.value = singleSelection(
-        Math.min(row, result.table.rows.length - 1),
-        result.insertedAt,
-      );
-      historyTick.value += 1;
-    });
-    if (moveFocus) {
-      pendingFocus = 'cell-end';
-      requestAnimationFrame(flushFocus);
-    }
+    mutateTable(() => result.table, singleSelection(selection.value.start.row, result.insertedAt));
   }
 
   function removeSelectedRow() {
@@ -410,7 +381,7 @@ function create() {
   }
 
   function clearAll() {
-    const changed = mutateTable(() => createEmptyTable(), singleSelection(0, 0));
+    const changed = mutateTable(() => initialTable, singleSelection(0, 0));
     if (changed) {
       toast('表をクリアしました。', { action: { label: '元に戻す', run: runUndo } });
     }
@@ -585,18 +556,7 @@ function create() {
       selectCell({ row: row + 1, col: 0 });
     } else if (rowCount < MAX_ROWS) {
       // 最終セルで Tab を押したら新しい行を追加し、先頭セルへ移る。
-      commitPendingEdit();
-      const result = insertRow(current, rowCount);
-      if (!result.limited) {
-        remember(history, current);
-        batch(() => {
-          table.value = result.table;
-          selection.value = singleSelection(result.insertedAt, 0);
-          historyTick.value += 1;
-        });
-        pendingFocus = 'cell-end';
-        requestAnimationFrame(flushFocus);
-      }
+      addRowAt(rowCount, 0);
     }
   }
 
@@ -611,7 +571,6 @@ function create() {
     event.preventDefault();
     applyImportedTable(parsed, 'paste');
     pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-    requestAnimationFrame(flushFocus);
   }
 
   function handleCellKeyDown(
@@ -679,8 +638,7 @@ function create() {
     if (event.key === 'Escape') {
       event.preventDefault();
       commitPendingEdit();
-      pendingFocus = 'grid';
-      requestAnimationFrame(flushFocus);
+      gridElement?.focus();
       return;
     }
 
@@ -742,7 +700,7 @@ function create() {
   }
 
   function handleGridKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
-    if (event.isComposing || event.keyCode === 229 || isEditable(event.target)) return;
+    if (event.isComposing || event.keyCode === 229 || event.target !== event.currentTarget) return;
     const mod = hasMod(event);
     const current = table.value;
     const sel = selection.value;
@@ -851,6 +809,7 @@ function create() {
   }
 
   function View({ active }: { active: boolean }) {
+    const [sizing, setSizing] = useState(false);
     usePageInput(active, 'keydown', onKeyDown);
     usePageInput(active, 'paste', onPaste);
     useLayoutEffect(() => {
@@ -878,252 +837,263 @@ function create() {
     const rowCount = current.rows.length;
     const colCount = current.alignments.length;
     const empty = isTableEmpty(current);
-    const activeAlign = current.alignments[sel.start.col] ?? 'left';
+    const initialSize = rowCount === DEFAULT_ROWS && colCount === DEFAULT_COLS;
+    const selectedAlignments = current.alignments.slice(norm.left, norm.right + 1);
+    const selectedColumns =
+      norm.left === norm.right
+        ? columnLabel(norm.left)
+        : `${columnLabel(norm.left)}〜${columnLabel(norm.right)}`;
+    const firstCell = `${columnLabel(norm.left)}${norm.top + 1}`;
+    const address = single
+      ? firstCell
+      : `${firstCell}:${columnLabel(norm.right)}${norm.bottom + 1}`;
     const reordering = dragReorder.value;
 
     const selectedRowCount = norm.bottom - norm.top + 1;
     const selectedColCount = norm.right - norm.left + 1;
 
-    useEffect(() => {
-      if (active && pendingFocus) flushFocus();
+    // 入力直後の Tab でも、移動元が外れて移動先の ref が付いた時点でフォーカスする。
+    useLayoutEffect(() => {
+      if (!active) {
+        pendingFocus = null;
+        setSizing(false);
+      } else {
+        flushFocus();
+      }
     }, [active, sel, current]);
+
+    const center = (
+      <div class="tm-history" role="group" aria-label="履歴">
+        <IconButton
+          icon="undo"
+          label={`元に戻す（${modKey}+Z）`}
+          disabled={!canUndo.value}
+          onClick={runUndo}
+        />
+        <IconButton
+          icon="redo"
+          label={`やり直す（${modKey}+Shift+Z）`}
+          disabled={!canRedo.value}
+          onClick={runRedo}
+        />
+      </div>
+    );
 
     const actions = (
       <>
         <Button
-          variant="primary"
-          icon="copy"
-          onClick={() => void copyAsMarkdown()}
-          title={`Markdown 形式で表をコピー（${modKey}+Shift+M）`}
+          variant="quiet"
+          icon="folder-open"
+          onClick={() => void pickTableFile()}
+          title="ファイルから読み込む（CSV・TSV・Markdown・テキスト）"
         >
-          <span>
-            Markdown<span class="tm-copy-suffix"> コピー</span>
-          </span>
+          ファイルを開く
         </Button>
+        <span class="tm-tool-sep" aria-hidden="true" />
         <Button
-          variant="secondary"
           icon="table"
           class="tm-excel-btn"
+          aria-label="Excel 形式で表全体をコピー"
           onClick={() => void copyAsExcel()}
           title={`Excel・スプレッドシートへ貼れる形式でコピー（${modKey}+Shift+E）`}
         >
-          <span>
-            Excel<span class="tm-copy-suffix"> コピー</span>
-          </span>
+          Excel コピー
         </Button>
-        <Menu label="表の操作" icon="more">
-          <MenuItem icon="folder-open" onClick={() => void pickTableFile()}>
-            ファイルから読み込む…
-          </MenuItem>
-          <MenuItem icon="sparkle" onClick={loadSample}>
-            サンプルを入れる
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem icon="trash" disabled={empty} class="tm-danger-item" onClick={clearAll}>
-            すべてクリア
-          </MenuItem>
-        </Menu>
+        <Button
+          variant="primary"
+          icon="copy"
+          aria-label="Markdown 形式で表全体をコピー"
+          onClick={() => void copyAsMarkdown()}
+          title={`Markdown 形式で表をコピー（${modKey}+Shift+M）`}
+        >
+          Markdown コピー
+        </Button>
       </>
     );
 
-    const center = (
-      <span class="tm-size-indicator" aria-live="polite">
-        <span>
-          {rowCount}行 × {colCount}列
-        </span>
-        {!single && (
-          <span class="tm-selection-badge">
-            選択 {selectedRowCount}×{selectedColCount}
-          </span>
-        )}
-      </span>
-    );
-
     return (
-      <ToolFrame actions={actions} center={center}>
+      <ToolFrame actions={actions} center={center} class="tm-frame">
         <div
           class="tm"
           ref={(el) => {
             rootElement = el;
           }}
         >
-          <div class="tm-toolbar" role="toolbar" aria-label="表の編集操作">
-            <div class="tm-tool-group" role="group" aria-label="履歴">
-              <IconButton
-                icon="undo"
-                size="small"
-                label={`元に戻す（${modKey}+Z）`}
-                disabled={!canUndo.value}
-                onClick={runUndo}
-              />
-              <IconButton
-                icon="redo"
-                size="small"
-                label={`やり直す（${modKey}+Shift+Z）`}
-                disabled={!canRedo.value}
-                onClick={runRedo}
-              />
-            </div>
-
-            <span class="tm-tool-sep" aria-hidden="true" />
-
-            <div class="tm-tool-group" role="group" aria-label="行・列の操作">
-              <Menu
-                label="行の操作"
-                icon="rows"
-                text="行"
-                buttonClass="tb-small"
-                placement="bottom-start"
-              >
-                <MenuItem
-                  icon="plus"
-                  disabled={rowCount >= MAX_ROWS}
-                  onClick={() => addRowAt(norm.top)}
-                >
-                  上に行を追加
-                </MenuItem>
-                <MenuItem
-                  icon="plus"
-                  disabled={rowCount >= MAX_ROWS}
-                  onClick={() => addRowAt(norm.bottom + 1)}
-                >
-                  下に行を追加
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon="arrow-up"
-                  note="Alt+↑"
-                  disabled={sel.start.row === 0}
-                  onClick={() => shiftSelectedRow(-1)}
-                >
-                  上へ移動
-                </MenuItem>
-                <MenuItem
-                  icon="arrow-down"
-                  note="Alt+↓"
-                  disabled={sel.start.row >= rowCount - 1}
-                  onClick={() => shiftSelectedRow(1)}
-                >
-                  下へ移動
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon="trash"
-                  class="tm-danger-item"
-                  disabled={rowCount <= 1}
-                  onClick={removeSelectedRow}
-                >
-                  行を削除
-                </MenuItem>
-              </Menu>
-              <Menu
-                label="列の操作"
-                icon="columns"
-                text="列"
-                buttonClass="tb-small"
-                placement="bottom-start"
-              >
-                <MenuItem
-                  icon="plus"
-                  disabled={colCount >= MAX_COLS}
-                  onClick={() => addColAt(norm.left)}
-                >
-                  左に列を追加
-                </MenuItem>
-                <MenuItem
-                  icon="plus"
-                  disabled={colCount >= MAX_COLS}
-                  onClick={() => addColAt(norm.right + 1)}
-                >
-                  右に列を追加
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon="arrow-left"
-                  note="Alt+←"
-                  disabled={sel.start.col === 0}
-                  onClick={() => shiftSelectedCol(-1)}
-                >
-                  左へ移動
-                </MenuItem>
-                <MenuItem
-                  icon="arrow-right"
-                  note="Alt+→"
-                  disabled={sel.start.col >= colCount - 1}
-                  onClick={() => shiftSelectedCol(1)}
-                >
-                  右へ移動
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon="trash"
-                  class="tm-danger-item"
-                  disabled={colCount <= 1}
-                  onClick={removeSelectedCol}
-                >
-                  列を削除
-                </MenuItem>
-              </Menu>
-            </div>
-
-            <span class="tm-tool-sep" aria-hidden="true" />
-
-            <div class="tm-tool-group" role="group" aria-label="列の揃え">
-              {ALIGN_OPTIONS.map((option) => (
-                <IconButton
-                  key={option.value}
-                  icon={option.icon}
-                  size="small"
-                  label={`${columnLabel(sel.start.col)}列を${option.label}にする`}
-                  aria-pressed={activeAlign === option.value}
-                  onClick={() => applyAlignment(option.value)}
-                />
-              ))}
-            </div>
-
-            <span class="tm-tool-sep" aria-hidden="true" />
-
-            <div class="tm-tool-group" role="group" aria-label="表の設定">
+          <section class="tm-sheet" aria-label="表の編集領域" style={{ '--tm-cols': colCount }}>
+            <div class="tm-toolbar" role="toolbar" aria-label="表の編集操作">
               <Button
+                class="tm-size-indicator"
+                size="small"
+                icon="table"
+                title="表のサイズを変更"
+                aria-haspopup="dialog"
+                onClick={() => setSizing(true)}
+              >
+                {rowCount}行 × {colCount}列
+                <Icon name="chevron-down" class="tb-menu-caret" />
+              </Button>
+              <span class="tm-tool-sep" aria-hidden="true" />
+              <div class="tm-tool-group" role="group" aria-label="行・列の操作">
+                <Menu
+                  label="行の操作"
+                  icon="rows"
+                  text="行"
+                  buttonClass="tb-small"
+                  placement="bottom-start"
+                >
+                  <MenuItem
+                    icon="plus"
+                    disabled={rowCount >= MAX_ROWS}
+                    onClick={() => addRowAt(norm.top)}
+                  >
+                    上に行を追加
+                  </MenuItem>
+                  <MenuItem
+                    icon="plus"
+                    disabled={rowCount >= MAX_ROWS}
+                    onClick={() => addRowAt(norm.bottom + 1)}
+                  >
+                    下に行を追加
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon="arrow-up"
+                    note="Alt+↑"
+                    disabled={sel.start.row === 0}
+                    onClick={() => shiftSelectedRow(-1)}
+                  >
+                    上へ移動
+                  </MenuItem>
+                  <MenuItem
+                    icon="arrow-down"
+                    note="Alt+↓"
+                    disabled={sel.start.row >= rowCount - 1}
+                    onClick={() => shiftSelectedRow(1)}
+                  >
+                    下へ移動
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon="trash"
+                    class="tm-danger-item"
+                    disabled={rowCount <= 1}
+                    onClick={removeSelectedRow}
+                  >
+                    行を削除
+                  </MenuItem>
+                </Menu>
+                <Menu
+                  label="列の操作"
+                  icon="columns"
+                  text="列"
+                  buttonClass="tb-small"
+                  placement="bottom-start"
+                >
+                  <MenuItem
+                    icon="plus"
+                    disabled={colCount >= MAX_COLS}
+                    onClick={() => addColAt(norm.left)}
+                  >
+                    左に列を追加
+                  </MenuItem>
+                  <MenuItem
+                    icon="plus"
+                    disabled={colCount >= MAX_COLS}
+                    onClick={() => addColAt(norm.right + 1)}
+                  >
+                    右に列を追加
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon="arrow-left"
+                    note="Alt+←"
+                    disabled={sel.start.col === 0}
+                    onClick={() => shiftSelectedCol(-1)}
+                  >
+                    左へ移動
+                  </MenuItem>
+                  <MenuItem
+                    icon="arrow-right"
+                    note="Alt+→"
+                    disabled={sel.start.col >= colCount - 1}
+                    onClick={() => shiftSelectedCol(1)}
+                  >
+                    右へ移動
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon="trash"
+                    class="tm-danger-item"
+                    disabled={colCount <= 1}
+                    onClick={removeSelectedCol}
+                  >
+                    列を削除
+                  </MenuItem>
+                </Menu>
+                <Button
+                  size="small"
+                  variant="quiet"
+                  icon="transpose"
+                  onClick={transpose}
+                  title="行と列を入れ替える（転置）"
+                >
+                  転置
+                </Button>
+              </div>
+              <span class="tm-tool-sep" aria-hidden="true" />
+              <div class="tm-tool-group tm-alignment" role="group" aria-label="列の揃え">
+                {ALIGN_OPTIONS.map((option) => (
+                  <IconButton
+                    key={option.value}
+                    icon={option.icon}
+                    size="small"
+                    label={`${selectedColumns}列を${option.label}にする`}
+                    aria-pressed={selectedAlignments.every((align) => align === option.value)}
+                    onClick={() => applyAlignment(option.value)}
+                  />
+                ))}
+              </div>
+              <Button
+                class="tm-heading"
                 size="small"
                 variant="quiet"
                 aria-pressed={current.hasHeader}
                 onClick={toggleHeaderRow}
                 title="1行目を見出し行として扱う（Markdown のヘッダー・Excel の見出しに反映）"
               >
+                <span class="tm-switch" aria-hidden="true" />
                 1行目を見出し
               </Button>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="transpose"
-                onClick={transpose}
-                title="行と列を入れ替える（転置）"
-              >
-                転置
-              </Button>
+              <span class="tm-tool-sep" aria-hidden="true" />
+              <Menu label="表の操作" icon="more" buttonClass="tb-small">
+                <MenuItem icon="sparkle" onClick={loadSample}>
+                  サンプルを入れる
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon="trash"
+                  disabled={sameTable(current, initialTable)}
+                  class="tm-danger-item"
+                  onClick={clearAll}
+                >
+                  すべてクリア
+                </MenuItem>
+              </Menu>
             </div>
-
-            <div class="tm-tool-spacer" />
-
-            <ShortcutHelp />
-          </div>
-
-          <section class="tm-sheet" aria-label="表の編集領域">
-            <div
-              class="tm-grid-scroll tb-scroll"
-              tabIndex={0}
-              ref={(el) => {
-                gridElement = el;
-              }}
-              onKeyDown={handleGridKeyDown}
-            >
-              <div class="tm-grid-inner">
+            <div class="tm-grid-inner">
+              <div
+                class="tm-grid-scroll tb-scroll"
+                tabIndex={0}
+                ref={(el) => {
+                  gridElement = el;
+                }}
+                onKeyDown={handleGridKeyDown}
+              >
                 <table
                   class="tm-table"
                   role="grid"
-                  aria-rowcount={rowCount}
-                  aria-colcount={colCount}
+                  aria-label="編集中の表"
+                  aria-multiselectable="true"
                 >
                   <thead>
                     <tr>
@@ -1142,7 +1112,9 @@ function create() {
                               'grid',
                             )
                           }
-                        />
+                        >
+                          <Icon name="fit" />
+                        </button>
                       </th>
                       {current.alignments.map((align, col) => {
                         const inSelectedCol = col >= norm.left && col <= norm.right;
@@ -1209,7 +1181,7 @@ function create() {
                             }}
                           >
                             <span class="tm-col-head-inner">
-                              <span class="tm-col-label">{columnLabel(col)}</span>
+                              {columnLabel(col)}
                               {align !== 'left' && (
                                 <Icon
                                   name={align === 'center' ? 'align-center' : 'align-right'}
@@ -1220,18 +1192,6 @@ function create() {
                           </th>
                         );
                       })}
-                      <th class="tm-add-col-head" scope="col">
-                        <button
-                          type="button"
-                          class="tm-add-col-btn"
-                          disabled={colCount >= MAX_COLS}
-                          title="右端に列を追加"
-                          aria-label="右端に列を追加"
-                          onClick={() => addColAt(colCount, true)}
-                        >
-                          <Icon name="plus" />
-                        </button>
-                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1251,6 +1211,8 @@ function create() {
                         <tr
                           key={row}
                           class={isHeaderRow ? 'tm-header-row' : undefined}
+                          data-range-top={row === norm.top ? '' : undefined}
+                          data-range-bottom={row === norm.bottom ? '' : undefined}
                           data-drag-source={isDragSource ? '' : undefined}
                           data-drop-edge={dropEdge}
                         >
@@ -1258,7 +1220,6 @@ function create() {
                             scope="row"
                             class="tm-row-head"
                             data-selected={inSelectedRow ? '' : undefined}
-                            data-header-row={isHeaderRow ? '' : undefined}
                             draggable={rowCount > 1}
                             title={`${row + 1}行目（クリックで行選択、ドラッグで並べ替え）`}
                             onClick={(event) => {
@@ -1304,8 +1265,7 @@ function create() {
                               dragReorder.value = null;
                             }}
                           >
-                            <span class="tm-row-num">{row + 1}</span>
-                            {isHeaderRow && <span class="tm-header-pill">見出し</span>}
+                            {row + 1}
                           </th>
 
                           {cells.map((value, col) => {
@@ -1323,6 +1283,7 @@ function create() {
                               <td
                                 key={col}
                                 class="tm-cell"
+                                aria-selected={isInRange}
                                 data-align={align}
                                 data-active={isActiveCell ? '' : undefined}
                                 data-in-range={isInRange && !single ? '' : undefined}
@@ -1339,7 +1300,8 @@ function create() {
                                     document.activeElement === activeTextarea &&
                                     value.length > 0;
                                   pointerSelecting = !selectingTextInCell;
-                                  if (!isActiveCell) {
+                                  if (!isActiveCell || event.target !== activeTextarea) {
+                                    event.preventDefault();
                                     selectCell({ row, col }, 'cell');
                                   }
                                 }}
@@ -1387,42 +1349,157 @@ function create() {
                               </td>
                             );
                           })}
-                          <td class="tm-tail-cell" aria-hidden="true" />
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-
-                <button
-                  type="button"
-                  class="tm-add-row-bar"
-                  disabled={rowCount >= MAX_ROWS}
-                  onClick={() => addRowAt(rowCount, true)}
-                >
-                  <Icon name="plus" />
-                  <span>行を追加</span>
-                </button>
               </div>
+              <button
+                type="button"
+                class="tm-add-col-btn"
+                disabled={colCount >= MAX_COLS}
+                title="右端に列を追加"
+                aria-label="右端に列を追加"
+                onClick={() => addColAt(colCount)}
+              >
+                <Icon name="plus" />
+                <span>列を追加</span>
+              </button>
+              <button
+                type="button"
+                class="tm-add-row-bar"
+                disabled={rowCount >= MAX_ROWS}
+                onClick={() => addRowAt(rowCount)}
+              >
+                <Icon name="plus" />
+                <span>行を追加</span>
+              </button>
             </div>
-
-            <footer class="tm-hint-bar">
-              <span>
-                セル内改行：<kbd>Shift</kbd>+<kbd>Enter</kbd> または <kbd>Alt</kbd>+<kbd>Enter</kbd>
-              </span>
-              <span class="tm-hint-dot" aria-hidden="true">
-                ·
-              </span>
-              <span>Excel・Markdown 表・CSV をそのまま貼り付けできます</span>
-              <span class="tm-hint-note">入力内容は保存されません</span>
-            </footer>
           </section>
+
+          {empty && initialSize && (
+            <div class="tm-start">
+              <PasteIllustration />
+              <div>
+                <strong>
+                  表をそのまま貼り付け <kbd>{modKey} + V</kbd>
+                </strong>
+                <p>Excel・Markdown・CSV・TSV に対応</p>
+              </div>
+              <Button icon="sparkle" onClick={loadSample}>
+                サンプルを入れる
+              </Button>
+            </div>
+          )}
+
+          <footer class="tm-status">
+            <span class="tm-address" aria-live="polite">
+              <Icon name="scan-text" />
+              {address}
+            </span>
+            {single ? (
+              <div class="tm-key-hints">
+                <span>
+                  <kbd>Tab</kbd> 次のセル
+                </span>
+                <span>
+                  <kbd>Enter</kbd> 下のセル
+                </span>
+                <span>
+                  <kbd>Shift</kbd> + <kbd>Enter</kbd> セル内改行
+                </span>
+              </div>
+            ) : (
+              <div class="tm-selection">
+                <span>
+                  {selectedRowCount}行 × {selectedColCount}列
+                </span>
+                <Button
+                  icon="copy"
+                  size="small"
+                  variant="quiet"
+                  title="選択範囲をコピー"
+                  onClick={() => void copySelectedRange()}
+                >
+                  範囲をコピー
+                </Button>
+                <Button
+                  size="small"
+                  variant="quiet"
+                  title="選択範囲をクリア"
+                  onClick={clearSelectedCells}
+                >
+                  クリア
+                </Button>
+              </div>
+            )}
+            <span class="tm-note">入力内容は保存されません</span>
+            <ShortcutHelp />
+          </footer>
+
+          <Dialog
+            open={active && sizing}
+            title="表のサイズを変更"
+            initialFocus="input"
+            onClose={() => setSizing(false)}
+          >
+            <SizeForm
+              table={current}
+              onClose={() => setSizing(false)}
+              onApply={(next) => {
+                mutateTable(() => next, selection.value);
+                setSizing(false);
+              }}
+            />
+          </Dialog>
         </div>
       </ToolFrame>
     );
   }
 
   return { View, status, receive };
+}
+
+function PasteIllustration() {
+  return (
+    <svg class="tm-paste-art" viewBox="0 0 96 72" fill="none" aria-hidden="true">
+      <title>表の貼り付け</title>
+      <desc>コピーした表を別の表に重ねる様子</desc>
+      <g transform="rotate(-12 34 31)" stroke="var(--tb-accent)">
+        <rect
+          x="12"
+          y="10"
+          width="46"
+          height="38"
+          rx="5"
+          fill="var(--tb-accent-tint)"
+          strokeDasharray="4 3"
+        />
+        <path d="M12 21h46M12 34h46M28 21v27M43 21v27" opacity=".5" />
+      </g>
+      <g transform="rotate(7 57 42)">
+        <rect x="31" y="21" width="52" height="40" rx="5" fill="var(--tb-raised)" />
+        <path d="M31 31h52v-5a5 5 0 0 0-5-5H36a5 5 0 0 0-5 5z" fill="var(--tb-accent)" />
+        <path d="M31 41h52M31 51h52M48 31v30M65 31v30" stroke="var(--tb-accent)" opacity=".45" />
+        <rect
+          x="31"
+          y="21"
+          width="52"
+          height="40"
+          rx="5"
+          stroke="var(--tb-accent)"
+          strokeWidth="1.5"
+        />
+      </g>
+      <path
+        d="M72 5v10m-5-5h10M15 55v7m-3.5-3.5h7"
+        stroke="var(--tb-accent)"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 function ShortcutHelp() {

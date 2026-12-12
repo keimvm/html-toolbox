@@ -88,6 +88,21 @@ export function isTableEmpty(table: TableData): boolean {
   return table.rows.every((row) => row.every((cell) => cell === ''));
 }
 
+/** 左上を基準にサイズを変える。表からはみ出す入力済みセルの数も確定前に知らせる。 */
+export function resizeTable(table: TableData, rowCount: number, colCount: number) {
+  const next = createEmptyTable(rowCount, colCount, table.hasHeader);
+  let removed = 0;
+  table.rows.forEach((row, r) => {
+    const target = next.rows[r];
+    row.forEach((cell, c) => {
+      if (target && c < target.length) target[c] = cell;
+      else if (cell !== '') removed += 1;
+    });
+  });
+  next.alignments = next.alignments.map((align, c) => table.alignments[c] ?? align);
+  return { table: next, removed };
+}
+
 /** 列番号（0始まり）を A..Z, AA..AZ 形式に変換する。 */
 export function columnLabel(index: number): string {
   let n = index + 1;
