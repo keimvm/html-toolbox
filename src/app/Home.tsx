@@ -1,10 +1,10 @@
-// ホーム。ツールのタイル（並べ替え・表示の切り替えができる）、版番号、背景の流れ。
+// ホーム。ツールのタイル（並べ替え・表示の切り替えができる）と版番号。
 // ファイル・フォルダを置くか貼り付けると、受け取れるツールを示して開く。
-import { useComputed, useSignal, useSignalEffect } from '@preact/signals';
+import { useComputed, useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { canUseFolders, hasFiles } from '../lib/files';
-import { isEditable, modKey, prefersReducedMotion } from '../lib/platform';
+import { isEditable, modKey } from '../lib/platform';
 import { Button, IconButton, toast } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { useDropZone } from '../ui/drop';
@@ -13,7 +13,6 @@ import { aboutOpen } from './About';
 import { createCards } from './cards';
 import { allTools } from './registry';
 import { deliver, mayAccept } from './deliver';
-import { createFlow, flowEnabled } from './flow';
 import { ThemeToggle, VERSION, versionLabel } from './frame';
 import toolboxIcon from './toolbox-icon.png';
 import type { DragHint, Incoming } from './tool';
@@ -66,29 +65,6 @@ export function Home({ active }: { active: boolean }) {
   const hint = useSignal<DragHint | null>(null);
   const over = useSignal<string | null>(null);
   const dragged = useRef<string | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useSignal(!prefersReducedMotion.matches);
-  const activeSignal = useSignal(active);
-  activeSignal.value = active;
-
-  useEffect(() => {
-    const listener = () => {
-      motion.value = !prefersReducedMotion.matches;
-    };
-    prefersReducedMotion.addEventListener('change', listener);
-    return () => prefersReducedMotion.removeEventListener('change', listener);
-  }, []);
-
-  // 背景の流れ。ホームが見えていて、止めておらず、動きを減らす設定でないときだけ動かす。
-  const flow = useRef<ReturnType<typeof createFlow>>(null);
-  useEffect(() => {
-    flow.current = canvas.current ? createFlow(canvas.current) : null;
-    return () => flow.current?.dispose();
-  }, []);
-  useSignalEffect(() => {
-    flow.current?.set(flowEnabled.value && motion.value && activeSignal.value);
-  });
-
   useEffect(() => {
     if (active) routeRendered();
   }, [active]);
@@ -167,7 +143,6 @@ export function Home({ active }: { active: boolean }) {
 
   return (
     <div class="home" ref={zone} data-dragging={hint.value ? '' : undefined}>
-      <canvas ref={canvas} class="home-flow" aria-hidden="true" />
       <main class="home-main">
         <header class="home-header">
           <h1 class="home-title">
@@ -179,15 +154,6 @@ export function Home({ active }: { active: boolean }) {
             {versionLabel}
           </p>
           <div class="home-meta">
-            {motion.value && (
-              <IconButton
-                icon={flowEnabled.value ? 'waves' : 'waves-off'}
-                label={flowEnabled.value ? '背景の流れを止める' : '背景の流れを動かす'}
-                aria-pressed={String(flowEnabled.value) as 'true' | 'false'}
-                class="home-flow-toggle"
-                onClick={() => flowEnabled.set(!flowEnabled.value)}
-              />
-            )}
             <ThemeToggle />
             <IconButton
               icon="info"

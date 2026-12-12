@@ -82,7 +82,7 @@ flowchart TD
 | 記録 | 正本・保存先 | 性質 | 版またぎ・切り戻しの扱い |
 | --- | --- | --- | --- |
 | プロンプト本体・Markdown ノートと添付 | 利用者が選んだローカルフォルダ（`prompt-library.json`・`.md` 等） | 失えない業務データ（利用者のフォルダが正本） | toolbox の版とは独立。旧版へ戻してもそのまま残る（ファイル形式変更時は後方互換を確認する） |
-| 配色・ホームの並びと表示・背景の流れ | `localStorage`（`toolbox-theme`・`toolbox-cards`・`toolbox-flow`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
+| 配色・ホームの並びと表示 | `localStorage`（`toolbox-theme`・`toolbox-cards`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
 | タイピングゲームの開始・終了キー | `localStorage`（`toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut`） | 操作設定 | 固定キーで版をまたいで共有 |
 | プロンプト集の保存先フォルダ | IndexedDB `toolbox-prompt-library`（ストア `folders`、キー `library-folder`） | フォルダハンドル記憶 | 固定キーで版をまたいで共有。失われてもフォルダ再選択で復旧可 |
 | PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
@@ -126,7 +126,7 @@ flowchart TD
 - **画面全体のキー操作と貼り付け**は [usePageInput](../src/ui/input.ts) で扱う。非表示のツールも作業状態を保つため、`useLayoutEffect` で画面の切り替えと同時にイベントの監視を付け替える。ダイアログ表示中は操作を譲り、入力欄や IME に応じた判断はツールに任せる。
 - **PDF 要素削除の方式**：要素を除いた 1 ページの PDF を PDFium で生成し、新しい元文書として開いてページを差し替える。元 PDF を変更せず、既存の取り消し・復元・保存の仕組みだけで完結させる。
 - **ローカルノートの既存資産の維持**：約 140 KB の JavaScript とテスト群は仕様の蓄積が大きいため書き直さず移植した。Preact 側は `ToolFrame` とコンテナを一度だけ描画し、内部は既存コードへ委譲する。CSS は `.nh` に閉じ、本文 CSS（`document.css`）を画面と HTML 書き出しで共用する。
-- **ホームの表示**：上部のドロップ案内は静止したインライン SVG、余白を流れる線は Canvas 2D で描く。タイルは不透明にして背後の線が文字に重ならないようにする。Canvas の描画は毎秒 60 回、解像度は `devicePixelRatio` 1 を上限とし、8 秒間無操作またはウィンドウ非フォーカスで停止する（`prefers-reduced-motion: reduce` では描かない）。
+- **ホームの表示**：上部のドロップ案内は静止したインライン SVG で描く。背景で動く飾りは置かない。
 - **旧共通部品の置換**：旧 `ui/` の各スクリプトは `src/app/`・`src/ui/`・`src/lib/` へ置き換え、配置 URL 依存の `session-key.js` は版またぎ共有のため廃止した。
 
 ## 開発・検証・統合・運用
