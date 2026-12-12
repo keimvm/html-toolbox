@@ -262,6 +262,33 @@
   mix-blend-mode: screen;
   pointer-events: none;
 }
+/* 曲線の全長を 100 として、短い光と後ろの 2 粒を一度だけ走らせる。 */
+@media (prefers-reduced-motion: no-preference) {
+  .home-wave-lights {
+    stroke: #f5ffff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 0 1 0.4 1 12 120;
+    stroke-dashoffset: 16;
+    filter: drop-shadow(0 0 3px #52fbff) drop-shadow(0 0 7px #32dfff);
+  }
+  .home-wave-lights path {
+    animation: home-wave-light 1450ms cubic-bezier(0.3, 0.12, 0.4, 1);
+  }
+  .home-wave-lights path:nth-child(2) {
+    animation-delay: 110ms;
+    stroke: #a3fcff;
+  }
+  .home-wave-lights path:nth-child(3) {
+    animation-delay: 270ms;
+    stroke-width: 1.5;
+  }
+}
+@keyframes home-wave-light {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
 .home-hint > .tb-icon {
   width: 58px;
   height: 58px;

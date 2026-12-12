@@ -27,7 +27,12 @@ function dragHint(event: DragEvent): DragHint {
   return { types: items.map((item) => item.type), count: items.length };
 }
 
-// 案内の波は静止画。タイマーなどの作業状況が変わっても、曲線は作り直さない。
+// 波とその上を走る光に同じ曲線を使う。作業状況が変わっても描き直さない。
+const risingWave = (i: number) =>
+  `M0 ${140 + i} C${280 + i} ${-140 + i * 7} ${355 + i * 3} ${410 - i * 5} 860 ${-158 + i * 3}`;
+const fallingWave = (i: number) =>
+  `M0 ${147 + i * 4} C${281 + i * 3} ${452 - i * 6} ${449 + i * 4} ${-324 + i * 8} 860 ${245 - i * 2}`;
+
 const waves = (
   <svg class="home-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
     <defs>
@@ -41,19 +46,16 @@ const waves = (
     </defs>
     <g fill="none" stroke="url(#home-wave)">
       {Array.from({ length: 76 }, (_, i) => (
-        <path
-          key={i}
-          opacity={0.14 + 0.65 * Math.cos(i / 25) ** 4}
-          d={`M0 ${140 + i} C${280 + i} ${-140 + i * 7} ${355 + i * 3} ${410 - i * 5} 860 ${-158 + i * 3}`}
-        />
+        <path key={i} opacity={0.14 + 0.65 * Math.cos(i / 25) ** 4} d={risingWave(i)} />
       ))}
       {Array.from({ length: 46 }, (_, i) => (
-        <path
-          key={i}
-          opacity={0.11 + 0.5 * Math.cos(i / 15) ** 4}
-          d={`M0 ${147 + i * 4} C${281 + i * 3} ${452 - i * 6} ${449 + i * 4} ${-324 + i * 8} 860 ${245 - i * 2}`}
-        />
+        <path key={i} opacity={0.11 + 0.5 * Math.cos(i / 15) ** 4} d={fallingWave(i)} />
       ))}
+    </g>
+    <g class="home-wave-lights" fill="none">
+      <path d={risingWave(0)} pathLength="100" />
+      <path d={fallingWave(0)} pathLength="100" />
+      <path d={risingWave(49)} pathLength="100" />
     </g>
   </svg>
 );
