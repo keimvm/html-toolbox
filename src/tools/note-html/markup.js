@@ -2,58 +2,88 @@
 // 中身の書き換えは app.js などが id で行うため、Preact には一度だけ描かせ、以後は描き直させない（index.tsx の Static）。
 // テストも同じ骨組みで jsdom の文書を作る（helpers.test-support.js）。
 
-/** 画面で使うアイコン（<use href="#icon-…">）。 */
-export const ICONS = `<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
-  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3.5 6.5a1 1 0 0 1 1-1h4.6l2 2.2h8.4a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/></symbol>
-  <symbol id="icon-note" viewBox="0 0 24 24"><path d="M14 3H6.5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V7.5Z"/><path d="M14 3v4.5h4.5M8.5 12.5h7m-7 3.5h7"/></symbol>
-  <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 4.5v5h-5M4 19.5v-5h5"/><path d="M19.4 9.5A8 8 0 0 0 5 8.2M4.6 14.5a8 8 0 0 0 14.4 1.3"/></symbol>
-  <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
-  <symbol id="icon-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.5v15"/></symbol>
-</defs></svg>`;
+import { iconPaths } from '../../ui/icons';
+import notebook from './notebook.svg?raw';
 
-/** ヘッダーの左上の一角の右隣：フォルダの操作と、開いているノートの名前。 */
+const symbols = [
+  'folder',
+  'folder-open',
+  'file-text',
+  'refresh',
+  'chevron-right',
+  'sidebar',
+  'plus',
+  'pencil',
+  'code',
+  'type',
+  'more',
+  'sliders',
+  'download',
+  'save',
+  'trash',
+].map((name) => `<symbol id="nh-${name}" viewBox="0 0 24 24">${iconPaths[name]}</symbol>`);
+export const ICONS = `<svg class="icon-library" aria-hidden="true"><defs>${symbols.join('')}</defs></svg>`;
+
+function icon(name) {
+  return `<svg class="tb-icon" aria-hidden="true"><use href="#nh-${name}"/></svg>`;
+}
+
+/** ヘッダーの左上の一角の右隣：フォルダの操作と、開いているノートの場所。 */
 export const HEADER_CENTER = `<div class="folder-actions">
-  <button class="tb-button tb-icon-button" id="open-folder" aria-label="フォルダを開く" title="フォルダを開く"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
-  <button class="tb-button tb-icon-button" id="reload" disabled aria-label="再読み込み" title="ツリーと本文を再読み込み"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button>
+  <button class="tb-button tb-icon-button" id="open-folder" aria-label="フォルダを開く" title="フォルダを開く">${icon('folder-open')}</button>
+  <button class="tb-button tb-icon-button" id="reload" disabled aria-label="再読み込み" title="ツリーと本文を再読み込み">${icon('refresh')}</button>
 </div>
 <div class="note-heading">
-  <button class="tb-button" id="sidebar-toggle" aria-label="ファイルナビゲーションを閉じる" aria-expanded="true" aria-controls="sidebar" title="ファイルナビゲーションを閉じる"><svg class="icon" aria-hidden="true"><use href="#icon-sidebar"/></svg></button>
-  <div class="note-location"><h2 id="file-name" hidden></h2></div>
+  <button class="tb-button tb-icon-button" id="sidebar-toggle" aria-label="ファイルナビゲーションを閉じる" aria-expanded="true" aria-controls="sidebar" title="ファイルナビゲーションを閉じる">${icon('sidebar')}</button>
+  <div class="note-location"><span id="parent-path"></span><h2 id="file-name" hidden></h2></div>
 </div>`;
 
 /** ヘッダーの右側：書式・その他の操作・保存。 */
 export const HEADER_END = `<div class="note-actions">
-  <button id="format-toggle" class="tb-button toolbar-button" popovertarget="format-panel" style="anchor-name: --nh-format" disabled>書式<svg class="icon menu-chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
+  <button id="format-toggle" class="tb-button toolbar-button" popovertarget="format-panel" style="anchor-name: --nh-format" disabled>${icon('type')}書式${icon('chevron-right')}</button>
   <div id="format-panel" class="tb-popover toolbar-panel" role="group" aria-label="書式と挿入" popover="auto" style="position-anchor: --nh-format">
     <div id="format-toolbar" class="format-toolbar" role="group" aria-label="本文の書式" hidden></div>
   </div>
-  <button id="return-to-note" class="tb-button toolbar-button" aria-label="本文に戻る" title="本文に戻る" hidden><span>本文<span class="return-label">に戻る</span></span></button>
-  <button id="options-toggle" class="tb-button toolbar-button" aria-label="その他の操作" title="その他の操作" popovertarget="options-panel" style="anchor-name: --nh-options"><span aria-hidden="true">⋯</span></button>
+  <button id="source-shortcut" class="tb-button tb-icon-button" aria-label="Markdownソース" title="Markdownソース（⌘/ または Ctrl+/）" disabled>${icon('code')}</button>
+  <button id="return-to-note" class="tb-button toolbar-button" aria-label="本文に戻る" title="本文に戻る" hidden>${icon('pencil')}<span>本文<span class="return-label">に戻る</span></span></button>
+  <button id="options-toggle" class="tb-button tb-icon-button" aria-label="その他の操作" title="その他の操作" popovertarget="options-panel" style="anchor-name: --nh-options">${icon('more')}</button>
   <div id="options-panel" class="tb-popover toolbar-panel options-panel" role="group" aria-label="その他の操作" popover="auto" style="position-anchor: --nh-options">
-    <button id="settings-open" class="tb-button source-button">設定</button>
-    <button id="source-mode" class="tb-button source-button" aria-pressed="false" disabled>Markdownソース</button>
-    <button id="export" class="tb-button source-button" disabled>エクスポート</button>
-    <p id="file-path" class="menu-path">Markdown を、いつものフォルダで。</p>
+    <button id="settings-open" class="tb-button source-button">${icon('sliders')}設定</button>
+    <button id="source-mode" class="tb-button source-button" aria-pressed="false" disabled>${icon('code')}<span id="source-label">Markdownソース</span></button>
+    <button id="export" class="tb-button source-button" disabled>${icon('download')}エクスポート</button>
+    <p id="file-path" class="menu-path"></p>
   </div>
-  <span id="save-status" role="status" aria-live="polite"></span>
-  <button id="save" class="tb-button tb-primary" disabled title="保存（⌘S / Ctrl+S）">保存</button>
+  <span class="save-state"><span class="tb-dot" aria-hidden="true"></span><span id="save-status" role="status" aria-live="polite"></span></span>
+  <button id="save" class="tb-button tb-primary" disabled title="保存（⌘S / Ctrl+S）">${icon('save')}保存</button>
 </div>`;
 
 /** 左のフォルダの一覧と、右の本文。 */
 export const BODY = `<div class="workspace">
   <aside class="sidebar" id="sidebar" aria-label="ノートフォルダ">
-    <nav id="tree" aria-label="フォルダと Markdown ファイル"><p class="tree-empty">フォルダを開くと、ここに<br>ノートが並びます。</p></nav>
+    <div class="create-actions">
+      <button class="tb-button tb-secondary" id="new-note" title="開いたフォルダの直下にノートを追加" disabled>${icon('plus')}新しいノート</button>
+      <button class="tb-button tb-secondary tb-icon-button" id="new-folder" title="開いたフォルダの直下にフォルダを追加" aria-label="新しいフォルダ" disabled>${icon('folder')}${icon('plus')}</button>
+    </div>
+    <nav id="tree" class="tb-scroll" aria-label="フォルダと Markdown ファイル"></nav>
   </aside>
   <div id="sidebar-resizer" role="separator" aria-label="ファイルナビゲーションの幅" aria-orientation="vertical" aria-controls="sidebar" tabindex="0"></div>
   <main class="paper" id="main">
     <div id="notice" class="notice" role="alert" hidden><p id="notice-text"></p><button class="tb-button tb-secondary" id="notice-action" hidden></button><button id="notice-close" class="tb-button text-button" aria-label="通知を閉じる">閉じる</button></div>
     <p id="format-warning" class="format-warning" hidden></p>
     <div id="welcome" class="welcome">
-      <div class="tb-empty-mark"><svg class="tb-icon" aria-hidden="true"><use href="#icon-note"/></svg></div>
-      <h2 id="welcome-title">いつものフォルダが、<br>ノートになる。</h2>
-      <p id="welcome-text">Markdown を読み、書き、そのまま保存。<br>ノートの置き場所は変わりません。</p>
-      <button id="welcome-open" class="tb-button tb-primary"><svg class="icon"><use href="#icon-folder"/></svg><span>フォルダを開く</span></button>
-      <p class="welcome-drop">ホームやこの画面にフォルダを置いても開けます。</p>
+      <div class="welcome-inner">
+        ${notebook}
+        <div class="welcome-copy">
+          <h2 id="welcome-title">いつものフォルダが、<br><span>ノート</span>になる。</h2>
+          <p id="welcome-text">PC の Markdown ファイルを編集できます。<br>「保存」で元のファイルに書き込みます。</p>
+          <div class="welcome-actions">
+            <button id="welcome-open" class="tb-button tb-primary">${icon('folder-open')}<span>フォルダを開く</span></button>
+            <button id="welcome-create" class="tb-button tb-primary" disabled hidden>${icon('plus')}新しいノート</button>
+            <button id="browse-notes" class="tb-button tb-secondary" aria-controls="sidebar">${icon('sidebar')}一覧を開く</button>
+          </div>
+          <p class="welcome-drop">この画面にフォルダをドロップしても開けます。</p>
+        </div>
+      </div>
     </div>
     <div id="rich-editor" hidden></div>
     <article id="preview" class="markdown" aria-label="Markdown プレビュー" tabindex="0" hidden></article>
@@ -80,8 +110,8 @@ export const DIALOGS = `<dialog id="confirm-dialog" class="tb-dialog" aria-label
 <dialog id="entry-menu" class="tb-dialog" aria-labelledby="entry-menu-title">
   <h2 id="entry-menu-title"></h2>
   <div class="entry-menu-actions">
-    <button class="tb-button" data-entry-action="create-file">ファイルを追加</button><button class="tb-button" data-entry-action="create-directory">フォルダを追加</button>
-    <button class="tb-button" data-entry-action="rename">名前を変更</button><button data-entry-action="delete" class="tb-button tb-danger">削除</button>
+    <button class="tb-button" data-entry-action="create-file">${icon('pencil')}新しいノート</button><button class="tb-button" data-entry-action="create-directory">${icon('folder')}新しいフォルダ</button>
+    <button class="tb-button" data-entry-action="rename">${icon('type')}名前を変更</button><button data-entry-action="delete" class="tb-button tb-danger">${icon('trash')}削除</button>
   </div>
   <div class="tb-dialog-actions tb-stack"><button class="tb-button tb-secondary" id="entry-menu-close">閉じる</button></div>
 </dialog>`;

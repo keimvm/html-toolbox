@@ -124,6 +124,8 @@ const paths = {
     '<path d="m3 3 18 18M6.5 6.5A6 6 0 0 0 6 9c0 5-2.5 6-2.5 8H17M10 20a2.5 2.5 0 0 0 4 0M10 3.4A6 6 0 0 1 18 9c0 2 .4 3.4 1 4.5"/>',
 } as const;
 
+// ローカルノートの静的な HTML でも、同じ線画を SVG の symbol として使う。
+export { paths as iconPaths };
 export type IconName = keyof typeof paths;
 
 export function Icon({

@@ -23,8 +23,8 @@
   --completed-ink: var(--tb-muted);
   --soft-bg: var(--tb-subtle);
   --code-bg: var(--tb-bg);
-  --rule: color-mix(in srgb, var(--tb-muted) 50%, var(--tb-surface));
-  --quote-line: var(--rule);
+  --rule: var(--tb-line-strong);
+  --quote-line: var(--tb-accent);
   --quote-ink: var(--tb-muted);
   --table-head: var(--tb-bg);
 }
@@ -41,33 +41,24 @@
 .nh .tb-header {
   container: note-header / inline-size;
 }
-/* 狭い画面では、ノートの操作を2行目に回す。 */
-@media (max-width: 640px) {
-  .nh .tb-header-start {
-    flex-basis: 100%;
-  }
-}
 .nh .tb-header-center {
-  gap: 4px;
+  flex-basis: 118px;
+  gap: 6px;
+}
+.nh:has(.workspace:not(.has-folder)) .tb-header-center {
+  flex-basis: 34px;
+}
+.nh:has(.workspace:not(.has-folder)) :is(#reload, .note-heading),
+.nh .tb-header:has(#file-name[hidden]) :is(#format-toggle, #source-shortcut, #save),
+.nh .menu-path:empty {
+  display: none;
 }
 .nh .tb-header-center > div,
 .nh .tb-header-end > div {
   display: contents;
 }
-.nh .tb-header-center .tb-button,
-.nh .tb-header-end .tb-button,
-.nh .nh-body .tb-button {
+.nh :where(.tb-header-center, .tb-header-end, .nh-body) :where(.tb-button) {
   font-size: calc(13px * var(--ui-scale, 1));
-}
-.nh svg.icon {
-  width: 19px;
-  height: 19px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  flex: none;
 }
 .nh .icon-library {
   position: absolute;
@@ -77,81 +68,96 @@
 }
 .nh .folder-actions,
 .nh .note-heading,
+.nh .note-location,
 .nh .note-actions {
   display: flex;
   align-items: center;
-}
-.nh .folder-actions {
-  gap: 2px;
-  color: var(--tb-muted);
-}
-.nh .note-heading {
-  flex: 1 1 auto;
-  gap: 6px;
   min-width: 0;
-  padding-left: 6px;
-  border-left: 1px solid var(--tb-line);
-  margin-left: 4px;
 }
-.nh #sidebar-toggle {
+.nh .folder-actions,
+.nh .note-actions {
   flex: none;
+  gap: 2px;
+}
+.nh .tb-header-center .tb-icon-button,
+.nh .note-actions > .tb-icon-button {
   width: 34px;
   min-height: 34px;
   padding: 6px;
   color: var(--tb-muted);
 }
-.nh .note-location {
-  min-width: 0;
-  overflow: hidden;
+.nh .note-heading {
+  flex: 1;
+  gap: 8px;
+  padding-left: 6px;
+  border-left: 1px solid var(--tb-line);
 }
-.nh .note-location h2 {
+.nh .note-location {
+  flex: 1;
+  container: note-location / inline-size;
+  gap: 8px;
+}
+.nh #parent-path,
+.nh #file-name,
+.nh #save-status {
   overflow: hidden;
-  font-size: calc(14px * var(--ui-scale, 1));
-  font-weight: 600;
-  line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nh .note-actions {
-  flex: none;
-  gap: 4px;
+.nh #parent-path {
+  flex-shrink: 1;
+  max-width: 55%;
+  color: var(--tb-muted);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.nh #file-name::before {
+  content: '/';
+  margin-right: 8px;
+  color: var(--tb-faint);
+  font-weight: 400;
+}
+.nh #file-name {
+  max-width: 100%;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+  line-height: 1.5;
 }
 .nh #save {
-  min-width: 60px;
   min-height: 34px;
   padding: 5px 14px;
 }
-.nh #save-status {
-  max-width: 112px;
-  margin-inline: 4px;
-  overflow: hidden;
+.nh .save-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 140px;
+  margin: 0 12px 0 8px;
+  padding-left: 15px;
+  border-left: 1px solid var(--tb-line);
   color: var(--tb-muted);
   font-size: calc(12px * var(--ui-scale, 1));
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.nh .save-state:has(#save-status:empty),
+.nh .save-state:not(:has(.dirty)) .tb-dot {
+  display: none;
 }
 .nh #save-status.dirty {
-  color: var(--tb-danger);
+  color: var(--tb-gold);
+  font-weight: 600;
 }
 .nh .toolbar-button {
   gap: 5px;
   min-height: 34px;
   padding: 5px 9px;
-  font-size: calc(12.5px * var(--ui-scale, 1));
 }
 .nh .note-actions:has(#format-panel:popover-open) #format-toggle,
 .nh .note-actions:has(#options-panel:popover-open) #options-toggle {
   background: var(--tb-tint);
 }
-.nh .toolbar-button .menu-chevron {
-  width: 11px;
-  height: 11px;
+.nh #format-toggle .tb-icon:last-child {
+  width: 13px;
+  height: 13px;
   transform: rotate(90deg);
-}
-.nh #options-toggle {
-  width: 34px;
-  font-size: calc(22px * var(--ui-scale, 1));
-  line-height: 1;
 }
 .nh .toolbar-panel {
   /* 書式メニューは書式ボタンの下に出す（アンカーは popovertarget のボタン）。 */
@@ -188,16 +194,20 @@
   overflow-wrap: anywhere;
 }
 .nh .format-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1.6fr repeat(4, 1fr) 1.25fr;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  padding: 4px;
+}
+.nh .format-toolbar :is(select, [data-command='task']) {
+  grid-column: span 3;
 }
 .nh .format-toolbar button,
 .nh .format-toolbar select,
 .nh .format-toolbar summary {
   min-height: 30px;
-  padding: 4px 9px;
+  padding: 4px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -209,9 +219,12 @@
   background: var(--tb-tint);
 }
 .nh .format-toolbar select {
-  max-width: 150px;
-  margin-right: 6px;
+  min-width: 0;
   border: 1px solid var(--tb-line);
+}
+.nh .format-toolbar > button {
+  padding-inline: 2px;
+  white-space: normal;
 }
 .nh .format-toolbar button[aria-pressed='true'] {
   background: var(--tb-accent);
@@ -227,7 +240,7 @@
   text-decoration: line-through;
 }
 .nh .format-more {
-  width: 100%;
+  grid-column: 1 / -1;
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px solid var(--tb-line);
@@ -247,65 +260,96 @@
   text-align: left;
   white-space: normal;
 }
-@container note-header (max-width: 760px) {
-  .nh #save-status {
-    max-width: 60px;
-    font-size: calc(11px * var(--ui-scale, 1));
-  }
-  .nh .folder-actions #reload {
+@container note-location (max-width: 240px) {
+  .nh #parent-path,
+  .nh #file-name::before {
     display: none;
   }
 }
-@container note-header (max-width: 560px) {
+@container note-header (max-width: 880px) {
   .nh .return-label,
-  .nh .note-location {
+  .nh #save .tb-icon,
+  .nh #format-toggle .tb-icon:first-child {
     display: none;
+  }
+  .nh .save-state {
+    max-width: 88px;
+    margin-inline: 3px 8px;
+    padding-left: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .nh .tb-header {
+    column-gap: 6px;
+  }
+  .nh:has(.has-folder) .tb-header-start {
+    flex-basis: 100%;
+  }
+}
+@container note-header (max-width: 550px) {
+  .nh .note-location,
+  .nh #source-shortcut,
+  .nh #return-to-note .tb-icon {
+    display: none;
+  }
+  .nh .save-state {
+    max-width: 61px;
+    margin-inline: 2px 6px;
+    padding-left: 0;
+    border: 0;
+    font-size: calc(11px * var(--ui-scale, 1));
+  }
+  .nh #save,
+  .nh .toolbar-button {
+    padding-inline: 7px;
+  }
+  .nh .toolbar-panel {
+    position-area: none;
+    top: anchor(bottom);
+    inset-inline: 0;
+    margin-inline: auto;
   }
 }
 
 /* ── ナビゲーションと本文 ── */
 .nh .workspace {
   --sidebar-default-width: 292px;
-  --splitter-width: 28px;
+  --splitter-width: 10px;
   display: grid;
   grid-template-columns:
     var(--sidebar-width, var(--sidebar-default-width)) var(--splitter-width)
     minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  width: 100%;
-  max-width: 1800px;
   height: 100%;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 14px 26px 18px;
 }
-.nh .workspace.sidebar-collapsed {
+.nh .workspace:is(.sidebar-collapsed, :not(.has-folder)) {
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.nh .workspace:not(.has-folder) :is(.sidebar, #sidebar-resizer) {
+  display: none;
 }
 .nh #sidebar-resizer {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  padding: 12px 0;
+  display: grid;
+  place-items: stretch center;
+  background: linear-gradient(to right, var(--tb-bg) 50%, var(--tb-surface) 50%);
   cursor: col-resize;
   touch-action: none;
 }
 .nh #sidebar-resizer::before {
   content: '';
-  width: 2px;
-  border-radius: 2px;
-  background: transparent;
+  width: 1px;
+  background: var(--tb-line);
   transition: background-color var(--tb-transition);
 }
 .nh #sidebar-resizer:hover::before,
 .nh #sidebar-resizer:focus-visible::before,
 .nh .resizing-sidebar #sidebar-resizer::before {
+  width: 3px;
   background: var(--tb-accent);
 }
 .nh #sidebar-resizer:focus-visible {
-  outline-offset: -4px;
-  border-radius: 7px;
+  outline-offset: -2px;
 }
 .nh .resizing-sidebar,
 .nh .resizing-sidebar * {
@@ -318,18 +362,34 @@
   min-width: 0;
   min-height: 0;
 }
+.nh .create-actions {
+  display: flex;
+  gap: 6px;
+  padding: 16px 10px 12px 15px;
+}
+.nh #new-note {
+  flex: 1;
+  padding-inline: 5px;
+  color: var(--tb-accent-ink);
+  font-weight: 600;
+}
+.nh #new-folder {
+  position: relative;
+}
+.nh #new-folder .tb-icon:last-child {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--tb-surface);
+  stroke-width: 2.5;
+}
 .nh #tree {
   flex: 1;
   overflow: auto;
-  padding: 0 3px 16px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--tb-line-strong) transparent;
-}
-.nh .tree-empty {
-  margin: 20px 10px;
-  color: var(--tb-muted);
-  font-size: calc(13px * var(--ui-scale, 1));
-  line-height: 1.9;
+  padding: 0 8px 20px 13px;
 }
 .nh .tree-list {
   margin: 0;
@@ -339,31 +399,42 @@
 .nh .tree-row {
   justify-content: flex-start;
   gap: 6px;
+  min-width: 0;
   width: 100%;
   min-height: 29px;
-  padding: 3px 8px;
-  padding-left: calc(7px + var(--depth, 0) * 16px);
-  border: 1px solid transparent;
-  border-radius: var(--tb-radius);
-  font-size: calc(12.5px * var(--ui-scale, 1));
+  padding: 3px 30px 3px calc(7px + var(--depth, 0) * 16px);
+  border-radius: var(--tb-radius-small);
+  font-size: calc(12px * var(--ui-scale, 1));
   text-align: left;
 }
-.nh .tree-row .icon {
-  width: 17px;
-  height: 17px;
+.nh .tree-row .tb-icon {
+  width: 16px;
+  height: 16px;
   color: var(--tb-muted);
 }
 .nh .tree-row .row-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nh .tree-row.root-row {
+.nh .tree-row[data-directory] {
   font-weight: 600;
 }
+.nh .tree-row[data-directory] .tb-icon:not(.chevron) {
+  fill: var(--tb-gold-tint);
+  color: var(--tb-gold);
+}
+.nh .tree-row.root-row {
+  min-height: 36px;
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 650;
+}
 .nh .tree-row[aria-current='page'] {
-  border-color: color-mix(in srgb, var(--tb-accent) 60%, var(--tb-line));
   background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
   font-weight: 600;
+}
+.nh .tree-row[aria-current='page'] .tb-icon {
+  color: inherit;
 }
 .nh .tree-row .chevron {
   width: 13px;
@@ -397,11 +468,6 @@
   display: flex;
   align-items: center;
 }
-.nh .tree-item-row > .tree-row {
-  flex: 1;
-  min-width: 0;
-  padding-right: 30px;
-}
 .nh .tree-entry-menu {
   position: absolute;
   right: 3px;
@@ -415,7 +481,7 @@
 }
 .nh .tree-item-row:hover .tree-entry-menu,
 .nh .tree-item-row:focus-within .tree-entry-menu,
-.nh .tree-item-row:has([aria-current='page']) .tree-entry-menu {
+.nh .tree-item-row:has(.root-row, [aria-current='page']) .tree-entry-menu {
   opacity: 1;
 }
 @media (pointer: coarse) {
@@ -431,10 +497,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius-large);
   background: var(--tb-surface);
-  box-shadow: var(--tb-elevation);
 }
 .nh .notice {
   display: flex;
@@ -469,41 +532,160 @@
   font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.7;
 }
+/* フォルダ選択前は画面全体で受け付け、開いた後は本文の場所で新規作成へ案内する。 */
 .nh .welcome {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  display: flex;
   overflow: auto;
-  padding: 40px clamp(35px, 8vw, 120px) 80px;
+  padding: 30px 6cqi 7dvh;
 }
-.nh .welcome .tb-empty-mark {
+.nh .workspace:not(.has-folder) .welcome {
+  background:
+    radial-gradient(var(--tb-line) 0.8px, transparent 1px) center / 20px 20px,
+    var(--tb-subtle);
+}
+.nh .welcome-inner {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  width: min(100%, 980px);
+  margin: auto;
+}
+.nh .nh-notebook {
   flex: none;
-  margin-bottom: 24px;
+  width: 47%;
+  filter: drop-shadow(0 16px 14px var(--tb-shadow));
+}
+.nh .welcome-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .nh .welcome h2 {
-  font: 700 clamp(26px, 3vw, 38px)/1.45 var(--tb-font-display);
+  font: 750 clamp(30px, 3.8cqi, 48px)/1.4 var(--tb-font-display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.nh .welcome h2 span {
+  background: linear-gradient(
+    transparent 76%,
+    light-dark(#ffdc79, #8c5712) 76% 94%,
+    transparent 94%
+  );
 }
 .nh .welcome p {
-  margin: 22px 0 26px;
+  margin-top: 20px;
   color: var(--tb-muted);
-  font-size: calc(14px * var(--ui-scale, 1));
+  font-size: calc(15px * var(--ui-scale, 1));
   line-height: 1.95;
 }
-.nh .welcome button {
-  min-height: 44px;
-  padding: 11px 24px;
+.nh .welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 30px;
+}
+.nh .welcome-actions button {
+  min-height: 46px;
+  padding: 10px 22px;
+  gap: 10px;
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 .nh .welcome .welcome-drop {
-  margin: 14px 0 0;
-  color: var(--tb-faint);
-  font-size: calc(12.5px * var(--ui-scale, 1));
+  margin-top: 12px;
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+.nh .workspace:not(.sidebar-collapsed) #browse-notes,
+.nh .workspace:not(.has-folder) #browse-notes,
+.nh .has-folder .welcome-drop,
+.nh .welcome:has(#welcome-open:disabled) .welcome-drop {
+  display: none;
+}
+.nh .has-folder .welcome-inner {
+  flex-direction: column;
+  max-width: 480px;
+  text-align: center;
+  gap: 16px;
+}
+.nh .has-folder .welcome-actions {
+  justify-content: center;
+  margin-top: 22px;
+}
+.nh .has-folder .nh-notebook {
+  width: 148px;
+}
+.nh .has-folder .welcome h2 {
+  font-size: 24px;
+}
+.nh .has-folder .welcome p {
+  margin-top: 10px;
+  font-size: calc(14px * var(--ui-scale, 1));
+  text-wrap: balance;
+}
+@container note (max-width: 790px) {
+  .nh .welcome-inner {
+    flex-direction: column;
+    text-align: center;
+    gap: 18px;
+  }
+  .nh .welcome-actions {
+    justify-content: center;
+    margin-top: 22px;
+  }
+  .nh .nh-notebook {
+    width: min(65%, 260px, 32dvh);
+  }
+  .nh .welcome p {
+    font-size: calc(14px * var(--ui-scale, 1));
+    text-wrap: balance;
+  }
+  .nh .welcome .welcome-drop {
+    font-size: calc(12px * var(--ui-scale, 1));
+  }
 }
 
 /* ── 本文（直接編集・プレビュー・Markdown ソース） ── */
 .nh .markdown {
   font-family: var(--default-font-family);
+  line-height: 1.9;
+}
+.nh .markdown,
+.nh #editor {
+  padding: clamp(28px, 4cqi, 52px) max(5cqi, (100% - 48em) / 2) 20dvh;
+  caret-color: var(--tb-accent);
+}
+.nh .markdown :is(h1, h2) {
+  border: 0;
+  padding: 0;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.nh .markdown h1 {
+  margin-bottom: 0.7em;
+  font-size: 2em;
+}
+.nh .markdown h2 {
+  margin-bottom: 0.6em;
+  font-size: 1.4em;
+}
+.nh .markdown h2:not(:first-child) {
+  margin-top: 1.6em;
+}
+.nh .markdown blockquote {
+  border-radius: 0 var(--tb-radius-small) var(--tb-radius-small) 0;
+}
+.nh .markdown li::marker {
+  color: var(--tb-muted);
+}
+.nh .markdown .task-item input {
+  border-color: var(--tb-muted);
+  border-radius: 4px;
+}
+.nh .markdown .task-item input:checked {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
 }
 .nh #rich-editor {
   flex: 1;
@@ -635,7 +817,6 @@
   flex: 1;
   width: 100%;
   min-height: 0;
-  padding: 28px 36px 50px;
   border: 0;
   outline-offset: -4px;
   background: var(--tb-surface);
@@ -724,10 +905,8 @@
 @media (min-width: 1500px) {
   .nh .workspace {
     --sidebar-default-width: 320px;
-    --splitter-width: 32px;
-    padding: 14px 30px 20px;
   }
-  .nh .tree-row {
+  .nh .tree-row:not(.root-row) {
     min-height: 30px;
     font-size: calc(13px * var(--ui-scale, 1));
   }
@@ -735,45 +914,33 @@
 @media (max-width: 1050px) {
   .nh .workspace {
     --sidebar-default-width: 250px;
-    --splitter-width: 18px;
-    padding: 10px 18px 14px;
-  }
-  .nh .markdown {
-    padding: 25px 34px 50px;
   }
 }
 @media (max-width: 680px) {
   .nh .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 180px minmax(0, 1fr);
-    gap: 12px;
-    padding: 8px 12px;
+  }
+  .nh .sidebar {
+    border-bottom: 1px solid var(--tb-line);
+  }
+  .nh .create-actions {
+    padding: 8px 12px 4px;
   }
   .nh .tree-row {
     min-height: 34px;
   }
-  .nh .paper {
-    border-radius: 10px;
+  .nh .has-folder .nh-notebook {
+    width: 100px;
   }
-  .nh .welcome {
-    justify-content: flex-start;
-    padding: 30px;
-  }
-  .nh .welcome .tb-empty-mark {
-    display: none;
-  }
-  .nh .markdown {
-    padding: 22px;
-  }
+}
+@container note (max-width: 500px) {
   .nh .notice {
     flex-wrap: wrap;
     margin: 10px 16px 0;
   }
   .nh .notice p {
     flex-basis: 100%;
-  }
-  .nh #editor {
-    padding: 20px;
   }
 }
 
