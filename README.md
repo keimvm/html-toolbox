@@ -18,11 +18,11 @@ toolbox は、PC の中で完結する便利ツール集です。受け取った
 | [プロンプト集](src/tools/prompt-library/README.md#使い方) | よく使う AI チャットのプロンプトを PC のフォルダに保存し、タグで絞り込んで、ボタンか数字キーでコピー。並び替え・非表示、JSON でのエクスポート・インポートも可 |
 | [画像変換](src/tools/image-converter/README.md#使い方) | 写真やスクリーンショットのリサイズ・圧縮・形式変換（JPEG・PNG・自動）、JPEG の画質調整、矢印・枠・文字・番号・蛍光ペンの書き込み、切り抜き・回転・黒塗り、クリップボードへのコピー、画像と PDF の相互変換 |
 | [PDF編集](src/tools/pdf-edit/README.md#使い方) | PDF のページの削除・並べ替え・回転・結合、画像や文字の取り出し、ページの中の要素（画像・図形・文字）の削除 |
+| [文章比較](src/tools/text-compare/README.md#使い方) | 2つの文章（契約書・手順書の新旧、AI が書き直した文章など）の違う箇所を色分けして表示 |
+| [表作成](src/tools/table-maker/README.md#使い方) | 簡易的な表を作成・編集し、Markdown 形式や Excel・スプレッドシートへそのまま貼れる形式でコピー。Excel・Markdown 表・CSV の貼り付け取り込みや行・列の並べ替え・転置も可 |
 | [ローカルノート](src/tools/note-html/README.md#使い方) | PC のフォルダにある Markdown の閲覧・編集・保存、画像やファイルの添付、HTML・PDF への書き出し |
 | [文字コード変換](src/tools/mojicode-converter/README.md#使い方) | 文字と文字コードの値（Unicode の番号・UTF-8・UTF-16・Shift_JIS）の相互変換、フォントを切り替えて文字の形を確認 |
 | [タイピングゲーム](src/tools/typing-game/README.md#使い方) | 貼り付けた文章を見本にした日本語入力の練習、かかった時間と見本と違う箇所の確認 |
-| [文章比較](src/tools/text-compare/README.md#使い方) | 2つの文章（契約書・手順書の新旧、AI が書き直した文章など）の違う箇所を色分けして表示 |
-| [表作成](src/tools/table-maker/README.md#使い方) | 簡易的な表を作成・編集し、Markdown 形式や Excel・スプレッドシートへそのまま貼れる形式でコピー。Excel・Markdown 表・CSV の貼り付け取り込みや行・列の並べ替え・転置も可 |
 | [タイマー](src/tools/stopwatch-timer/README.md#使い方) | ラップ付きのストップウォッチと、決めた時間になると音と表示で知らせるタイマー。ほかのツールを使っている間も動き続ける |
 
 ## ホームから始める

@@ -121,5 +121,5 @@ toolbox 全体の要求の正本。全体の設計・技術構成・開発運用
 - 設計方針・技術構成・開発運用・保護対象・復旧方針：[docs/system-design.md](system-design.md)
 - 開発・ビルド・リリース手順：[docs/development.md](development.md)
 - 利用者向け案内：[README.md](../README.md)
-- 各ツールの要求・仕様：`src/tools/<id>/docs/`（`software-requirements.md`・`SPEC.md`・`RFP.md`）
+- 各ツールの要求・仕様：`src/tools/<id>/docs/`（`software-requirements.md`・`SPEC.md`・`software-stack.md`）
 - 配布物・保存処理の確認に参照した実装：[src/tools/index.ts](../src/tools/index.ts)、[src/app/App.tsx](../src/app/App.tsx)、[src/app/Home.tsx](../src/app/Home.tsx)、[src/app/frame.tsx](../src/app/frame.tsx)、[src/app/deliver.ts](../src/app/deliver.ts)、[src/tools/typing-game/shortcuts.tsx](../src/tools/typing-game/shortcuts.tsx)、[tests/dist/distribution.test.ts](../tests/dist/distribution.test.ts)

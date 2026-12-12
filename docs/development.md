@@ -87,7 +87,8 @@ pnpm dev
 | `src/lib/format.ts` | `formatBytes()`・`baseName()`・`number()` |
 | `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`（1 キー 1 レコード。停止・ブロック時は待ち続けず拒否） |
 | `src/lib/storage.ts`・`theme.ts` | 書込不可時フォールバック付き `localStorage` 操作と配色切替（`toolbox-theme`） |
-| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF） |
+| `src/lib/payload.ts` | `decodePayload()`（HTML 末尾の gzip＋Base64 データを `DecompressionStream` で展開。PDFium WASM とライセンス文で共用） |
+| `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF）、`limits.ts`（`MAX_PDF_BYTES`・`MAX_RENDER_PIXELS`・`renderPixels()`） |
 | `src/engine/diff/` | `loadDiff()`、`diffChars()`・`diffTokens()`・`diffCodes()`（最小編集数、`timeout` 超過で `undefined`） |
 
 - **配色と文字**：ライトは白と淡いグレー、ダークは濃紺を基調にします。操作・選択に青（`--tb-accent`）、フォーカス枠に `--tb-focus`、未保存の印や差分の強調にアンバー（`--tb-gold`）を使います。コントラストの目安は本文 14 以上、補助文字 4.9 以上、主色・リンク・警告 5.5 以上、ライトの差し色 3.7 以上です。見出しは `--tb-font-display` で本文と同じゴシック体を使い、太さと大きさで区別します。

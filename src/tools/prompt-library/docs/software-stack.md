@@ -1,82 +1,93 @@
 # プロンプト集 技術構成
 
-元の企画書：[requirements.md](requirements.md)。満たす要件は [software-requirements.md](software-requirements.md) を参照。
+プロンプト集の現行技術構成の正本。満たす要件は [software-requirements.md](software-requirements.md)、toolbox 全体の設計方針は [docs/system-design.md](../../../../docs/system-design.md)、検証結果は [verification.md](verification.md) を参照。
 
 ## 選定に関わる制約
 
-- toolbox 共通の制約（[要件の制約](software-requirements.md#制約)）と [ツール追加の手順](../../../../docs/development.md#ツールを追加する) に従う。
-- プロンプトは本人が選んだフォルダのファイルに残す。ブラウザー内に本文を持たない。
+- toolbox 全体の制約（[docs/system-design.md](../../../../docs/system-design.md#目的と設計条件)）と [実装方針](../../../../docs/development.md#実装方針) に従う。
+- プロンプトの正本は利用者が選んだフォルダの `prompt-library.json` とし、ブラウザー内に本文を持たない。
 
-## 採用する技術
+## 採用する技術と共通部品
 
-| 担当 | 技術 | 役割・採用理由 |
-| --- | --- | --- |
-| 処理 | TypeScript | 保存ファイルの形を型で表し、読み書きでの取り違えを防ぐ |
-| 画面 | Preact ＋ toolbox の共通部品（`src/ui/`） | toolbox の1つのアプリの一部として、ほかのツールと同じ部品で作る |
-| 自動テスト | Vitest | 絞り込み（AND）、保存ファイルの読み書き（ファイル API は模擬） |
-
-実行時のライブラリは追加しない。以下はブラウザーの標準機能と toolbox の共通部品でまかなう。
+実行時の追加ライブラリは使わず、TypeScript・Preact・`@preact/signals` とブラウザー標準機能・toolbox 共通部品で構成する。
 
 | 役割 | 標準機能・共通部品 | 補足 |
 | --- | --- | --- |
-| フォルダの選択・読み書き | File System Access API（`showDirectoryPicker()`、`getFileHandle({ create: true })`、`createWritable()`） | ローカルノートと同じ API。書き込み許可はブラウザーの求めに応じて利用者の操作から要求する |
-| 保存先の記憶 | IndexedDB に `FileSystemDirectoryHandle` を保存（`src/lib/idb.ts`）、`queryPermission()`・`requestPermission()` | 本文は入れない。新しい版でも引き継げるよう、固定のキーで記録する |
-| 保存ファイルの形 | JSON（`JSON.parse`・`JSON.stringify`） | 全プロンプトを1ファイルにまとめる |
-| コピー | Clipboard API（`src/lib/clipboard.ts`） | ボタン・数字キーの操作から呼ぶ |
-| 編集画面・削除の確認・知らせ | `Dialog`・`ask()`・`toast()`（`src/ui/components.tsx`） | 削除の確認の「削除する」を押した直後に書き込みの許可を求める（`ask()` の `start`） |
-| エクスポート・インポート | `downloadBlob()`（`src/lib/download.ts`）、`pickFiles()`（`src/lib/files.ts`）、`ask()` | ダウンロードとファイルの選択は共通部品を使う。追加・上書きの選択も `ask()` の `start` で許可を求める |
-| 並び替えのドラッグ | HTML の Drag and Drop（`draggable`・`dataTransfer`） | PDF編集のページの並び替えと同じ標準機能。ファイルのドロップ（`src/ui/drop.ts`）と区別するため独自のデータの種類を使う |
+| フォルダの選択・読み書き | File System Access API（`showDirectoryPicker()`、`getFileHandle({ create: true })`、`createWritable()`） | `mode: 'readwrite'` で許可を扱う。許可要求は利用者操作の直後に行う |
+| タブ間の同時書き込み排他 | Web Locks API（`navigator.locks.request('toolbox-prompt-library', ...)`） | `storage.ts` の `changeLibrary()` で読み直しから書き込み完了までを直列化。jsdom に `navigator.locks` がない場合のみ排他なしで実行 |
+| 保存先の記憶 | IndexedDB（`src/lib/idb.ts` の `createRecordStore()`）、`queryPermission()`・`requestPermission()` | DB `toolbox-prompt-library`／ストア `folders`／固定キー `library-folder` に `{ version: 1, folder }` を保存（版またぎ共有） |
+| 保存ファイルの形 | JSON（`JSON.parse`・`JSON.stringify`） | 全プロンプトを 1 ファイルにまとめる |
+| コピー | `copyText()`（`src/lib/clipboard.ts`） | ボタン・数字キー（`1`〜`9`）から呼ぶ。失敗時は本文を表示して手動コピーを案内 |
+| 画面部品・確認・通知 | `ToolFrame`、`Dialog`、`Menu`、`ask()`、`confirmAction()`、`toast()`（`src/ui/components.tsx`） | 削除・インポートの書き込み許可は `ask()` の `start` で押下と同期開始 |
+| ドロップ・画面入力 | `useDropZone()`（`src/ui/drop.ts`）、`usePageInput()`（`src/ui/input.ts`） | 開始画面でのフォルダドロップと、表示中のみの数字キー入力を制御 |
+| エクスポート・インポート | `downloadBlob()`（`src/lib/download.ts`）、`pickFiles()`（`src/lib/files.ts`） | ダウンロード名 `prompt-library-YYYY-MM-DD.json` |
+| 並び替えのドラッグ | HTML Drag and Drop（`draggable`・`dataTransfer`） | ファイルドロップと区別するため独自 MIME `application/x-toolbox-prompt` を使用 |
+| 自動テスト | Vitest・jsdom | ファイル API とクリップボードは模擬。Web Locks は Node.js の実装で同時書き込みを検証 |
 
-## 既存ツールとの関係
+## ファイル構成
 
-- ローカルノート（`src/tools/note-html/session-store.js`・`app.js`）が、フォルダの記憶・許可の再要求を同じ API で実装している。`file://` でフォルダを選んで読み取れることは、ローカルノートの[検証記録](../../note-html/docs/VERIFICATION.md)で確認済み。
-- ローカルノートの記録は配置 URL ごと・ほかの復元情報と一緒に持つ形で、このツールの「版をまたいで覚える」要件とは異なる。IndexedDB の1つのキーへの読み書き（接続・transaction の確定待ち・停止時の打ち切り）は役割が同じため、`src/lib/idb.ts` の `createRecordStore()` を両ツールで使う。DB名・キー・記録の形と検査、許可の再要求は各ツールに残す。
+| ファイル | 役割 |
+| --- | --- |
+| `library.ts` | 保存形式（版2の検査・書き出し・版1読み込み）、タグ分割、AND 絞り込み、追加・編集・削除、並び替え・表示切替、インポートのマージ／置換、出力ファイル名生成 |
+| `storage.ts` | `openLibraryFile()`・`readLibrary()`・`writeLibrary()`・`changeLibrary()`（`LIBRARY_LOCK` による排他＋直前読み直し） |
+| `folder-memory.ts` | `createFolderMemory()`・`readFolderRecord()`（IndexedDB でのフォルダハンドル記憶と妥当性検査） |
+| `index.tsx`・`style.css` | `ToolDefinition`（`intents`: `new-from-text`・`use-folder`）と画面・状態管理 |
 
-## 実装で決めたこと
+## 主な設計・実装内容
 
-- **保存ファイル**：選んだフォルダ直下の `prompt-library.json`。`{ "format": "toolbox-prompt-library", "version": 1, "prompts": [{ "id", "title", "body", "tags" }] }` の形で、2字下げの JSON にする。`id` は追加時に `crypto.randomUUID()` で決め、編集・削除の対象を探すのに使う。
-- **形式の版**：`version` が新しいファイルは「新しい版の toolbox で開いてください」と示して読まない。形式が違う・JSON として読めない場合も上書きしない。作成直後で中身が空のファイルだけは、失う内容がないため新しい保存ファイルとして扱う。
-- **書き込み**：`createWritable()` は一時ファイルに書いて `close()` で置き換えるため、自前の一時ファイルは作らない。書き込む直前にファイルを読み直して変更を当て（`changeLibrary()`）、ほかのタブの変更を消さない。編集対象がほかのタブで削除されていた場合は保存せず知らせる。タブに戻ったとき（`visibilitychange`）にも読み直して一覧を更新する。
-- **許可**：フォルダの選択は `mode: 'readwrite'` で行う。記録したフォルダは起動時に `queryPermission()` で確かめ、許可が残っていればそのまま開く。残っていなければ「前回のフォルダを開く」の押下で `requestPermission()` を呼ぶ。書き込みの直前にも確かめる。
-- **保存先の記録**：IndexedDB の DB `toolbox-prompt-library`、ストア `folders`、固定のキー `library-folder` に `{ version: 1, folder: FileSystemDirectoryHandle }` を置く。
-- **画面**：編集画面と削除の確認は `dialog`、保存先の表示と「保存先を変える…」はヘッダー右の `popover` のメニューに置く。一覧はタイトル順、タグは名前順（`Intl.Collator('ja', { numeric: true })`）。タグの入力は空白・カンマ・読点で区切り、使っているタグを編集画面に候補として並べる。（一覧の順は 2026-10-18 に保存ファイルの順へ変更。下記）
-- **コピー**：`navigator.clipboard.writeText()` が失敗した場合は、対象の本文を表示し、選択してコピーするよう案内する。
+### 保存ファイル形式（現行 version: 2）
 
-## toolbox の1つのアプリへの移行（2026-10-18）
+- 選んだフォルダ直下の `prompt-library.json` に、2 字下げ JSON で保存する。
 
-- 保存ファイルの読み書き（`library.ts`・`storage.ts`）とフォルダの記録（`folder-memory.ts`）は、旧コードとテストをそのまま移した。記録の DB・ストア・キーは変えず、旧版で選んだフォルダを引き継ぐ。
-- 画面は共通部品で作り直した。足したもの：一覧の上から9件の数字キーでのコピー、カードのタグでの絞り込み、保存していない入力を捨てる前の確認、ホームから受け取った文章を本文にした新しいプロンプト（`new-from-text`）、ホームに置いたフォルダを保存先にすること（`use-folder`）。置いただけでは書き込みの許可を求められないため、許可が要るときは「（フォルダ名）を保存先にする」のボタンから求める。
-- 編集画面は、ほかの画面を見ている間は閉じておき、戻ったら開き直す（隠れた画面のモーダルがほかの画面の操作を止めないため）。
+```json
+{
+  "format": "toolbox-prompt-library",
+  "version": 2,
+  "prompts": [
+    {
+      "id": "uuid",
+      "title": "タイトル",
+      "summary": "概要（空文字可）",
+      "body": "本文",
+      "tags": ["タグ1"],
+      "hidden": false
+    }
+  ]
+}
+```
 
-## 概要・並び替え・表示の切り替え・エクスポート・インポート（2026-10-18）
+- `id` は追加時に `crypto.randomUUID()` で採番し、編集・削除・移動の対象特定に使う。
+- `prompts` 配列の順番をそのまま一覧および数字キー（`1`〜`9`）の並び順とする。新規追加は末尾に入れる。
+- **互換性と破損保護**：
+  - `version: 1`（概要・`hidden`・任意並び順を持たない旧形式）は `summary: ''`・`hidden: false` を補い、`Intl.Collator('ja', { numeric: true })` のタイトル順で読み込む。読み込みだけでは書き換えず、次回書き込み時に `version: 2` で保存する。
+  - `version > 2` は「新しい版の toolbox で開いてください」と表示して読まない。JSON 構文エラーや型不正・`id` 重複も `LibraryFormatError` として上書きせず理由を表示する。作成直後の空ファイルのみ新規ライブラリとして初期化する。
 
-- **保存ファイルの版2**：各プロンプトに `summary`（概要。空文字可）と `hidden`（一覧に出さない）を加え、`prompts` の配列の順を一覧の並び順とした。`{ "format": "toolbox-prompt-library", "version": 2, "prompts": [{ "id", "title", "summary", "body", "tags", "hidden" }] }`。
-- **版1の読み込み**：版1は `summary: ''`・`hidden: false` とし、それまでの一覧と同じタイトル順に並べて読む。読むだけでは書き込まず、次の書き込みで版2になる。版2で書いたファイルは版1のツールでは「新しい版」として開かない。
-- **並び替え・表示の切り替え**：ボタン・ドラッグの操作ごとに `changeLibrary()` で書き込む。続けて押しても取りこぼさないよう、画面へ先に反映し、書き込みは操作した順に1つずつ行う。書き込めなかったらファイルの内容で一覧を戻す。動かす先は位置ではなく相手の `id`（その前か後ろ）で指し、ほかのタブで並びが変わっていても見ていた並びのとおりに動かす。並び替えの間も既存のタグの絞り込みを使え、見えている隣のプロンプトと入れ替わる。
-- **エクスポート**：画面に持っている内容を版2の形で `prompt-library-YYYY-MM-DD.json` としてダウンロードする（利用者の操作の中で同期的に始めるため、読み直さない。画面に戻ったときの読み直しで最新になっている）。
-- **インポート**：`parseLibrary()` で検査し、読めないファイル・0件のファイルは取り込まない。追加はタイトル・概要・本文・タグが同じものを足さず、`id` が重なるものに新しい `id` を付けて末尾に足す。上書きは `prompts` を丸ごと置き換える。どちらも書き込む直前に読み直した内容に当てる。
+### 書き込み・同時編集・競合制御
 
-## 一覧と本文の表示（2026-12-12）
+- `createWritable()` は一時ファイル経由で `close()` 時に置き換えるため、自前の一時ファイルは作らない。
+- すべての書き込みは `changeLibrary()` を通し、Web Locks（`LIBRARY_LOCK = 'toolbox-prompt-library'`）を取得してからファイルを読み直し、変更を当てて書き込む。これにより複数タブからの同時書き込みによる変更消失を防ぐ（macOS ヘッドレス Chrome 159 の `file://` で `navigator.locks.request` の動作を確認済み）。
+- 編集の保存では、読み直した最新の対象プロンプトと編集開始時の内容（`title`・`summary`・`body`・`tags`）を比較し、差異があれば `PromptChangedError` として書き込まずに知らせ、比較基準を最新へ更新する。利用者が再度「保存」を押すと上書きする。他タブで削除されていた場合は `PromptMissingError` として保存せず案内する。
+- 並び替え・表示切替は操作直後に画面へ反映し、`arrangeQueue` で操作順に直列書き込みする。移動先は添字ではなく相手の `id`（`before` / `after`）で指定し、別タブで並びが変わっていても意図どおりに移動する。書き込み失敗時はファイルを読み直して画面を戻す。
+- 画面が再表示されたとき（`active` 復帰・`visibilitychange`）にファイルを読み直して一覧を最新化する。
 
-- 一覧、本文、数字キーの対象は同じ絞り込み結果（`shown`）から決める。選んだプロンプトは ID だけを画面内で保持し、ファイルを読み直したときに古い本文を残さない。幅 800px 以下では選んだ項目の直下に本文を開く。広い画面で選択対象が一覧にない場合は先頭を表示する。
-- フォルダを選ぶ前と一覧が空のときに出す見本は、保存データや数字キーの対象に含めない。「この例から作る」は通常の新規編集と同じく、追加を確定したときだけ書き込む。
-- 保存先選択画面のドロップは共通の `useDropZone()` を使い、ホームと同じ `use-folder` の処理で開く。保存ファイルの版とフォルダの記録は従来どおり。
+### 許可とフォルダ記憶
 
-## 同時の書き込みと編集の競合（2026-12-12）
+- 起動時に IndexedDB（`toolbox-prompt-library`／`folders`／`library-folder`）から前回の `FileSystemDirectoryHandle` を読み込み、`queryPermission({ mode: 'readwrite' })` が `granted` なら自動で開く。未許可なら開始画面に「前回のフォルダ「フォルダ名」を開く」を出し、押下時に `requestPermission()` を呼ぶ。
+- ホームまたは開始画面にドロップされたフォルダ（`use-folder`）は、書き込み許可がない場合「「フォルダ名」を保存先にする」ボタンから許可を求める。
+- ローカルノートと同じ `src/lib/idb.ts`（`createRecordStore()`）を共有しつつ、DB 名・レコード検証・許可再要求は各ツールの仕様に合わせて分離している。
 
-セキュリティレビューの指摘に対応した。
+### 画面構成と操作
 
-- 読み直してから書き終えるまでに別のタブが書き込むと、その変更を上書きして失うことがあった。`changeLibrary()` を標準の Web Locks（`navigator.locks.request('toolbox-prompt-library', …)`）で包み、全タブで1つずつ書き込む。macOS のヘッドレス Chrome 159 で、`file://` のページから `navigator.locks.request` が使えることを確かめた。jsdom は Web Locks を持たないため、その場合だけ排他せずに書き込む（対象のブラウザーでは常に排他する）。
-- 編集中のプロンプトがほかのタブで変更されていても、ID があれば上書きしていた。保存時に、保存ファイルの今の内容（タイトル・概要・本文・タグ）が編集を始めたときと違えば書き込まずに知らせ、比べる相手を今の内容に替える。もう一度「保存」を押すと上書きする。
+- **一覧・本文プレビュー**：一覧・本文・数字キーは同一の絞り込み結果（`shown`）を参照する。画面状態には選択中の `previewId` のみを保持し、再読み込み時に古い本文が残らないようにする。幅 800px 超では 2 ペイン（未選択時は先頭を表示）、幅 800px 以下では選択項目の直下に本文を開閉し、切り替え時に見出しが画面上へ隠れないようスクロールする。
+- **サンプル**：フォルダ選択前と空一覧に表示するサンプルは保存データと数字キーの対象に含めない。「この例から作る」は通常の新規編集と同じく確定時のみ書き込む。
+- **タグ**：入力は空白・カンマ・読点で分割（NFC 正規化・重複除去）し、使用中タグは `Intl.Collator('ja', { numeric: true })` で名前順に並べる。編集画面では非表示項目を含む全使用タグを候補に表示する。
+- **ヘッダーメニューとダイアログ**：右上のフォルダ名メニューに「ファイルを読み直す」「別のフォルダを選ぶ」「エクスポート（JSON をダウンロード）」「インポート（JSON から読み込む）」を収める。編集ダイアログは他ツールへ移動している間は閉じ、戻ったときに開き直す。
+- **エクスポート・インポート**：エクスポートは画面上の最新内容を同期的にダウンロードする。インポートは `parseLibrary()` で検証し、0 件や不正形式を拒否する。追加時は内容一致（タイトル・概要・本文・タグ）を除外し、重複 `id` のみ再採番して末尾へ追加する。
 
-## 未検証事項
+## 未確認事項
 
-- `file://` で開いたページで、Clipboard API の `writeText` が使えるか。
-- `file://` の IndexedDB が toolbox の版（解凍先のフォルダ）をまたいで共有され、保存したフォルダの記録を新しい版で読めるか。共有されない場合は、新しい版で一度フォルダを選び直すことになる。
-- `file://` での書き込み許可と保存ファイルの作成・上書き（ローカルノートでも書き込みの実機確認は未完了）。
-- 会社の PC のブラウザー設定（管理ポリシー）で、File System Access API が止められていないか。
+toolbox 全体で未確認の項目（Windows・Edge・最小対応版 129、会社 PC でのローカル実行・File System Access 制限など）は [docs/system-design.md の未確認事項](../../../../docs/system-design.md#配布運用前に確認すべき事項未確認) を参照。本ツール固有の未確認事項は次のとおり。
 
-## 実装時に委ねること
-
-- ファイル構成、関数・型の分け方。
-- 保存ファイルの書き込み方の細部（一時ファイル経由かどうかなど）と、IndexedDB の DB 名・キー名。
+- `file://` 実機環境での Clipboard API（`navigator.clipboard.writeText()`）の動作。
+- `file://` 実機環境での実フォルダ選択・書き込み許可（再要求を含む）・`prompt-library.json` の作成と上書き、および版をまたいだ実フォルダハンドルの再オープン（IndexedDB 自体の版またぎ共有は全体設計の復旧訓練で確認済み）。
+- 複数タブで同一の実フォルダを同時に編集・書き込みした際の実機挙動（自動テストでは模擬ファイル＋Node.js の Web Locks、`file://` の Web Locks API 自体はヘッドレス Chrome 159 で確認済み）。

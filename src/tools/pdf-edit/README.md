@@ -61,4 +61,4 @@ PDF の処理は toolbox の共有の PDF エンジン（`src/engine/pdf/`）を
 
 個人・業務用の PDF は Git 管理対象外の `local-samples/` に置きます。共有のテストには合成データを使い、内容を外部サービスへ送信しないでください。
 
-要件と当初の要望は [docs/RFP.md](docs/RFP.md)、技術構成は [docs/software-stack.md](docs/software-stack.md)、検証結果は [docs/verification.md](docs/verification.md) を参照してください。
+当初の要望は [docs/RFP.md](docs/RFP.md)、現行の要件・技術構成は [docs/software-stack.md](docs/software-stack.md)、検証結果は [docs/verification.md](docs/verification.md) を参照してください。

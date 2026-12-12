@@ -54,6 +54,6 @@
 | `judge.test.ts`・`time.test.ts` | 判定・見本の位置・時間の表示 |
 | `index.test.tsx` | 例文とファイルの読み込み、ショートカットの変更、開始・終了、変換確定時の進み具合、結果と再挑戦（ファイル選択・入力イベントを模擬し、実際の IME は使わない） |
 
-文字単位の差分は、共通部品の [`src/engine/diff/`](../../engine/diff/)（Rust のクレート `text-diff` の WebAssembly。文章比較と共用）を使います。Myers の O(ND) 法を先頭から進め、抜けを後ろに寄せ、期限を過ぎたら打ち切ります。Rust（rustup）が要り、Vite の起動時（開発サーバー・テスト・ビルド）に `vite/rust.ts` が cargo でビルドします。出力（`src/engine/diff/wasm/target/`）は Git 管理外です。Rust 側のテスト（差分が前と後を組み立て直せること、編集の数が最小であること、抜けを後ろに寄せること、区切りの並び、期限）は `src/engine/diff/wasm/` で `cargo test` を実行します（toolbox のコマンドには含まれません）。
+文字単位の差分は共通部品の [`src/engine/diff/`](../../engine/diff/)（Rust 製 WebAssembly。文章比較と共用）を使います。Rust（rustup）の前提や Vite 起動時の自動ビルドは [共通の開発・リリース手順](../../../docs/development.md#開発する) を参照してください。Rust 側の単体テストは `src/engine/diff/wasm/` で `cargo test` を実行します（toolbox のコマンドには含まれません）。
 
 要件は [docs/software-requirements.md](docs/software-requirements.md)、技術構成は [docs/software-stack.md](docs/software-stack.md)、検証結果は [docs/verification.md](docs/verification.md) を参照してください。
