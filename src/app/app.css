@@ -251,6 +251,20 @@
   color: #dae4ff;
   font-size: 14px;
 }
+/* フォルダを選べるブラウザーでは、案内がフォルダを選ぶボタンになる。 */
+button.home-hint {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+button.home-hint:hover > .tb-icon {
+  background: #ffffff26;
+}
+button.home-hint:focus-visible {
+  outline-color: white;
+  outline-offset: 3px;
+}
 .home-waves {
   position: absolute;
   inset: 0 0 0 auto;

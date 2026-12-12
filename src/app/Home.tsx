@@ -3,7 +3,7 @@
 import { useComputed, useSignal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { canUseFolders, hasFiles } from '../lib/files';
+import { canUseFolders, errorName, hasFiles } from '../lib/files';
 import { isEditable, modKey } from '../lib/platform';
 import { Button, IconButton, toast } from '../ui/components';
 import { Icon } from '../ui/icons';
@@ -123,6 +123,40 @@ export function Home({ active }: { active: boolean }) {
     event.preventDefault();
   });
 
+  // 案内を押すとフォルダを選べる。選んだフォルダは、置いたときと同じく受け取れるツールへ渡す。
+  const pickable = !editing.value && canUseFolders();
+  async function pickFolder() {
+    let folder: FileSystemDirectoryHandle;
+    try {
+      folder = await window.showDirectoryPicker!({ id: 'home' });
+    } catch (error) {
+      if (errorName(error) !== 'AbortError')
+        toast('フォルダを開けませんでした。', { tone: 'error' });
+      return;
+    }
+    deliver({ kind: 'folder', folder });
+  }
+
+  // button の中にも置けるよう、p ではなく span にする。
+  const guide = (
+    <>
+      {waves}
+      <Icon name={editing.value ? 'grip' : 'download'} />
+      {editing.value ? (
+        <span>
+          <strong>ツールを並べ替える</strong>
+          ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
+        </span>
+      ) : (
+        <span>
+          <strong>ファイルやフォルダをドロップ</strong>
+          {pickable ? 'クリックでフォルダを選ぶか、' : 'または '}
+          <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
+        </span>
+      )}
+    </>
+  );
+
   const arranged = cards.arranged.value;
   const visible = arranged.order.filter((id) => editing.value || !arranged.hidden.has(id));
 
@@ -163,21 +197,13 @@ export function Home({ active }: { active: boolean }) {
           </div>
         </header>
 
-        <div class="home-hint">
-          {waves}
-          <Icon name={editing.value ? 'grip' : 'download'} />
-          {editing.value ? (
-            <p>
-              <strong>ツールを並べ替える</strong>
-              ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
-            </p>
-          ) : (
-            <p>
-              <strong>ファイルやフォルダをドロップ</strong>
-              または <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
-            </p>
-          )}
-        </div>
+        {pickable ? (
+          <button type="button" class="home-hint" onClick={pickFolder}>
+            {guide}
+          </button>
+        ) : (
+          <div class="home-hint">{guide}</div>
+        )}
 
         <div class="home-toolbar">
           <h2>ツール一覧</h2>
