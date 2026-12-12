@@ -1668,7 +1668,7 @@ function PartView({
 export const textCompare: ToolDefinition = {
   id: 'text-compare',
   name: '文章比較',
-  description: '2つの文章を並べて、違いを色分けでひと目に',
+  description: '2つの文章を並べて違いを色分け',
   icon,
   intents: [
     {

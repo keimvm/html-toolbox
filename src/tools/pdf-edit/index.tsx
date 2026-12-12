@@ -2066,7 +2066,7 @@ function create() {
 export const pdfEdit: ToolDefinition = {
   id: 'pdf-edit',
   name: 'PDF編集',
-  description: 'ページの整理・結合、画像や文字の取り出し、不要な要素の削除',
+  description: 'ページの整理・結合や文字と画像の抽出',
   icon,
   intents: [
     {

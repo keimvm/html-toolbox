@@ -14,7 +14,8 @@ import { createCards } from './cards';
 import { allTools } from './registry';
 import { deliver, mayAccept } from './deliver';
 import { createFlow, flowEnabled } from './flow';
-import { ThemeToggle, versionLabel } from './frame';
+import { ThemeToggle, VERSION, versionLabel } from './frame';
+import toolboxIcon from './toolbox-icon.png';
 import type { DragHint, Incoming } from './tool';
 import { instances, openTool, routeRendered } from './workspace';
 
@@ -26,6 +27,37 @@ function dragHint(event: DragEvent): DragHint {
   const items = Array.from(event.dataTransfer?.items ?? []).filter((item) => item.kind === 'file');
   return { types: items.map((item) => item.type), count: items.length };
 }
+
+// 案内の波は静止画。タイマーなどの作業状況が変わっても、曲線は作り直さない。
+const waves = (
+  <svg class="home-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="home-wave">
+        <stop stop-color="#788bff" stop-opacity="0" />
+        <stop offset=".34" stop-color="#859bff" />
+        <stop offset=".62" stop-color="#8bf4ff" />
+        <stop offset=".85" stop-color="#bba1ff" />
+        <stop offset="1" stop-color="#788fff" />
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#home-wave)">
+      {Array.from({ length: 76 }, (_, i) => (
+        <path
+          key={i}
+          opacity={0.14 + 0.65 * Math.cos(i / 25) ** 4}
+          d={`M0 ${140 + i} C${280 + i} ${-140 + i * 7} ${355 + i * 3} ${410 - i * 5} 860 ${-158 + i * 3}`}
+        />
+      ))}
+      {Array.from({ length: 46 }, (_, i) => (
+        <path
+          key={i}
+          opacity={0.11 + 0.5 * Math.cos(i / 15) ** 4}
+          d={`M0 ${147 + i * 4} C${281 + i * 3} ${452 - i * 6} ${449 + i * 4} ${-324 + i * 8} 860 ${245 - i * 2}`}
+        />
+      ))}
+    </g>
+  </svg>
+);
 
 export function Home({ active }: { active: boolean }) {
   const cards = useCards();
@@ -138,14 +170,15 @@ export function Home({ active }: { active: boolean }) {
       <canvas ref={canvas} class="home-flow" aria-hidden="true" />
       <main class="home-main">
         <header class="home-header">
-          <div>
-            <h1 class="home-title">toolbox</h1>
-            <p class="home-lead">PC の中で完結する、便利ツール集</p>
-          </div>
+          <h1 class="home-title">
+            <img src={toolboxIcon} alt="" />
+            toolbox
+          </h1>
+          <p class="home-version">
+            {VERSION !== 'dev' && 'v'}
+            {versionLabel}
+          </p>
           <div class="home-meta">
-            <p class="home-version">
-              版 <strong>{versionLabel}</strong>
-            </p>
             {motion.value && (
               <IconButton
                 icon={flowEnabled.value ? 'waves' : 'waves-off'}
@@ -164,26 +197,34 @@ export function Home({ active }: { active: boolean }) {
           </div>
         </header>
 
-        <div class="home-toolbar">
+        <div class="home-hint">
+          {waves}
+          <Icon name={editing.value ? 'grip' : 'download'} />
           {editing.value ? (
-            <p class="home-hint">
-              ドラッグや「前へ」「後へ」で並べ替え。「表示」を外すと一覧から隠れます。
+            <p>
+              <strong>ツールを並べ替える</strong>
+              ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
             </p>
           ) : (
-            <p class="home-hint home-drop-hint">
-              <Icon name="inbox" />
-              <span>
-                ファイルやフォルダをドロップ、または <kbd>{modKey}</kbd>+<kbd>V</kbd>{' '}
-                で貼り付けると使えるツールで開きます。
-              </span>
+            <p>
+              <strong>ファイルやフォルダをドロップ</strong>
+              または <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
             </p>
           )}
+        </div>
+
+        <div class="home-toolbar">
+          <h2>ツール一覧</h2>
           {editing.value && (
             <Button variant="quiet" disabled={!cards.customized} onClick={() => cards.reset()}>
               元の並びに戻す
             </Button>
           )}
-          <Button variant="secondary" onClick={() => (editing.value = !editing.value)}>
+          <Button
+            variant={editing.value ? 'primary' : 'secondary'}
+            icon={editing.value ? 'check' : 'sliders'}
+            onClick={() => (editing.value = !editing.value)}
+          >
             {editing.value ? '完了' : '並べ替え・表示'}
           </Button>
         </div>
@@ -247,30 +288,31 @@ export function Home({ active }: { active: boolean }) {
                     openTool(id);
                   }}
                 >
-                  <span class="home-card-top">
-                    <img
-                      class="home-card-icon"
-                      src={tool.icon}
-                      alt=""
-                      style={
-                        {
-                          viewTransitionName: active ? `tool-${id}` : undefined,
-                        } as JSX.CSSProperties
-                      }
-                    />
-                    {status?.unsaved && (
-                      <span class="tb-badge" data-tone="accent">
-                        <span class="tb-dot" />
-                        作業中
-                      </span>
-                    )}
-                  </span>
+                  <img
+                    class="home-card-icon"
+                    src={tool.icon}
+                    alt=""
+                    style={
+                      {
+                        viewTransitionName: active ? `tool-${id}` : undefined,
+                      } as JSX.CSSProperties
+                    }
+                  />
                   <span class="home-card-name">{tool.name}</span>
+                  <Icon name={editing.value ? 'grip' : 'arrow-mark'} class="home-card-arrow" />
                   <span class="home-card-description">{tool.description}</span>
-                  {status?.summary && <span class="home-card-status">{status.summary}</span>}
-                  <span class="home-card-open" aria-hidden="true">
-                    {accepts ? 'ここに置いて開く' : status?.summary ? '続ける' : '開く'}
-                  </span>
+                  {(status?.summary || status?.unsaved) && (
+                    <span class="home-card-status">
+                      {status.unsaved && (
+                        <span class="tb-badge" data-tone="accent">
+                          <span class="tb-dot" />
+                          作業中
+                        </span>
+                      )}
+                      {status.summary && <span class="home-summary">{status.summary}</span>}
+                    </span>
+                  )}
+                  {accepts && <span class="home-card-drop">ここに置いて開く</span>}
                 </a>
                 {editing.value && (
                   <div class="home-card-controls">
@@ -315,6 +357,10 @@ export function Home({ active }: { active: boolean }) {
             表示するツールがありません。「並べ替え・表示」から選んでください。
           </p>
         )}
+        <p class="home-privacy">
+          <Icon name="shield" />
+          すべての処理はこの PC 内で完結します
+        </p>
       </main>
       {/* ドラッグ中の種類を読む。受け付けるかの判断と印は ui/drop.ts が行う。 */}
       <DragWatcher active={active && !editing.value} onHint={(value) => (hint.value = value)} />

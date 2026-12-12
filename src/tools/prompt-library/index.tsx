@@ -1141,7 +1141,7 @@ function create() {
 export const promptLibrary: ToolDefinition = {
   id: 'prompt-library',
   name: 'プロンプト集',
-  description: 'よく使うプロンプトを手元に整理、タグで即コピー',
+  description: 'プロンプトをタグで整理してすぐコピー',
   icon,
   intents: [
     {

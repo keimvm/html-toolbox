@@ -1500,7 +1500,7 @@ function ShortcutHelp() {
 export const tableMaker: ToolDefinition = {
   id: 'table-maker',
   name: '表作成',
-  description: '表を手軽に作って、Markdown や Excel 形式でコピー',
+  description: '表を Markdown や Excel 用にコピー',
   icon,
   intents: [
     {

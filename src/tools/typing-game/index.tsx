@@ -766,7 +766,7 @@ function Result({
 export const typingGame: ToolDefinition = {
   id: 'typing-game',
   name: 'タイピングゲーム',
-  description: '好きな文章を見本に、いつもの日本語入力で腕試し',
+  description: '好きな文章を見本に日本語入力を練習',
   icon,
   intents: [
     {

@@ -686,7 +686,7 @@ const imageOrPdf = (file: File) => isImage(file) || isPdf(file);
 export const imageConverter: ToolDefinition = {
   id: 'image-converter',
   name: '画像変換',
-  description: 'リサイズ・圧縮・注釈の書き込み、PDFとの相互変換も',
+  description: '画像の圧縮・リサイズ・注釈・PDF 変換',
   icon,
   intents: [
     {

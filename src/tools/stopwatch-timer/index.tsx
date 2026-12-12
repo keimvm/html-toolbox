@@ -492,7 +492,7 @@ function create() {
 export const stopwatchTimer: ToolDefinition = {
   id: 'stopwatch-timer',
   name: 'タイマー',
-  description: 'ラップ付きのストップウォッチと、時間になると音で知らせるタイマー',
+  description: 'ストップウォッチとアラーム付きタイマー',
   icon,
   intents: [],
   create,

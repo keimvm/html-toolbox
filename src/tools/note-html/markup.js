@@ -49,7 +49,7 @@ export const BODY = `<div class="workspace">
     <div id="notice" class="notice" role="alert" hidden><p id="notice-text"></p><button class="tb-button tb-secondary" id="notice-action" hidden></button><button id="notice-close" class="tb-button text-button" aria-label="通知を閉じる">閉じる</button></div>
     <p id="format-warning" class="format-warning" hidden></p>
     <div id="welcome" class="welcome">
-      <div class="welcome-mark"><svg class="icon"><use href="#icon-note"/></svg></div>
+      <div class="tb-empty-mark"><svg class="tb-icon" aria-hidden="true"><use href="#icon-note"/></svg></div>
       <h2 id="welcome-title">いつものフォルダが、<br>ノートになる。</h2>
       <p id="welcome-text">Markdown を読み、書き、そのまま保存。<br>ノートの置き場所は変わりません。</p>
       <button id="welcome-open" class="tb-button tb-primary"><svg class="icon"><use href="#icon-folder"/></svg><span>フォルダを開く</span></button>

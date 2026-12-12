@@ -63,17 +63,17 @@
     background-color var(--tb-transition);
 }
 .tc-pane:focus-within {
-  border-color: var(--tb-gold);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-gold) 14%, transparent);
+  border-color: var(--tb-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-focus) 14%, transparent);
 }
 .tc-pane.is-waiting {
   border-style: dashed;
-  border-color: color-mix(in srgb, var(--tb-gold) 65%, var(--tb-line));
-  background: color-mix(in srgb, var(--tb-gold-tint) 30%, var(--tb-surface));
+  border-color: color-mix(in srgb, var(--tb-accent) 65%, var(--tb-line));
+  background: color-mix(in srgb, var(--tb-accent-tint) 30%, var(--tb-surface));
 }
 .tc-pane[data-tb-file-drag] {
-  border-color: var(--tb-gold);
-  background: color-mix(in srgb, var(--tb-gold-tint) 45%, var(--tb-surface));
+  border-color: var(--tb-accent);
+  background: color-mix(in srgb, var(--tb-accent-tint) 45%, var(--tb-surface));
 }
 
 .tc-pane-head {
@@ -256,7 +256,7 @@ textarea.tc-field::placeholder {
 .tc-splitter:hover::before,
 .tc-splitter:focus-visible::before,
 .tc[data-resizing] .tc-splitter::before {
-  background: color-mix(in srgb, var(--tb-gold) 65%, transparent);
+  background: color-mix(in srgb, var(--tb-accent) 65%, transparent);
 }
 .tc-splitter-toggle {
   position: relative;
@@ -284,7 +284,7 @@ textarea.tc-field::placeholder {
   height: 13px;
 }
 .tc-splitter-toggle:hover {
-  border-color: color-mix(in srgb, var(--tb-gold) 65%, var(--tb-line));
+  border-color: color-mix(in srgb, var(--tb-accent) 65%, var(--tb-line));
   background: var(--tb-raised);
   color: var(--tb-ink);
   box-shadow: 0 1px 4px var(--tb-shadow);
@@ -577,9 +577,9 @@ textarea.tc-field::placeholder {
   border-color: var(--tb-line-strong);
 }
 .tc-list-item.is-current {
-  border-color: var(--tb-gold);
-  background: var(--tb-gold-tint);
-  box-shadow: inset 3px 0 0 var(--tb-gold);
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
+  box-shadow: inset 3px 0 0 var(--tb-accent);
 }
 .tc-list-item.is-reviewed {
   opacity: 0.62;
@@ -727,10 +727,10 @@ textarea.tc-field::placeholder {
 .tc-minimap-mark.is-current {
   left: 1px;
   right: 1px;
-  background: var(--tb-gold);
+  background: var(--tb-accent);
   box-shadow:
     0 0 0 1px var(--tb-surface),
-    0 0 6px color-mix(in srgb, var(--tb-gold) 70%, transparent);
+    0 0 6px color-mix(in srgb, var(--tb-accent) 70%, transparent);
   opacity: 1;
   z-index: 2;
 }
@@ -761,7 +761,7 @@ textarea.tc-field::placeholder {
   font-size: 13px;
 }
 .tc-guide.is-waiting strong {
-  color: var(--tb-gold);
+  color: var(--tb-accent);
 }
 .tc-message {
   margin: 0;
@@ -930,7 +930,7 @@ textarea.tc-field::placeholder {
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tb-success) 55%, var(--tb-line));
 }
 .tc-change.is-current-row > .tc-cell:first-child {
-  box-shadow: inset 4px 0 0 var(--tb-gold);
+  box-shadow: inset 4px 0 0 var(--tb-accent);
 }
 .tc-cell.is-removed {
   background: var(--tc-removed-row);
@@ -951,7 +951,7 @@ textarea.tc-field::placeholder {
 .tc-change.is-current-row > .tc-cell:not(.is-empty) {
   background-image: linear-gradient(
     to right,
-    color-mix(in srgb, var(--tb-gold) 12%, transparent),
+    color-mix(in srgb, var(--tb-accent) 12%, transparent),
     transparent 36%
   );
 }
@@ -989,15 +989,15 @@ textarea.tc-field::placeholder {
 }
 .tc-removed.is-hover,
 .tc-added.is-hover {
-  outline: 1.5px solid color-mix(in srgb, var(--tb-gold) 85%, transparent);
+  outline: 1.5px solid color-mix(in srgb, var(--tb-accent) 85%, transparent);
   outline-offset: 1px;
   opacity: 1;
 }
 .tc-removed.is-current,
 .tc-added.is-current {
-  outline: 2px solid var(--tb-gold);
+  outline: 2px solid var(--tb-accent);
   outline-offset: 1px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tb-gold) 20%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tb-accent) 20%, transparent);
   opacity: 1;
 }
 
