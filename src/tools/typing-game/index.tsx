@@ -6,12 +6,15 @@ import { Component } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
-import { isTextFile } from '../../lib/files';
+import { isTextFile, pickFiles } from '../../lib/files';
+import { number } from '../../lib/format';
 import { prefersReducedMotion } from '../../lib/platform';
 import { Button, toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
+import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
 import { loadDiff } from '../../engine/diff';
+import { Course } from './course';
 import { countChars, createLocator, graphemes, isBlank, judge, type Judgement } from './judge';
 import {
   eventShortcut,
@@ -26,7 +29,15 @@ import './style.css';
 
 /** setup：文章を貼る、countdown：3秒、typing：打っている間、judging：判定中、result：結果。 */
 type Phase = 'setup' | 'countdown' | 'typing' | 'judging' | 'result';
+interface PracticeResult {
+  elapsed: number;
+  input: string;
+  judgement: Judgement | undefined;
+}
+
 const COUNT_FROM = 3;
+const EXAMPLE =
+  '湖のほとりを、赤いマフラーの白猫が走っていく。鉄橋を渡る電車と、次の駅までかけっこだ。';
 const motion = () => !prefersReducedMotion.matches;
 
 /** 見本の文字の要素は、確定のたびに直接書き換える。Preact に描き直させない。 */
@@ -35,25 +46,20 @@ class Host extends Component<{ hostRef: (element: HTMLDivElement | null) => void
     return false;
   }
   render() {
-    return <div class="tg-text tg-sample" ref={this.props.hostRef} />;
+    return <div class="tg-text tg-sample tb-scroll" ref={this.props.hostRef} />;
   }
 }
 
 function create() {
   const phase = signal<Phase>('setup');
   const source = signal('');
+  const sourceCount = computed(() => countChars(source.value));
   const note = signal('');
   const countNumber = signal('');
-  const going = signal(false);
   const elapsedText = signal('');
-  const complete = signal(false);
   const composing = signal(false);
   const progress = signal({ done: 0, total: 0 });
-  const result = signal<{
-    elapsed: number;
-    input: string;
-    judgement: Judgement | undefined;
-  } | null>(null);
+  const result = signal<PracticeResult | null>(null);
   const announce = signal('');
   let active = false;
   // 打っている間の進み具合に使う差分の WebAssembly を、開いたときに読み込んでおく。
@@ -69,7 +75,6 @@ function create() {
   let startedAt = 0;
   let clockTimer = 0;
   let countdownTimer = 0;
-  let goTimer = 0;
   /** 1回ごとに増やし、前の回の判定結果やタイマーを無視する。 */
   let attempt = 0;
   const elements: {
@@ -81,13 +86,11 @@ function create() {
     countdown?: HTMLDivElement | null;
     countNumber?: HTMLSpanElement | null;
     ring?: SVGCircleElement | null;
-    progress?: HTMLSpanElement | null;
     samplePane?: HTMLElement | null;
     diffs?: HTMLElement | null;
   } = {};
 
   const status = computed(() => {
-    const total = countChars(source.value);
     switch (phase.value) {
       case 'typing':
         return {
@@ -99,15 +102,14 @@ function create() {
           ? { summary: `前回 ${formatClock(result.value.elapsed, { tenths: true })}` }
           : {};
       default:
-        return total ? { summary: `見本 ${total.toLocaleString()} 文字` } : {};
+        return sourceCount.value ? { summary: `見本 ${number(sourceCount.value)} 文字` } : {};
     }
   });
 
   function stopTimers() {
     clearTimeout(countdownTimer);
-    clearTimeout(goTimer);
     clearInterval(clockTimer);
-    countdownTimer = goTimer = clockTimer = 0;
+    countdownTimer = clockTimer = 0;
   }
 
   function focusLater(element: () => HTMLElement | null | undefined, select = false) {
@@ -127,24 +129,22 @@ function create() {
     stopTimers();
     batch(() => {
       composing.value = false;
-      complete.value = false;
-      going.value = false;
       phase.value = 'setup';
       note.value = message;
+      announce.value = '';
+      result.value = null;
+      progress.value = { done: 0, total: 0 };
     });
     if (elements.typed) elements.typed.value = '';
-    focusLater(
-      () => (select || !countChars(source.value) ? elements.source : elements.start),
-      select,
-    );
+    focusLater(() => (select || !sourceCount.value ? elements.source : elements.start), select);
   }
 
-  /** 貼り付けを受け取ったことを、見本の枠を一瞬光らせて知らせる。 */
+  /** 新しい見本を受け取ったら、枠を一瞬光らせて知らせる。 */
   function acknowledge() {
     if (!motion()) return;
     elements.samplePane?.animate(
       [
-        { boxShadow: '0 0 0 4px color-mix(in srgb, var(--tb-gold) 32%, transparent)' },
+        { boxShadow: '0 0 0 4px color-mix(in srgb, var(--tb-accent) 18%, transparent)' },
         { boxShadow: '0 0 0 4px transparent' },
       ],
       { duration: 700, easing: 'ease-out' },
@@ -217,11 +217,10 @@ function create() {
     sampleText = text;
     batch(() => {
       phase.value = 'countdown';
-      going.value = false;
-      complete.value = false;
       composing.value = false;
       note.value = '';
       result.value = null;
+      announce.value = '';
       elapsedText.value = formatClock(0);
     });
     if (elements.typed) {
@@ -249,11 +248,8 @@ function create() {
     clockTimer = window.setInterval(() => {
       elapsedText.value = formatClock(performance.now() - startedAt);
     }, 250);
-    // 「スタート」を一瞬見せて消す。重ねている間も入力の邪魔はしない。
-    countNumber.value = 'スタート';
-    going.value = true;
+    announce.value = 'スタート。見本を入力してください。';
     focusLater(() => elements.typed);
-    goTimer = window.setTimeout(() => (going.value = false), motion() ? 800 : 400);
   }
 
   // ── 打っている間 ──
@@ -261,7 +257,6 @@ function create() {
   function renderProgress() {
     const total = chars.length;
     progress.value = { done, total };
-    complete.value = total > 0 && done === total;
   }
 
   /** 次に打つ文字が見本の枠の上のほうに来るよう、見本をスクロールする。 */
@@ -291,19 +286,10 @@ function create() {
     } else {
       for (let k = next; k < done; k++) chars[k]!.classList.remove('is-done');
     }
-    const forward = next > done;
     done = next;
     chars[done]?.classList.add('is-next');
     renderProgress();
     keepInView();
-    if (forward && motion())
-      elements.progress?.animate(
-        [
-          { transform: 'scale(2.4)', opacity: 1 },
-          { transform: 'scale(1)', opacity: 0.85 },
-        ],
-        { duration: 520, easing: 'ease-out', pseudoElement: '::after' },
-      );
   }
 
   /** 変換中の文字は数えない。確定のたびに、余分に打った文字・抜かした文字の分を合わせてまとめて進む。 */
@@ -317,7 +303,6 @@ function create() {
   async function finish() {
     const elapsed = performance.now() - startedAt;
     stopTimers();
-    going.value = false;
     const input = elements.typed?.value ?? '';
     if (countChars(input) === 0) {
       toSetup({ message: '1文字も確定していなかったため、結果は出さずに戻りました。' });
@@ -333,11 +318,13 @@ function create() {
       result.value = { elapsed, input, judgement };
       phase.value = 'result';
     });
+    // 結果では両方の文章を先頭から見比べられるようにする。
+    if (elements.sample) elements.sample.scrollTop = 0;
     const differences = judgement?.differences;
     announce.value =
       `終了しました。かかった時間は${formatSpoken(elapsed)}。` +
       (differences === undefined
-        ? '見本と大きく違うため、違う箇所を判定できませんでした。'
+        ? '見本との違いを判定できませんでした。'
         : differences === 0
           ? '見本との違いはありません。'
           : `見本との違いは${differences}か所です。`);
@@ -405,12 +392,28 @@ function create() {
     setSample(text);
   }
 
-  async function readTextFile(file: File) {
+  async function readTextFile(file: File | undefined) {
+    if (!file || !isTextFile(file)) {
+      toast('見本にできるのはテキストファイル（.txt・.md など）です。', { tone: 'error' });
+      return;
+    }
+    const current = attempt;
+    const before = source.value;
     try {
-      setSample(await file.text());
+      const text = await file.text();
+      // 読み込んでいる間に開始した練習や、新しく入力した見本を置き換えない。
+      if (current === attempt && before === source.value) setSample(text);
     } catch {
       toast(`「${file.name}」を読めませんでした。`, { tone: 'error' });
     }
+  }
+
+  async function openSample() {
+    const [file] = await pickFiles({
+      accept: 'text/*,.txt,.md,.markdown,.csv,.tsv,.log',
+      multiple: false,
+    });
+    if (file) await readTextFile(file);
   }
 
   function View({ active: visible }: { active: boolean }) {
@@ -442,192 +445,251 @@ function create() {
       // カウントダウン中にほかの画面へ移ったら、開始をやめる。打っている間はそのまま時間を数える。
       if (!visible && phase.value === 'countdown') toSetup();
       if (visible && phase.value === 'setup') focusLater(() => elements.source);
+      if (visible && phase.value === 'typing') focusLater(() => elements.typed);
     }, [visible]);
     const current = phase.value;
     const { done: doneCount, total } = progress.value;
-    const sourceTotal = countChars(source.value);
+    const setup = current === 'setup';
+    const complete = total > 0 && doneCount === total;
+    const sourceTotal = sourceCount.value;
+    const perfect = result.value?.judgement?.differences === 0;
+    const greeting = sourceTotal ? '準備できたよ！' : '例文でも遊べるよ！';
+    const finishKey = shortcutLabel(finishShortcut.value);
     const drop = useDropZone<HTMLDivElement>({
       enabled: () => visible && phase.value === 'setup',
       label: () => 'テキストファイルを見本にする',
-      onDrop: ({ files }) => {
-        const file = files.find(isTextFile);
-        if (file) void readTextFile(file);
-        else toast('見本にできるのはテキストファイル（.txt・.md）です。', { tone: 'error' });
-      },
+      onDrop: ({ files }) => void readTextFile(files.find(isTextFile)),
     });
     return (
-      <ToolFrame>
-        <div
-          class="tg"
-          data-state={current}
-          data-complete={complete.value ? '' : undefined}
-          ref={drop}
-        >
-          <section
-            class="tg-pane"
-            aria-labelledby="tg-sample-title"
-            ref={(element) => {
-              elements.samplePane = element;
-            }}
-          >
-            <div class="tg-pane-head">
-              <h2 id="tg-sample-title">見本</h2>
-              <span class="tg-count">
-                {current === 'setup'
-                  ? sourceTotal
-                    ? `${sourceTotal.toLocaleString()} 文字`
-                    : ''
-                  : `${doneCount.toLocaleString()} / ${total.toLocaleString()} 文字`}
-              </span>
-              <span
-                class="tg-progress"
-                aria-hidden="true"
-                ref={(element) => {
-                  elements.progress = element;
+      <ToolFrame actions={setup && visible ? <ShortcutSettings /> : undefined}>
+        <div class="tg" data-state={current} data-complete={complete ? '' : undefined} ref={drop}>
+          <div class="tg-board">
+            <Course
+              done={doneCount}
+              total={total}
+              message={setup ? greeting : perfect ? 'ぴったり！' : undefined}
+            />
+            {current === 'result' && result.value && (
+              <Result
+                result={result.value}
+                diffsRef={(element) => {
+                  elements.diffs = element;
                 }}
-                style={{ '--tg-progress': String(total ? doneCount / total : 0) }}
-              />
-            </div>
-            <div class="tg-pane-body">
-              <textarea
-                ref={(element) => {
-                  elements.source = element;
+                retryRef={(element) => {
+                  elements.retry = element;
                 }}
-                class="tb-input tg-text"
-                aria-labelledby="tg-sample-title"
-                placeholder={'練習したい文章を貼り付け（テキストファイルのドロップも可）'}
-                spellcheck={false}
-                autocomplete="off"
-                hidden={current !== 'setup'}
-                // 画面を描く前に受け取った見本（ホームから渡したもの）も、欄に出す。
-                value={source.value}
-                onInput={(event) => (source.value = (event.target as HTMLTextAreaElement).value)}
-                onPaste={() => requestAnimationFrame(acknowledge)}
+                onRetry={startCountdown}
+                onNew={() => toSetup({ select: true })}
               />
-              <div hidden={current === 'setup'} class="tg-sample-wrap">
-                <Host
-                  hostRef={(element) => {
-                    elements.sample = element;
+            )}
+            <div class="tg-fields">
+              <section class="tg-pane" aria-labelledby="tg-sample-title">
+                <div class="tg-pane-head">
+                  <h2 id="tg-sample-title">
+                    <Icon name="file-text" />
+                    {setup ? '練習する文章' : '見本'}
+                  </h2>
+                  {!setup && (
+                    <span class="tg-count">
+                      <strong>{number(doneCount)}</strong> / {number(total)} 文字
+                    </span>
+                  )}
+                  {setup && (
+                    <div class="tg-tools">
+                      {!sourceTotal && (
+                        <Button
+                          size="small"
+                          icon="sparkle"
+                          class="tg-example"
+                          onClick={() => setSample(EXAMPLE)}
+                        >
+                          例文を使う
+                        </Button>
+                      )}
+                      <Button size="small" icon="folder-open" onClick={openSample}>
+                        ファイルを開く
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <div
+                  class="tg-source"
+                  hidden={!setup}
+                  ref={(element) => {
+                    elements.samplePane = element;
                   }}
-                />
-              </div>
-            </div>
-          </section>
-
-          <section class="tg-pane" aria-labelledby="tg-input-title">
-            <div class="tg-pane-head">
-              <h2 id="tg-input-title">入力</h2>
-              {current === 'setup' && <ShortcutSettings />}
-              {current === 'typing' && (
-                <p
-                  class="tg-end-hint"
-                  id="tg-end-hint"
-                  data-composing={composing.value ? '' : undefined}
                 >
-                  確定後に <kbd>{shortcutLabel(finishShortcut.value)}</kbd> で終了
-                </p>
-              )}
-              {(current === 'countdown' || current === 'typing' || current === 'judging') && (
-                <span class="tg-elapsed">{elapsedText.value}</span>
-              )}
-            </div>
-            <div class="tg-pane-body">
-              {current === 'setup' && (
-                <div class="tg-ready">
-                  <button
-                    type="button"
-                    class="tb-button tb-primary tg-start"
+                  <textarea
                     ref={(element) => {
-                      elements.start = element;
+                      elements.source = element;
                     }}
-                    disabled={sourceTotal === 0}
-                    onClick={startCountdown}
+                    class="tb-input tg-text tb-scroll"
+                    aria-labelledby="tg-sample-title"
+                    placeholder="ここに文章を貼り付けてください"
+                    spellcheck={false}
+                    autocomplete="off"
+                    // 画面を描く前に受け取った見本（ホームから渡したもの）も、欄に出す。
+                    value={source.value}
+                    onInput={(event) => {
+                      source.value = event.currentTarget.value;
+                      note.value = '';
+                    }}
+                    onPaste={() => requestAnimationFrame(acknowledge)}
+                  />
+                  <div class="tg-source-foot">
+                    <span>テキストファイルをドロップできます</span>
+                    <span class="tg-count">{number(sourceTotal)} 文字</span>
+                  </div>
+                </div>
+                <div hidden={setup} class="tg-sample-wrap">
+                  <Host
+                    hostRef={(element) => {
+                      elements.sample = element;
+                    }}
+                  />
+                </div>
+              </section>
+
+              <section class="tg-pane" aria-labelledby="tg-input-title" hidden={setup}>
+                <div class="tg-pane-head">
+                  <h2 id="tg-input-title">
+                    <Icon name="keyboard" />
+                    {current === 'result' ? '入力した文章' : '入力'}
+                  </h2>
+                  {current === 'typing' && composing.value && (
+                    <span class="tg-converting">変換中</span>
+                  )}
+                  {current !== 'result' && (
+                    <span class="tg-elapsed" role="timer">
+                      <Icon name="timer" label="経過時間" />
+                      {elapsedText.value}
+                    </span>
+                  )}
+                </div>
+                <div class="tg-input-body">
+                  <textarea
+                    ref={(element) => {
+                      elements.typed = element;
+                    }}
+                    class="tb-input tg-text tb-scroll"
+                    aria-labelledby="tg-input-title"
+                    aria-describedby="tg-end-hint"
+                    placeholder="見本を見ながら、ここに入力"
+                    spellcheck={false}
+                    autocomplete="off"
+                    autocapitalize="off"
+                    hidden={current !== 'typing' && current !== 'judging'}
+                    onInput={(event) => {
+                      if (composing.value || (event as InputEvent).isComposing) return;
+                      updateProgress();
+                    }}
+                  />
+                  <div
+                    class="tg-countdown"
+                    tabIndex={-1}
+                    hidden={current !== 'countdown'}
+                    ref={(element) => {
+                      elements.countdown = element;
+                    }}
                   >
-                    開始
-                  </button>
-                  <p class="tg-shortcut">
-                    <kbd>{shortcutLabel(startShortcut.value)}</kbd> でも開始
-                  </p>
+                    <svg class="tg-ring" viewBox="0 0 120 120" aria-hidden="true">
+                      <circle class="tg-ring-track" cx="60" cy="60" r="56" />
+                      <circle
+                        class="tg-ring-bar"
+                        cx="60"
+                        cy="60"
+                        r="56"
+                        pathLength="1"
+                        ref={(element) => {
+                          elements.ring = element;
+                        }}
+                      />
+                    </svg>
+                    <span
+                      class="tg-count-number"
+                      role="status"
+                      ref={(element) => {
+                        elements.countNumber = element;
+                      }}
+                    >
+                      {countNumber.value}
+                    </span>
+                  </div>
+                  {current === 'judging' && <p class="tg-judging">判定しています…</p>}
+                  {current === 'result' && result.value && (
+                    <Diff input={result.value.input} judgement={result.value.judgement} />
+                  )}
+                </div>
+              </section>
+            </div>
+
+            {setup && (
+              <div class="tg-controls">
+                <div class="tg-guide">
                   {note.value && (
                     <p class="tg-note" role="status">
                       {note.value}
                     </p>
                   )}
-                  <ol class="tg-steps">
-                    <li>左に見本となる文章を貼る（ファイルドロップも可）</li>
-                    <li>「開始」で 3 秒カウントダウン後にスタート</li>
-                    <li>変換を確定した状態で {shortcutLabel(finishShortcut.value)} で終了</li>
-                  </ol>
+                  <span>
+                    <Icon name="timer" />
+                    開始を押すと3秒後にスタート
+                  </span>
+                  <span>
+                    入力を確定して <kbd>{finishKey}</kbd> で終了
+                  </span>
                 </div>
-              )}
-              <textarea
-                ref={(element) => {
-                  elements.typed = element;
-                }}
-                class="tb-input tg-text"
-                aria-labelledby="tg-input-title"
-                aria-describedby="tg-end-hint"
-                placeholder="ここに打ちます"
-                spellcheck={false}
-                autocomplete="off"
-                autocapitalize="off"
-                hidden={!['countdown', 'typing', 'judging'].includes(current)}
-                disabled={current === 'countdown'}
-                onInput={(event) => {
-                  if (composing.value || (event as InputEvent).isComposing) return;
-                  updateProgress();
-                }}
-              />
-              <div
-                class={going.value ? 'tg-countdown is-go' : 'tg-countdown'}
-                tabIndex={-1}
-                hidden={current !== 'countdown' && !going.value}
-                ref={(element) => {
-                  elements.countdown = element;
-                }}
-              >
-                <svg class="tg-ring" viewBox="0 0 120 120" aria-hidden="true">
-                  <circle class="tg-ring-track" cx="60" cy="60" r="56" />
-                  <circle
-                    class="tg-ring-bar"
-                    cx="60"
-                    cy="60"
-                    r="56"
-                    pathLength="1"
-                    ref={(element) => {
-                      elements.ring = element;
-                    }}
-                  />
-                </svg>
-                <span
-                  class="tg-count-number"
-                  role="status"
-                  ref={(element) => {
-                    elements.countNumber = element;
+                <Button
+                  class="tg-start"
+                  variant="primary"
+                  size="large"
+                  icon="play"
+                  buttonRef={(element) => {
+                    elements.start = element;
                   }}
+                  disabled={sourceTotal === 0}
+                  onClick={startCountdown}
                 >
-                  {countNumber.value}
-                </span>
-                <span class="tg-countdown-hint">
-                  <kbd>Esc</kbd> でやめる
-                </span>
+                  練習を開始 <kbd>{shortcutLabel(startShortcut.value)}</kbd>
+                </Button>
               </div>
-              {current === 'judging' && <p class="tg-judging">判定しています…</p>}
-              {current === 'result' && result.value && (
-                <Result
-                  result={result.value}
-                  diffsRef={(element) => {
-                    elements.diffs = element;
-                  }}
-                  retryRef={(element) => {
-                    elements.retry = element;
-                  }}
-                  onRetry={startCountdown}
-                  onNew={() => toSetup({ select: true })}
-                />
-              )}
-            </div>
-          </section>
+            )}
+            {current === 'countdown' && (
+              <p class="tg-hint">
+                <kbd>Esc</kbd> で開始を取り消す
+              </p>
+            )}
+            {current === 'typing' && (
+              <p
+                class="tg-hint tg-end-hint"
+                id="tg-end-hint"
+                data-composing={composing.value ? '' : undefined}
+              >
+                {complete && !composing.value && (
+                  <span>
+                    <Icon name="flag" />
+                    見本の最後です
+                  </span>
+                )}
+                入力を確定して <kbd>{finishKey}</kbd> で終了
+              </p>
+            )}
+            {current === 'result' && !!result.value?.judgement?.differences && (
+              <p class="tg-legend">
+                <span>
+                  <del class="tg-wrong">転</del> 打ち間違い・余分な文字
+                </span>
+                <span>
+                  <ins class="tg-missing">天</ins> 抜けた文字・正しい文字
+                </span>
+              </p>
+            )}
+            {current === 'result' && !result.value?.judgement && (
+              <p class="tg-result-note">
+                違いを判定できなかったため、入力した文章をそのまま表示しています。
+              </p>
+            )}
+          </div>
           <p class="tb-sr" role="status">
             {announce.value}
           </p>
@@ -653,13 +715,13 @@ function Result({
   onRetry,
   onNew,
 }: {
-  result: { elapsed: number; input: string; judgement: Judgement | undefined };
+  result: PracticeResult;
   diffsRef: (element: HTMLElement | null) => void;
   retryRef: (element: HTMLButtonElement | null) => void;
   onRetry: () => void;
   onNew: () => void;
 }) {
-  const { elapsed, input, judgement } = result;
+  const { elapsed, judgement } = result;
   const differences = judgement?.differences;
   const time = useRef<HTMLSpanElement>(null);
   // かかった時間を、0から数え上げるように出す。
@@ -683,82 +745,70 @@ function Result({
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [result]);
-  let mark = 0;
   return (
     <div class="tg-result" data-perfect={differences === 0 ? '' : undefined}>
-      <div class="tg-summary">
-        <div class="tg-stat">
-          <span class="tg-stat-label">かかった時間</span>
-          <span class="tg-stat-value" aria-hidden="true" ref={time} />
-        </div>
-        <div class="tg-stat" ref={diffsRef}>
-          <span class="tg-stat-label">見本との違い</span>
-          <span
-            class="tg-stat-value tg-diffs"
-            aria-hidden="true"
-            data-kind={differences === undefined ? 'unknown' : differences === 0 ? 'none' : 'some'}
-          >
-            {differences === undefined ? (
-              <small>判定できませんでした</small>
-            ) : differences === 0 ? (
-              'なし'
+      <Icon class="tg-result-icon" name={differences === 0 ? 'sparkle' : 'flag'} />
+      <div class="tg-stat">
+        <span class="tg-stat-label">かかった時間</span>
+        <span class="tg-stat-value" aria-label={formatSpoken(elapsed)} ref={time} />
+      </div>
+      <div class="tg-stat" ref={diffsRef}>
+        <span class="tg-stat-label">見本との違い</span>
+        <span
+          class="tg-stat-value tg-diffs"
+          data-kind={differences === undefined ? 'unknown' : differences === 0 ? 'none' : 'some'}
+        >
+          {differences === undefined ? (
+            <small>判定できず</small>
+          ) : differences === 0 ? (
+            'なし'
+          ) : (
+            <>
+              {number(differences)}
+              <small>か所</small>
+            </>
+          )}
+        </span>
+      </div>
+      <div class="tg-actions">
+        <Button variant="primary" icon="rotate-ccw" buttonRef={retryRef} onClick={onRetry}>
+          もう一度
+        </Button>
+        <Button onClick={onNew}>別の文章を貼る</Button>
+      </div>
+    </div>
+  );
+}
+
+function Diff({ input, judgement }: { input: string; judgement: Judgement | undefined }) {
+  let mark = 0;
+  return (
+    <div class="tg-text tg-diff tb-scroll">
+      {judgement
+        ? judgement.pieces.map((piece, index) =>
+            piece.kind === 'typed' ? (
+              piece.text
+            ) : piece.kind === 'wrong' ? (
+              <del
+                key={index}
+                class="tg-wrong"
+                title="見本と違う・余分な文字"
+                style={{ '--tg-order': String(Math.min(mark++, 24)) }}
+              >
+                {piece.text}
+              </del>
             ) : (
-              <>
-                {differences.toLocaleString()}
-                <small>か所</small>
-              </>
-            )}
-          </span>
-        </div>
-        <div class="tg-actions">
-          <Button variant="primary" buttonRef={retryRef} onClick={onRetry}>
-            もう一度
-          </Button>
-          <Button onClick={onNew}>別の文章を貼る</Button>
-        </div>
-      </div>
-      {differences ? (
-        <p class="tg-legend">
-          <span>
-            <del class="tg-wrong">転</del> 打ち間違い・余分な文字
-          </span>
-          <span>
-            <ins class="tg-missing">天</ins> 抜けた文字（見本の文字）
-          </span>
-        </p>
-      ) : null}
-      {differences === undefined && (
-        <p class="tg-result-note">
-          見本との差が大きく判定できませんでした。入力した文章をそのまま表示しています。
-        </p>
-      )}
-      <div class="tg-text tg-diff">
-        {judgement
-          ? judgement.pieces.map((piece, index) =>
-              piece.kind === 'typed' ? (
-                piece.text
-              ) : piece.kind === 'wrong' ? (
-                <del
-                  key={index}
-                  class="tg-wrong"
-                  title="見本と違う・余分な文字"
-                  style={{ '--tg-order': String(Math.min(mark++, 24)) }}
-                >
-                  {piece.text}
-                </del>
-              ) : (
-                <ins
-                  key={index}
-                  class="tg-missing"
-                  title="抜けた文字（見本）"
-                  style={{ '--tg-order': String(Math.min(mark++, 24)) }}
-                >
-                  {piece.text}
-                </ins>
-              ),
-            )
-          : input}
-      </div>
+              <ins
+                key={index}
+                class="tg-missing"
+                title="抜けた文字（見本）"
+                style={{ '--tg-order': String(Math.min(mark++, 24)) }}
+              >
+                {piece.text}
+              </ins>
+            ),
+          )
+        : input}
     </div>
   );
 }
