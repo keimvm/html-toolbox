@@ -2,7 +2,7 @@
 //
 // - 重いバイナリ（PDFium の WebAssembly）は JavaScript に入れず、gzip と Base64 にして
 //   HTML の末尾に「実行しない script 要素」として置く。画面の準備を待たせず、使うときにだけ展開する。
-// - 配布物に入ったパッケージのライセンス文を集め、同じく HTML の末尾に置く（「このアプリについて」で表示）。
+// - 配布物に入ったパッケージのライセンス文を集め、同じく gzip と Base64 にして HTML の末尾に置く（「このアプリについて」で表示）。
 //   パッケージに入っていない分（PDFium の wasm の中のライブラリ、Rust の標準ライブラリ）は vite/licenses/ から足す。
 // - 外部と通信させない CSP を付ける。
 // - 開発サーバーでは、同じ仮想モジュールがファイルの URL と依存関係のライセンスを返す。
@@ -12,7 +12,7 @@ import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { CRATES } from './rust.ts';
 
-/** HTML の末尾に置くバイナリ。名前は src/engine/pdf/payload.ts と合わせる。 */
+/** HTML の末尾に置くバイナリ。名前は src/env.d.ts の PayloadName と合わせる。 */
 const PAYLOADS = {
   pdfium: ['@embedpdf/pdfium', 'dist/pdfium.wasm'],
 } as const;
@@ -156,11 +156,8 @@ function dependencyPackages(root: string) {
   return packages;
 }
 
-/**
- * script 要素の中身は文字参照を解かないため、文字列を JSON にして置く。
- * `<` を JSON のエスケープ（\u003c）にし、中身に `</script` や `<!--` が現れないようにする。
- */
-const scriptJson = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
+/** 埋め込むデータの形。Base64 は script 要素の中身に `</script` や `<!--` を作らず、文字参照も気にしなくてよい。 */
+const gzipBase64 = (data: string | Buffer) => gzipSync(data, { level: 9 }).toString('base64');
 
 export function toolbox({ root }: { root: string }): Plugin[] {
   let command: 'build' | 'serve' = 'serve';
@@ -218,14 +215,16 @@ export function payloadSource(name) {
         if (command === 'build')
           return `export function licenses() {
   const element = document.getElementById('tb-licenses');
-  return element ? JSON.parse(element.textContent) : '';
+  if (!element) throw new Error('ライセンス文が見つかりません。配布された HTML を開き直してください。');
+  return { kind: 'gzip-base64', text: element.textContent };
 }`;
+        // 開発中も配布物と同じ形にして、同じ展開処理を通す。
         const text = renderLicenses(
           root,
           dependencyPackages(root),
           CRATES.map((crate) => join(root, crate)),
         );
-        return `export function licenses() { return ${JSON.stringify(text)}; }`;
+        return `export function licenses() { return { kind: 'gzip-base64', text: ${JSON.stringify(gzipBase64(text))} }; }`;
       }
       return undefined;
     },
@@ -243,10 +242,9 @@ export function payloadSource(name) {
         const dir = packageDir(root, pkg);
         const info = packageOf(join(dir, 'package.json'))!;
         bundled.set(info.id, info.dir);
-        const data = gzipSync(readFileSync(join(dir, file)), { level: 9 });
-        return `<script type="application/octet-stream" id="tb-payload-${name}" data-encoding="gzip-base64">${data.toString('base64')}</script>`;
+        return `<script type="application/octet-stream" id="tb-payload-${name}" data-encoding="gzip-base64">${gzipBase64(readFileSync(join(dir, file)))}</script>`;
       });
-      const licenses = `<script type="application/json" id="tb-licenses">${scriptJson(renderLicenses(root, bundled, crates))}</script>`;
+      const licenses = `<script type="application/octet-stream" id="tb-licenses" data-encoding="gzip-base64">${gzipBase64(renderLicenses(root, bundled, crates))}</script>`;
 
       let source = html.source;
       // 本体の script を、画面の要素の後・重いデータの前で実行する普通の script にする。

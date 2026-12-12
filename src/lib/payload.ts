@@ -1,4 +1,4 @@
-// HTML の末尾に埋め込んだバイナリ（vite/toolbox.ts）を取り出す。Worker の中で使う。
+// HTML の末尾に埋め込んだデータ（vite/toolbox.ts）を取り出す。PDF エンジンの Worker と「このアプリについて」で使う。
 import type { PayloadSource } from 'virtual:toolbox/payload';
 
 function fromBase64(text: string): Uint8Array<ArrayBuffer> {

@@ -9,6 +9,7 @@ declare module 'virtual:toolbox/payload' {
 }
 
 declare module 'virtual:toolbox/licenses' {
-  /** 配布物に入ったライブラリのライセンス文。 */
-  export function licenses(): string;
+  import type { PayloadSource } from 'virtual:toolbox/payload';
+  /** 配布物に入ったライブラリのライセンス文（UTF-8 を gzip にしたもの）。vite/toolbox.ts が作る。 */
+  export function licenses(): PayloadSource;
 }

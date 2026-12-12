@@ -38,14 +38,16 @@ test('本体は普通の script で、重いデータより前に置く', () => 
   expect(scripts.some((script) => script.attributes.includes('type="module"'))).toBe(false);
 });
 
-function payload(name: string) {
-  const script = scripts.find((item) => item.attributes.includes(`id="tb-payload-${name}"`));
-  if (!script) throw new Error(name);
+/** 末尾に gzip と Base64 で埋め込んだデータ。 */
+function embedded(id: string) {
+  const script = scripts.find((item) => item.attributes.includes(`id="${id}"`));
+  if (!script) throw new Error(id);
+  expect(script.attributes).toContain('type="application/octet-stream"');
   return gunzipSync(Buffer.from(script.body.trim(), 'base64'));
 }
 
 test('PDFium を gzip で1つだけ埋め込む', () => {
-  const wasm = payload('pdfium');
+  const wasm = embedded('tb-payload-pdfium');
   expect([...wasm.subarray(0, 4)]).toEqual([0x00, 0x61, 0x73, 0x6d]);
   // wasm を JavaScript の側にも二重に埋め込まない。
   const main = scripts.find((script) => script.attributes.trim() === '')!;
@@ -53,11 +55,7 @@ test('PDFium を gzip で1つだけ埋め込む', () => {
 });
 
 test('配布物に入れたライブラリのライセンス文を持つ', () => {
-  const script = scripts.find((item) => item.attributes.includes('id="tb-licenses"'))!;
-  expect(script.attributes).toContain('type="application/json"');
-  // script の中身は文字参照を解かないため、JSON の文字列として読み、< や & をそのまま表示する。
-  expect(script.body).not.toContain('<');
-  const licenses = JSON.parse(script.body) as string;
+  const licenses = embedded('tb-licenses').toString('utf8');
   for (const name of ['@embedpdf/pdfium', 'preact', '@preact/signals-core'])
     expect(licenses).toContain(`${name} `);
   // パッケージに入っていない分（vite/licenses/）：PDFium の wasm の中のライブラリと、Rust の標準ライブラリ。

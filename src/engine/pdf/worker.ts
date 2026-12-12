@@ -1,5 +1,5 @@
 // PDF エンジンの Worker。最初のメッセージで PDFium を受け取り、以後は順番に処理する。
-import { decodePayload } from './payload';
+import { decodePayload } from '../../lib/payload';
 import { PdfRuntime } from './runtime';
 import type { PayloadSource } from 'virtual:toolbox/payload';
 import type { RawImage, Request, Response } from './types';

@@ -1,11 +1,30 @@
 // 「このアプリについて」。版、データの扱い（外部と通信しないこと）、ライブラリのライセンス。
 import { signal } from '@preact/signals';
 import { licenses } from 'virtual:toolbox/licenses';
+import { decodePayload } from '../lib/payload';
 import { Button, Dialog } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { versionLabel } from './frame';
 
 export const aboutOpen = signal(false);
+
+const licenseText = signal<string | undefined>(undefined);
+let loading: Promise<void> | undefined;
+
+/** ライセンス文は HTML の末尾に gzip で置いてあるため、初めて開いたときに展開する。 */
+function loadLicenses() {
+  loading ??= Promise.resolve()
+    .then(() => decodePayload(licenses()))
+    .then(
+      (data) => {
+        licenseText.value = new TextDecoder().decode(data);
+      },
+      () => {
+        loading = undefined;
+        licenseText.value = 'ライセンス文を読み込めませんでした。画面を開き直してください。';
+      },
+    );
+}
 
 export function About() {
   return (
@@ -45,9 +64,14 @@ export function About() {
               </p>
             </div>
           </section>
-          <details class="about-licenses">
+          <details
+            class="about-licenses"
+            onToggle={(event) => {
+              if (event.currentTarget.open) loadLicenses();
+            }}
+          >
             <summary>使っているライブラリのライセンス</summary>
-            <pre class="tb-scroll">{licenses()}</pre>
+            <pre class="tb-scroll">{licenseText.value ?? '読み込み中…'}</pre>
           </details>
         </div>
       )}

@@ -73,7 +73,7 @@ flowchart TD
 - **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
 - **小さな WebAssembly**：差分エンジン（Rust、wasm 約 20 KB）は `vite/rust.ts` が Vite 起動時に `cargo build --release --locked --target wasm32-unknown-unknown` で生成し、`?init` で Base64 として本体 JS へ埋め込む。
 - **外部通信の遮断（CSP）**：配布 HTML の `<head>` に `CONTENT_SECURITY_POLICY`（`default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`）を埋め込む（開発サーバーでは付けない）。
-- **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、`<script type="application/json" id="tb-licenses">` として埋め込む（「このアプリについて」で表示）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
+- **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、PDFium と同じく gzip（level 9）＋ Base64 にして `<script type="application/octet-stream" id="tb-licenses">` として埋め込む。「このアプリについて」でライセンスの欄を初めて開いたときに、PDFium と共通の `src/lib/payload.ts`（`decodePayload`）で展開して表示する（2026-12-12 に JSON の文字列から変更。手元の配布物での試算で約 159 KB → 約 36 KB）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
 - **配色のビルド設定**：色は CSS の `light-dark()` で定義し、`:root[data-tb-theme]` の `color-scheme` 上書きで切り替える。Lightning CSS が `light-dark()` を OS 設定固定の形へ変換しないよう、`build.cssTarget` を `['chrome129', 'edge129']` に固定する。
 
 ### データの所在と版またぎ互換性

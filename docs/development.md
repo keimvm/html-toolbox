@@ -11,7 +11,7 @@
 | `src/tools/<id>/` | 各ツール本体（`index.tsx`、処理、テスト、文書、`icon.png`） |
 | `src/tools/index.ts` | 配布対象のツール一覧（この順にホームへ並ぶ） |
 | `src/ui/` | 共通 CSS・UI 部品・アイコン・ドロップ監視 |
-| `src/lib/` | 共通処理（ファイル・ダウンロード・クリップボード・IndexedDB・`localStorage`・配色・OS 差・表示整形） |
+| `src/lib/` | 共通処理（ファイル・ダウンロード・クリップボード・IndexedDB・`localStorage`・配色・OS 差・表示整形・HTML 末尾の埋め込みデータの展開） |
 | `src/engine/pdf/`・`diff/` | 共有エンジン（PDFium Worker、Rust 製差分 WASM） |
 | `vite/` | 単一 HTML 化・CSP・ライセンス収集（`toolbox.ts`）、Rust WASM ビルド（`rust.ts`）、追加ライセンス文（[licenses/README.md](../vite/licenses/README.md)） |
 | `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip 作成（Node.js 標準のみ） |
