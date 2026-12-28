@@ -1,9 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { assertDistribution, isValidVersion, packageRelease } from './toolbox.mjs';
+import {
+  assertDistribution,
+  assertProtected,
+  isValidVersion,
+  packageRelease,
+  prepareSite,
+} from './toolbox.mjs';
 
 const temps = [];
 afterEach(async () => {
@@ -76,4 +82,46 @@ test('版を付けずに作った配布物は梱包しない', async () => {
   await writeFile(join(dir, 'dist', 'index.html'), sample('dev'));
   await expect(packageRelease('2026.10.18', dir)).rejects.toThrow(/版/);
   await expect(packageRelease('2026.10.1', dir)).rejects.toThrow(/日付形式/);
+});
+
+test.skipIf(process.platform === 'win32')(
+  'サイトには zip と同じ HTML を置き、違う版の zip は使わない',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'toolbox-'));
+    temps.push(dir);
+    await mkdir(join(dir, 'dist'));
+    await mkdir(join(dir, 'work'));
+    await mkdir(join(dir, 'site', 'public'), { recursive: true });
+    await writeFile(join(dir, 'site', 'wrangler.json'), '{}');
+    await writeFile(join(dir, 'site', 'public', '_headers'), '/*');
+    await writeFile(join(dir, 'dist', 'index.html'), sample('2026.10.18'));
+    await packageRelease('2026.10.18', dir);
+    const zip = join(dir, 'out', 'toolbox-2026.10.18.zip');
+    await copyFile(zip, join(dir, 'work', 'toolbox-2026.10.18.zip'));
+    await prepareSite('2026.10.18', join(dir, 'work'), dir);
+    expect((await readdir(join(dir, 'work', 'public'))).sort()).toEqual(['_headers', 'index.html']);
+    expect(await readFile(join(dir, 'work', 'public', 'index.html'), 'utf8')).toBe(
+      sample('2026.10.18'),
+    );
+    await copyFile(zip, join(dir, 'work', 'toolbox-2026.10.19.zip'));
+    await expect(prepareSite('2026.10.19', join(dir, 'work'), dir)).rejects.toThrow();
+  },
+);
+
+test('サイトの保護は Cloudflare Access への転送で確かめ、ログインなしで開けたら失敗にする', async () => {
+  const url = 'https://toolbox.example.com/';
+  const redirect = (location) => new Response(null, { status: 302, headers: { location } });
+  const check = (...responses) =>
+    assertProtected(url, { request: async () => responses.shift()(), tries: 2, wait: 0 });
+  const login = () => redirect('https://team.cloudflareaccess.com/cdn-cgi/access/login');
+  const offline = () => {
+    throw new TypeError('fetch failed');
+  };
+  await expect(check(login)).resolves.toBeUndefined();
+  // 初めての配置では、つながるまで待つ。
+  await expect(check(offline, login)).resolves.toBeUndefined();
+  await expect(check(offline, offline)).rejects.toThrow(/確認できません/);
+  await expect(check(() => new Response('toolbox'))).rejects.toThrow(/ログインなしで開けます/);
+  const elsewhere = () => redirect('https://cloudflareaccess.com.example.com/');
+  await expect(check(elsewhere, elsewhere)).rejects.toThrow(/確認できません/);
 });

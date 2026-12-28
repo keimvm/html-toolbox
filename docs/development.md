@@ -14,8 +14,9 @@
 | `src/lib/` | 共通処理（ファイル・ダウンロード・クリップボード・IndexedDB・`localStorage`・配色・OS 差・表示整形・HTML 末尾の埋め込みデータの展開） |
 | `src/engine/pdf/`・`diff/` | 共有エンジン（PDFium Worker、Rust 製差分 WASM） |
 | `vite/` | 単一 HTML 化・CSP・ライセンス収集（`toolbox.ts`）、Rust WASM ビルド（`rust.ts`）、追加ライセンス文（[licenses/README.md](../vite/licenses/README.md)） |
-| `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip 作成（Node.js 標準のみ） |
+| `scripts/toolbox.mjs` | テスト・ビルド・総合検証・zip 作成・本人用サイトへの配置（Node.js 標準のみ） |
 | `scripts/cdp.mjs` | `file://` 画面確認用の Chrome 操作スクリプト（自動テスト外） |
+| `site/` | 本人用サイトだけの設定（配置の設定の `wrangler.json`、応答ヘッダーの `public/_headers`）。zip には入れない。ホスト名は書かない |
 | `tests/dist/` | ビルド済み配布物の検査 |
 | `.github/workflows/` | PR 検証・3 OS 検証・リリース添付（詳細は [system-design.md](system-design.md#ci保護設定権限)） |
 
@@ -38,6 +39,7 @@ pnpm dev
 | ローカルビルド | `node scripts/toolbox.mjs build <版>` | 依存取得・型チェック・版付きビルド・zip 作成。テスト・lint なし |
 | 総合検証 | `node scripts/toolbox.mjs check` | 依存取得・整形・lint・型チェック・単体テスト・ビルド・配布物テスト・`git diff --check` |
 | 検証付き zip 作成 | `node scripts/toolbox.mjs release <版>` | 総合検証のあと、版付きビルドと zip 作成（GitHub 公開はしない） |
+| サイトへの配置 | `node scripts/toolbox.mjs deploy <版>` | 公開済みリリースの zip を本人用サイトへ配置（[手順](#本人用サイトへ配置する)） |
 
 `package.json` のスクリプトも直接使えます：`pnpm test`、`pnpm test:dist`（ビルド済み配布物のテスト）、`pnpm build`（版は環境変数 `TOOLBOX_VERSION`）、`pnpm check`、`pnpm format`（Prettier、`printWidth: 100`。Markdown・`fixtures/`・`designs/` は対象外）。
 
@@ -129,6 +131,38 @@ await b.close();
 
 - 版は `YYYY.MM.DD`（同日の追加公開は `YYYY.MM.DD.2` のように枝番を付与）。既存タグは `--target` で付け替えられないため流用しません。
 - リリース作成と zip 添付は別処理です。検証・ビルド失敗時は zip が添付されないため、コマンド成功だけで完了扱いにせず Actions と添付結果まで確認し、修正後は新しい版で公開します。
+
+## 本人用サイトへ配置する
+
+公開済みのリリースの zip を、本人だけが使うサイトへ置きます。配置の指示を受けてから、macOS または Linux（`unzip`・`gh` が必要）で実行します。サイトのホスト名は公開リポジトリに載せず、手元の Git の設定（`toolbox.siteHost`）に置きます。文書・コミット・PR にも実際のホスト名を書かないでください。構成の理由は [system-design.md](system-design.md#本人用サイトを置く判断2026-12-28) を参照してください。
+
+```sh
+node scripts/toolbox.mjs deploy <版>
+```
+
+- 手元ではビルドせず、リリースに添付された zip の HTML をそのまま置きます。zip がない版は失敗します。前の版へ戻すときは、その版を指定します。
+- 最後に、ログインしていないアクセスがログイン画面へ転送されることを確かめます。ここで失敗しても配置は済んでいます。「ログインなしで開けます」と出たら、すぐに Access の設定を直してください。
+- 配置後に自分でログインし、ホームの版番号を確認します。
+
+### 初回の準備
+
+**配置より先に Access を設定します。** 逆にすると、設定が終わるまで誰でも開けます。library と同じ Cloudflare アカウントで操作してください。
+
+1. Cloudflare の Zero Trust で Access のアプリ（self-hosted）を作る。
+   - 対象：サイトのホスト名（パスは空欄）
+   - ポリシー：Allow を 1 つだけ。**Include は本人のメール 1 件だけにし、GitHub（Login Methods）は Require に入れる。** Include に並べると「どちらかを満たせばよい」という意味になり、GitHub アカウントを持つ人なら誰でも入れてしまう。配置後の自動確認ではこの間違いに気づけない
+   - ログイン方法：GitHub だけを選び、選択画面を飛ばす設定（Apply instant authentication）を有効にする
+   - セッション：336 時間（2 週間）
+2. Access の全体設定（Access controls → Access settings）で、グローバルセッションの長さを 336 時間にする。入口のホームページ・library・toolbox のどれかにログインすれば、その間はほかも続けて開ける。
+3. 配置する PC で、サイトのホスト名を設定する。リポジトリの `.git/config` に入り、コミットされず、同じリポジトリの worktree で共有される。
+
+   ```sh
+   git config toolbox.siteHost toolbox.example.com
+   ```
+
+4. 配置する PC で `pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler@<scripts/toolbox.mjs と同じ版> login` を実行する。
+
+サイトの DNS と証明書は、初めての配置で自動的に作られます。用意ができるまで、最後の確認が数分続くことがあります。
 
 ## ツールを追加する
 
