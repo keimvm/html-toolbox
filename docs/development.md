@@ -72,7 +72,7 @@ pnpm dev
 - **非表示時の制御（`View`）**：一度開いたツールは破棄せず隠して保持します。`active` が `false` の間はキー操作・貼り付け・ドロップに反応せず、モーダルの `dialog` も閉じます。画面は `ToolFrame` で包みます。
 - **状態（`status`）**：`title`（タブ題名）、`ongoing`（他画面でもタブ題名の先頭に出す進行表示）、`summary`（ホームのタイルと切替メニュー）、`unsaved`（未保存印）、`guard`（離脱確認）。
 - **受け取り（`receive`）**：`openTool(id, { intent, input })`（`src/app/workspace.ts`）から呼ばれます。ツール側で把握できる失敗はツールの言葉で知らせ、未捕捉の例外は `openTool` がツール名付きで通知します。
-- **ツールの枠（`ToolFrame`）**：左上の共通部（ホーム・ツール切替・配色切替）と右下の版番号は固定。`center` にファイル名等、`actions` にツール固有操作を置きます。
+- **ツールの枠（`ToolFrame`）**：左上にはホームに戻れるツール切り替えメニューと配色切り替え、右下には版番号を置きます。`center` にファイル名等、`actions` にツール固有操作を置きます。
 - **循環禁止**：`src/app/` から `src/tools/` を import せず、`src/app/registry.ts` の `allTools()`・`toolById()` を使います（モジュール読込時には参照しない）。
 
 ### 共通部品

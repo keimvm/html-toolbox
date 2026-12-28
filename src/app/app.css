@@ -40,11 +40,9 @@
   /* ボタンの内側の余白のぶん戻し、アイコンの左端を下の操作にそろえる */
   margin-left: -6px;
 }
-.tb-home,
 .tb-theme-toggle {
   color: var(--tb-muted);
 }
-.tb-home:hover,
 .tb-theme-toggle:hover {
   color: var(--tb-ink);
 }
