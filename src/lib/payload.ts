@@ -1,7 +1,7 @@
-// HTML の末尾に埋め込んだデータ（vite/toolbox.ts）を取り出す。PDF エンジンの Worker と「このアプリについて」で使う。
+// HTML に埋め込んだデータを取り出す。PDF エンジンの Worker と「このアプリについて」、画面用の書体で使う。
 import type { PayloadSource } from 'virtual:toolbox/payload';
 
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const native = (
     Uint8Array as unknown as { fromBase64?: (text: string) => Uint8Array<ArrayBuffer> }
   ).fromBase64;

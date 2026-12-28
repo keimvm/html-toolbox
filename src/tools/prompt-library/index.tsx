@@ -620,26 +620,24 @@ function create() {
   function Example({ canAdd = false }: { canAdd?: boolean }) {
     const done = copied.value === example;
     return (
-      <div class="pl-deck">
-        <article class="pl-example">
-          <div class="pl-example-label">
-            <Icon name="sparkle" />
-            サンプル
-          </div>
-          <h3>{example.title}</h3>
-          <p>{example.body}</p>
-          <div class="pl-example-actions">
-            {canAdd && (
-              <Button variant="quiet" icon="pencil" onClick={() => openEditor(undefined, example)}>
-                この例から作る
-              </Button>
-            )}
-            <Button icon={done ? 'check' : 'copy'} onClick={() => void copy(example)}>
-              {done ? 'コピー済み' : 'コピー'}
+      <article class="pl-example" data-flock-group="">
+        <div class="pl-example-label">
+          <Icon name="sparkle" />
+          サンプル
+        </div>
+        <h3>{example.title}</h3>
+        <p>{example.body}</p>
+        <div class="pl-example-actions">
+          {canAdd && (
+            <Button variant="quiet" icon="pencil" onClick={() => openEditor(undefined, example)}>
+              この例から作る
             </Button>
-          </div>
-        </article>
-      </div>
+          )}
+          <Button icon={done ? 'check' : 'copy'} onClick={() => void copy(example)}>
+            {done ? 'コピー済み' : 'コピー'}
+          </Button>
+        </div>
+      </article>
     );
   }
 
@@ -658,7 +656,7 @@ function create() {
     const first = !retry && !last;
     return (
       <div class="pl-welcome">
-        <section class="pl-intro">
+        <section class="pl-intro" data-flock-group="">
           <h2>
             {first ? (
               <>
@@ -886,7 +884,7 @@ function create() {
           title={prompt.hidden ? '一覧に表示する' : '一覧に出さない'}
           onClick={() => toggleHidden(prompt)}
         >
-          {prompt.hidden ? '非表示' : '表示'}
+          <span>{prompt.hidden ? '非表示' : '表示'}</span>
         </Button>
         <IconButton
           icon="arrow-up"
@@ -920,7 +918,7 @@ function create() {
     if (!prompts.value.length)
       return (
         <div class="pl-welcome">
-          <section class="pl-intro">
+          <section class="pl-intro" data-flock-group="">
             <h2>
               最初のプロンプトを
               <br />
@@ -1195,6 +1193,8 @@ function create() {
     });
     return (
       <ToolFrame
+        class="pl-frame"
+        welcome={active && (state.kind === 'start' || !prompts.value.length)}
         actions={
           state.kind === 'library' &&
           open && (
@@ -1298,6 +1298,7 @@ export const promptLibrary: ToolDefinition = {
   name: 'プロンプト集',
   description: 'プロンプトをタグで整理してすぐコピー',
   icon,
+  colors: ['#7c4dff', '#a58bff'],
   intents: [
     {
       id: 'new-from-text',

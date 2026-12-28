@@ -26,5 +26,5 @@ export function fontFamilyValue(name: string): string | undefined {
   const trimmed = name.trim();
   if (!trimmed) return undefined;
   const quoted = trimmed.replace(/[\\"]/gu, '\\$&').replace(/[\n\r\f]/gu, ' ');
-  return `"${quoted}", var(--tb-font)`;
+  return `"${quoted}", var(--tb-font-content)`;
 }

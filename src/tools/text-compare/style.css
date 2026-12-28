@@ -1,33 +1,25 @@
-/* 文章比較。入力中は2枚の原稿、比較中は結果の本文に残りの高さを割り当てる。 */
-.tc-frame .tb-tool-body {
-  /* 縦にスクロールする場合も版番号と下部の操作を重ねない。 */
-  padding-bottom: 24px;
-}
+/* 文章比較。画面を1本の縦線で前と後に分け、上から入力・結果・確認の帯を線で区切る。 */
 .tc {
   --tc-text-size: 15px;
   --tc-line-height: 1.85;
-  --tc-ln-width: 48px;
-  --tc-removed-row: color-mix(in srgb, var(--tb-danger-tint) 65%, var(--tb-surface));
-  --tc-added-row: color-mix(in srgb, var(--tb-success-tint) 65%, var(--tb-surface));
-  --tc-changed-row: color-mix(in srgb, var(--tb-gold-tint) 50%, var(--tb-surface));
-  --tc-removed-mark: light-dark(#ffccd6, #62283c);
-  --tc-added-mark: light-dark(#abeed3, #144f42);
+  --tc-ln-width: 52px;
+  --tc-gutter: 20px;
+  --tc-removed-row: light-dark(#fff6f7, #221819);
+  --tc-added-row: light-dark(#f2faf6, #15201b);
+  --tc-removed-mark: light-dark(#ffd9de, #4f1f27);
+  --tc-added-mark: light-dark(#c6f0dd, #153f30);
+  --tc-removed-ink: light-dark(#b00d27, #ff9aa3);
+  --tc-added-ink: light-dark(#096545, #5fd6a6);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  max-width: 1580px;
   height: 100%;
-  margin-inline: auto;
-  padding: 18px clamp(16px, 2.4vw, 40px) 2px;
   overflow: auto;
 }
 .tc [data-side='before'] {
   --side: var(--tb-danger);
-  --side-tint: var(--tb-danger-tint);
 }
 .tc [data-side='after'] {
   --side: var(--tb-success);
-  --side-tint: var(--tb-success-tint);
 }
 .tc-minus {
   color: var(--tb-danger);
@@ -35,23 +27,22 @@
 .tc-plus {
   color: var(--tb-success);
 }
-.tc-frame .tb-header-end {
+.tc-frame .tb-header-end > .tb-button {
   color: var(--tb-muted);
 }
-.tc-frame .tb-header-end > .tb-icon-button {
-  margin-left: 6px;
+.tc-frame .tb-header-end > .tb-button:hover:not(:disabled) {
+  color: var(--tb-ink);
 }
 .tc[data-stage='input'] {
-  max-width: 1400px;
-  grid-template-rows: auto minmax(260px, 1fr) auto;
-  gap: clamp(16px, 3vh, 32px);
-  padding: clamp(24px, 5vh, 64px) clamp(24px, 5vw, 72px) clamp(8px, 6vh - 24px, 48px);
+  grid-template-rows: minmax(260px, 1fr) auto;
 }
 .tc[data-stage='comparing'] {
-  grid-template-rows: clamp(120px, var(--tc-inputs-height, 25dvh), 52%) 20px minmax(
-      var(--tc-result-min, 290px),
-      1fr
-    );
+  /* はじめの高さは、行の途中で切れないように、行の高さの倍数にする。 */
+  --line: calc(var(--tc-text-size) * var(--tc-line-height));
+  --default-height: calc(round(26dvh - 86px, var(--line)) + 86px);
+  grid-template-rows:
+    clamp(150px, var(--tc-inputs-height, var(--default-height)), 52%)
+    1px minmax(var(--tc-result-min, 300px), 1fr);
 }
 .tc[data-stage='focused'] {
   grid-template-rows: minmax(300px, 1fr);
@@ -60,94 +51,82 @@
   user-select: none;
   cursor: row-resize;
 }
-.tc-intro,
-.tc-example,
-.tc-guide {
+/* 動く数字は、幅のそろう端末の書体で出す。 */
+.tc-count,
+.tc-review-pill,
+.tc-position,
+.tc-ln {
+  font-family: var(--tb-font-content);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 入力の間の案内。結果が出ると、同じ場所が確認の帯になる ── */
+.tc-guide,
+.tc-review-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.tc-intro h2 {
-  font: 700 25px/1.4 var(--tb-font-display);
-  letter-spacing: 0.025em;
-}
-.tc-intro span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--tb-muted);
-}
-.tc-example,
-.tc-guide {
-  min-height: 86px;
-  padding: 16px 22px;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius-large);
-  background: var(--tb-surface);
-}
-.tc-example > div {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-.tc-example strong {
-  padding-right: 22px;
-  border-right: 1px solid var(--tb-line);
+  gap: 12px 24px;
+  /* 下の余白は、右下の版番号の場所 */
+  padding: 12px var(--tc-gutter) 24px;
+  border-top: 1px solid var(--tb-line);
   font-size: 14px;
+}
+.tc-guide > :first-child {
+  margin-right: auto;
+}
+.tc-example {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.tc-example > span,
+.tc-privacy {
+  color: var(--tb-muted);
+  font-size: 13px;
 }
 .tc-example p {
-  font-size: 16px;
+  font-size: var(--tc-text-size);
 }
-.tc-example .tc-removed,
-.tc-example .tc-added {
+.tc-example :is(.tc-removed, .tc-added) {
   margin-inline: 2px;
-  padding-inline: 5px;
-}
-.tc-example .tb-button {
-  min-height: 42px;
-  gap: 14px;
-}
-.tc-guide {
-  color: var(--tb-accent-ink);
-  background: var(--tb-accent-tint);
-  border-color: transparent;
-  font-size: 14px;
+  padding-inline: 4px;
 }
 
 /* ── 入力欄 ── */
 .tc-inputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(14px, 2vw, 26px);
+  gap: 1px;
   min-height: 0;
+  background: var(--tb-line);
 }
-.tc-pane,
-.tc-result {
+.tc-pane {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius-large);
-  background: var(--tb-surface);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--tb-shadow) 42%, transparent);
+  background: var(--tb-bg);
 }
-.tc-pane {
-  transition:
-    border-color var(--tb-transition),
-    box-shadow var(--tb-transition);
+.tc-pane:has(.tc-field:focus) {
+  z-index: 1;
+  outline: 1px solid var(--tb-focus);
+  outline-offset: -1px;
 }
-.tc-pane.is-waiting {
-  border-color: color-mix(in srgb, var(--tb-accent) 54%, var(--tb-line));
+/* 置こうとしている側だけに、置ける印を出す。 */
+.tc-pane[data-tb-file-drag] .tc-prompt {
+  display: none;
 }
-.tc-pane:focus-within,
-.tc-pane[data-tb-file-drag] {
-  border-color: var(--tb-focus);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-focus) 14%, transparent);
+.tc-pane[data-tb-file-drag]::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline-offset: -1px;
+  color: var(--tool);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 .tc-pane-head,
 .tc-pane-head h2,
@@ -158,53 +137,55 @@
 }
 .tc-pane-head {
   min-width: 0;
+  min-height: 48px;
   gap: 12px;
-  padding: 12px 14px 12px 20px;
-  border-bottom: 1px solid var(--tb-line);
+  padding: 6px 10px 0 var(--tc-gutter);
 }
 .tc-pane-head h2 {
-  gap: 10px;
   flex: none;
-  font-size: 16px;
-  font-weight: 650;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
 }
 .tc-side-mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--side) 45%, var(--tb-line));
   color: var(--side);
-  background: var(--side-tint);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
 }
 .tc-filename,
 .tc-source-title {
   overflow: hidden;
   color: var(--tb-muted);
+  font-family: var(--tb-font-content);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
 }
 .tc-pane-actions {
   flex: none;
   margin-left: auto;
+}
+.tc-pane-actions .tb-button {
   color: var(--tb-muted);
 }
-.tc-pane-actions .tb-button:first-child {
-  color: var(--tb-accent-ink);
+.tc-pane-actions .tb-button:hover {
+  color: var(--tb-ink);
 }
 .tc-count {
   gap: 12px;
   color: var(--tb-muted);
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .tc-pane > .tc-count {
   justify-content: flex-end;
-  padding: 6px 20px 12px;
+  height: 34px;
+  padding-inline: var(--tc-gutter);
 }
 .tc-writing {
   position: relative;
@@ -214,9 +195,8 @@ textarea.tc-field {
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 16px 20px;
+  padding: 4px var(--tc-gutter);
   border: 0;
-  border-radius: 0;
   outline: none;
   background: transparent;
   box-shadow: none;
@@ -228,7 +208,7 @@ textarea.tc-field {
 textarea.tc-field::placeholder {
   color: var(--tb-faint);
 }
-.tc-field:not(:focus)::placeholder {
+.tc[data-stage='input'] .tc-field:not(:focus)::placeholder {
   color: transparent;
 }
 .tc-prompt {
@@ -237,76 +217,85 @@ textarea.tc-field::placeholder {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 5px;
-  padding-bottom: 12px;
+  gap: 4px;
+  padding-bottom: 20px;
   color: var(--tb-muted);
   font-size: 13px;
   pointer-events: none;
 }
-.tc-field:focus + .tc-prompt {
+.tc-field:focus + .tc-prompt,
+.tc[data-stage='comparing'] .tc-prompt {
   display: none;
 }
 .tc-prompt svg {
-  width: 104px;
-  margin-bottom: 12px;
-  color: var(--side);
+  width: 60px;
+  margin-bottom: 16px;
+  overflow: visible;
+  stroke: var(--tb-line-strong);
+  stroke-width: 1.5;
+}
+.tc-prompt-mark {
+  stroke: var(--side);
+  stroke-width: 2;
 }
 .tc-prompt strong {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   color: var(--tb-ink);
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
 }
 .tc-prompt kbd {
   color: var(--tb-muted);
   font-size: 12px;
 }
-.tc[data-stage='comparing'] .tc-pane-head {
-  padding: 5px 10px 5px 14px;
-  background: var(--tb-subtle);
-}
-.tc[data-stage='comparing'] .tc-pane-head h2 {
-  font-size: 14px;
-}
-.tc[data-stage='comparing'] .tc-side-mark {
-  width: 23px;
-  height: 23px;
-  font-size: 13px;
-}
-.tc[data-stage='comparing'] .tc-field {
-  padding: 8px 16px;
-}
-.tc[data-stage='comparing'] .tc-count {
-  padding: 0 16px 4px;
-}
-.tc[data-stage='comparing'] .tc-prompt {
-  display: none;
-}
-.tc[data-stage='comparing'] .tc-field::placeholder {
-  color: var(--tb-faint);
-}
+/* 見た目は1本の線のまま、つかめる幅だけを広げる。 */
 .tc-splitter {
-  display: grid;
-  place-items: center;
+  position: relative;
+  z-index: 2;
+  background: var(--tb-line);
+  outline: none;
   touch-action: none;
   cursor: row-resize;
 }
 .tc-splitter::before {
   content: '';
-  width: 56px;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--tb-line-strong);
+  position: absolute;
+  inset: -10px 0;
 }
-.tc-splitter:hover::before,
-.tc-splitter:focus-visible::before,
-.tc[data-resizing] .tc-splitter::before {
-  background: var(--tb-accent);
+.tc-splitter::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 40px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--tb-line-strong);
+  box-shadow:
+    -6px 0 var(--tb-bg),
+    6px 0 var(--tb-bg);
+  translate: -50% 0;
+}
+.tc-splitter:hover,
+.tc-splitter:hover::after,
+.tc[data-resizing] :is(.tc-splitter, .tc-splitter::after) {
+  background: var(--tb-ink);
+}
+.tc-splitter:focus-visible,
+.tc-splitter:focus-visible::after {
+  background: var(--tb-focus);
 }
 
-/* ── 結果の表示設定 ── */
+/* ── 結果の見出しと表示の切り替え ── */
+.tc-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
 .tc-result-head,
 .tc-result-title-group,
 .tc-result-tools,
@@ -317,98 +306,87 @@ textarea.tc-field::placeholder {
 .tc-result-head {
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 12px 18px;
+  min-height: 59px;
+  padding: 10px var(--tc-gutter);
   border-bottom: 1px solid var(--tb-line);
 }
 .tc-result-title-group {
   gap: 8px;
   margin-right: auto;
   font-size: 17px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 .tc-result-head h2 {
   font-size: inherit;
 }
-.tc-count-badge {
-  color: var(--tb-accent-ink);
-}
 .tc-balance {
   gap: 12px;
   margin-left: 8px;
-  padding-left: 16px;
-  border-left: 1px solid var(--tb-line);
   font-size: 14px;
-  font-weight: 600;
 }
 .tc-result-tools {
-  gap: 4px;
+  gap: 6px;
 }
 .tc-result-tools .tb-segmented {
-  margin-left: 10px;
+  margin-left: 8px;
   white-space: nowrap;
 }
 .tc-result-tools .tb-icon {
   width: 16px;
   height: 16px;
 }
-.tc-expand {
-  min-height: 36px;
-}
 
 /* ── 確認と移動 ── */
-.tc-review-bar,
+.tc-review-bar {
+  justify-content: space-between;
+  font-size: 13px;
+}
 .tc-review-pill,
 .tc-selection,
+.tc-preview,
 .tc-nav {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-.tc-review-bar {
-  justify-content: space-between;
-  padding: 12px 18px;
-  border-top: 1px solid var(--tb-line);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 .tc-review-pill {
+  gap: 12px;
   color: var(--tb-muted);
   white-space: nowrap;
 }
 .tc-review-pill.is-complete {
-  color: var(--tb-success);
+  color: var(--tb-ink);
 }
 .tc-review-pill progress {
   appearance: none;
   width: clamp(68px, 10vw, 150px);
-  height: 7px;
+  height: 4px;
+  border: 0;
+  background: none;
 }
 .tc-review-pill progress::-webkit-progress-bar {
-  border-radius: 5px;
-  background: var(--tb-tint);
+  border-radius: 4px;
+  background: var(--tb-line);
 }
 .tc-review-pill progress::-webkit-progress-value {
-  border-radius: 5px;
-  background: var(--tb-success);
+  border-radius: 4px;
+  background: var(--tb-ink);
   transition: width var(--tb-transition);
 }
 .tc-selection {
   min-width: 0;
-  font-size: 15px;
 }
 .tc-preview {
-  display: flex;
-  align-items: center;
   min-width: 0;
   gap: 7px;
+  font-family: var(--tb-font-content);
+  font-size: 14px;
 }
 .tc-preview .tb-icon {
-  color: var(--tb-muted);
   width: 14px;
+  height: 14px;
+  color: var(--tb-muted);
 }
-.tc-preview del,
-.tc-preview ins {
+.tc-preview :is(del, ins) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -426,7 +404,7 @@ textarea.tc-field::placeholder {
   white-space: nowrap;
 }
 .tc-position {
-  min-width: 50px;
+  min-width: 52px;
   text-align: center;
 }
 .tc-check-btn {
@@ -434,34 +412,25 @@ textarea.tc-field::placeholder {
   margin-left: 12px;
 }
 
-/* ショートカット一覧ポップオーバー */
-.tc-shortcuts-menu {
-  width: 280px;
-  padding: 10px 12px;
-}
+/* ── キーボード操作の一覧 ── */
 .tc-shortcuts-list {
   display: grid;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 7px;
+  padding: 4px 10px 8px;
 }
 .tc-shortcut-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 58px auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  font-size: 12.5px;
-}
-.tc-shortcut-row dt {
-  flex: none;
+  font-size: 13px;
 }
 .tc-shortcut-row dd {
   color: var(--tb-muted);
-  text-align: right;
 }
 
-/* ── 結果ワークスペース（変更一覧 ＋ 本文 ＋ ミニマップ） ── */
+/* ── 結果の本文（違いの一覧・行・右端の見取り図） ── */
 .tc-result-workspace {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
@@ -471,7 +440,6 @@ textarea.tc-field::placeholder {
   grid-template-columns: 276px minmax(0, 1fr);
 }
 .tc-result-stage {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
@@ -485,21 +453,20 @@ textarea.tc-field::placeholder {
   overscroll-behavior: contain;
 }
 
-/* ── 変更一覧パネル ── */
+/* ── 違いの一覧 ── */
 .tc-list {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--tb-line);
-  background: var(--tb-subtle);
 }
 .tc-list-head {
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 46px;
-  padding: 4px 6px 4px 10px;
+  min-height: 45px;
+  padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--tb-line);
 }
 .tc-list-tabs {
@@ -507,33 +474,25 @@ textarea.tc-field::placeholder {
   gap: 2px;
   margin-right: auto;
   padding: 2px;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius-small);
-  background: var(--tb-surface);
+  border-radius: var(--tb-radius);
+  background: var(--tb-tint);
 }
 .tc-list-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
+  padding: 3px 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 7px;
   background: transparent;
   color: var(--tb-muted);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
-  transition:
-    background-color var(--tb-transition),
-    color var(--tb-transition);
+}
+.tc-list-tab:hover {
+  color: var(--tb-ink);
 }
 .tc-list-tab[aria-selected='true'] {
-  background: var(--tb-tint);
+  background: var(--tb-bg);
   color: var(--tb-ink);
-  font-weight: 600;
-}
-.tc-list-tab-num {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+  box-shadow: 0 1px 4px #0002;
 }
 .tc-list-body {
   overflow: auto;
@@ -554,125 +513,94 @@ textarea.tc-field::placeholder {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   border-bottom: 1px solid var(--tb-line);
-  background: var(--tb-surface);
-  transition: background-color var(--tb-transition);
 }
 .tc-list-item:hover {
   background: var(--tb-subtle);
 }
 .tc-list-item.is-current {
-  background: var(--tb-accent-tint);
-  box-shadow: inset 3px 0 0 var(--tb-accent);
-}
-.tc-list-item.is-reviewed:not(.is-current) {
-  background: var(--tb-subtle);
+  background: var(--tb-tint);
 }
 .tc-list-item button {
   outline-offset: -3px;
 }
 .tc-list-jump {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
-  padding: 9px 6px 9px 14px;
+  padding: 9px 4px 11px var(--tc-gutter);
   border: 0;
   background: transparent;
-  color: inherit;
   text-align: left;
   cursor: pointer;
 }
 .tc-list-meta {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--tb-muted);
+  font-size: 12px;
 }
 .tc-list-kind {
-  padding: 0 5px;
-  border-radius: 4px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.tc-list-kind.is-replace {
-  background: var(--tb-gold-tint);
-  color: var(--tb-gold);
+  color: var(--tb-ink);
+  font-weight: 700;
 }
 .tc-list-kind.is-add {
-  background: var(--tb-success-tint);
   color: var(--tb-success);
 }
 .tc-list-kind.is-remove {
-  background: var(--tb-danger-tint);
   color: var(--tb-danger);
-}
-.tc-list-index {
-  color: var(--tb-muted);
-  font-variant-numeric: tabular-nums;
 }
 .tc-list-line {
   margin-left: auto;
-  color: var(--tb-faint);
-  font-family: var(--tb-font-mono);
-  font-size: 12px;
-}
-.tc-list-item .tc-preview {
-  font-size: 14px;
 }
 .tc-list-check {
   display: grid;
   place-items: center;
-  width: 40px;
-  border: none;
+  width: 44px;
+  padding: 0;
+  border: 0;
   background: transparent;
   cursor: pointer;
 }
 .tc-list-check .tb-icon {
   border: 1.5px solid var(--tb-line-strong);
   border-radius: 5px;
+  background: var(--tb-bg);
   color: transparent;
   stroke-width: 2.5;
 }
 .tc-list-check:hover .tb-icon {
-  border-color: var(--tb-accent);
-  color: var(--tb-accent);
+  border-color: var(--tb-ink);
 }
 .tc-list-check[aria-pressed='true'] .tb-icon {
-  border-color: var(--tb-success);
-  background: var(--tb-success);
-  color: var(--tb-surface);
+  border-color: var(--tb-ink);
+  background: var(--tb-ink);
+  color: var(--tb-bg);
 }
 
-/* ── 変更オーバービュー・ミニマップ ── */
+/* ── 右端の見取り図 ── */
 .tc-minimap {
   position: relative;
   width: 18px;
   border-left: 1px solid var(--tb-line);
-  background: var(--tb-subtle);
   cursor: pointer;
   user-select: none;
   touch-action: none;
 }
 .tc-minimap-viewport {
   position: absolute;
-  inset-inline: 1px;
+  inset-inline: 0;
   top: var(--tc-vp-top, 0%);
   height: var(--tc-vp-height, 100%);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--tb-ink) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tb-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--tb-ink) 8%, transparent);
   pointer-events: none;
 }
 .tc-minimap-mark {
   position: absolute;
-  left: 3px;
-  right: 3px;
+  inset-inline: 4px;
   padding: 0;
   border: 0;
-  border-radius: 2px;
   cursor: pointer;
-  transition:
-    transform var(--tb-transition),
-    opacity var(--tb-transition);
 }
 .tc-minimap-mark.is-remove {
   background: var(--tb-danger);
@@ -684,36 +612,29 @@ textarea.tc-field::placeholder {
   background: linear-gradient(90deg, var(--tb-danger) 50%, var(--tb-success) 50%);
 }
 .tc-minimap-mark.is-reviewed {
-  opacity: 0.28;
-}
-.tc-minimap-mark.is-current {
-  left: 1px;
-  right: 1px;
-  background: var(--tb-accent);
-  box-shadow:
-    0 0 0 1px var(--tb-surface),
-    0 0 6px color-mix(in srgb, var(--tb-accent) 70%, transparent);
-  opacity: 1;
-  z-index: 2;
+  opacity: 0.3;
 }
 .tc-minimap-mark:hover {
-  transform: scaleX(1.25);
+  opacity: 1;
+}
+.tc-minimap-mark.is-current {
+  z-index: 1;
+  outline: 2px solid var(--tb-accent);
+  outline-offset: 1px;
   opacity: 1;
 }
 
-/* ── 結果の案内・一致表示・注意 ── */
+/* ── 結果の案内・一致・注意 ── */
 .tc-message {
-  margin: 0;
-  padding: 20px 22px;
+  padding: 20px var(--tc-gutter);
   color: var(--tb-muted);
   font-size: 14px;
 }
 .tc-note {
-  margin: 0;
-  padding: 10px 20px;
+  padding: 8px var(--tc-gutter);
   border-bottom: 1px solid var(--tb-warning-line);
   background: var(--tb-warning-tint);
-  color: var(--tb-ink);
+  color: var(--tb-warning);
   font-size: 13px;
 }
 .tc-result-body:has(.tc-equal) {
@@ -725,37 +646,28 @@ textarea.tc-field::placeholder {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 8px;
-  padding: 20px;
+  gap: 6px;
+  padding: 20px 20px 44px;
   text-align: center;
 }
 .tc-equal-mark {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 4px;
-  border: 1px solid color-mix(in srgb, var(--tb-success) 40%, var(--tb-line));
-  border-radius: 50%;
-  background: var(--tb-success-tint);
+  margin-bottom: 8px;
   color: var(--tb-success);
 }
 .tc-equal-mark .tb-icon {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
 }
 .tc-equal h3 {
-  font-family: var(--tb-font-display);
   font-size: 20px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  font-weight: 700;
 }
 .tc-equal-detail {
   color: var(--tb-muted);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
-/* 入力欄を畳んだときの概要バーは、本文の列見出しを兼ねる。 */
+/* 入力欄を畳んだときの列の見出しは、その文章を開くボタンを兼ねる。 */
 .tc-columns-head {
   position: sticky;
   top: 0;
@@ -763,33 +675,41 @@ textarea.tc-field::placeholder {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border-bottom: 1px solid var(--tb-line);
-  background: var(--tb-subtle);
+  background: var(--tb-bg);
 }
 .tc-col-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 8px 16px;
-  border: none;
+  min-height: 44px;
+  padding: 6px 16px 6px var(--tc-gutter);
+  border: 0;
   background: transparent;
-  text-align: left;
   font-size: 13px;
+  text-align: left;
   white-space: nowrap;
 }
 .tc-col-head + .tc-col-head {
   border-left: 1px solid var(--tb-line);
 }
+/* まとめて1列に出すときは、見出しを2色の凡例として並べる。 */
+.tc[data-layout='inline'] .tc-columns-head:not(.tc-source-bar) {
+  grid-template-columns: auto auto;
+  justify-content: start;
+}
+.tc[data-layout='inline'] .tc-columns-head:not(.tc-source-bar) .tc-col-head {
+  border: 0;
+}
 button.tc-col-head {
-  padding-block: 12px;
   cursor: pointer;
   outline-offset: -3px;
 }
 button.tc-col-head:hover {
-  background: var(--tb-tint);
+  background: var(--tb-subtle);
 }
 .tc-col-label {
-  font-weight: 600;
+  font-weight: 700;
 }
 .tc-col-head .tc-count {
   margin-left: auto;
@@ -797,13 +717,9 @@ button.tc-col-head:hover {
 .tc-legend {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--side-tint);
+  gap: 4px;
   color: var(--side);
-  font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .tc-legend .tb-icon {
   width: 14px;
@@ -811,7 +727,7 @@ button.tc-col-head:hover {
   stroke-width: 2.5;
 }
 
-/* ── 比較行と2層ハイライト ── */
+/* ── 比べた行と、文字ごとの色 ── */
 .tc-rows {
   padding-bottom: 20px;
 }
@@ -827,47 +743,40 @@ button.tc-col-head:hover {
   grid-template-columns: var(--tc-ln-width) minmax(0, 1fr);
   align-items: baseline;
   min-width: 0;
-  color: var(--tb-ink);
+  font-family: var(--tb-font-content);
   font-size: var(--tc-text-size);
+  font-weight: 400;
   line-height: var(--tc-line-height);
 }
 .tc-cell.is-inline {
-  grid-template-columns: 38px 38px minmax(0, 1fr);
+  grid-template-columns: 44px 36px minmax(0, 1fr);
 }
 .tc-cell + .tc-cell {
   border-left: 1px solid var(--tb-line);
 }
 .tc-ln {
-  padding: 0 10px 0 8px;
+  padding-right: 12px;
   color: var(--tb-faint);
-  font-family: var(--tb-font-mono);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   text-align: right;
   user-select: none;
 }
 .tc-code {
   min-width: 0;
-  padding: 2px 16px 2px 5px;
+  padding: 2px 16px 2px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* 変わったまとまりの左端アクセント線と行背景トーン */
-.tc-change-group {
-  border-block: 1px solid color-mix(in srgb, var(--tb-line) 55%, transparent);
-}
-.tc-change-group + .tc-change-group {
-  border-top: 0;
-}
+/* 左端の線は、茶色が未確認、灰が確認済み。 */
 .tc-change > .tc-cell:first-child {
   box-shadow: inset 3px 0 0 var(--tb-gold);
 }
 .tc-change-group.is-reviewed .tc-change > .tc-cell:first-child {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--tb-success) 55%, var(--tb-line));
+  box-shadow: inset 3px 0 0 var(--tb-line-strong);
 }
-.tc-change.is-current-row > .tc-cell:first-child {
-  box-shadow: inset 4px 0 0 var(--tb-accent);
+.tc-change.is-current-row .tc-ln {
+  color: var(--tb-ink);
+  font-weight: 700;
 }
 .tc-cell.is-removed {
   background: var(--tc-removed-row);
@@ -875,25 +784,9 @@ button.tc-col-head:hover {
 .tc-cell.is-added {
   background: var(--tc-added-row);
 }
-.tc-cell.is-changed {
-  background: var(--tc-changed-row);
+.tc-cell:is(.is-changed, .is-empty) {
+  background: var(--tb-subtle);
 }
-.tc-cell.is-empty {
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 7px,
-    color-mix(in srgb, var(--tb-line) 65%, transparent) 7px 8px
-  );
-}
-.tc-change.is-current-row > .tc-cell:not(.is-empty) {
-  background-image: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--tb-accent) 12%, transparent),
-    transparent 36%
-  );
-}
-
-/* 文字単位の削除・追加マーク */
 .tc-removed,
 .tc-added {
   border-radius: 3px;
@@ -901,57 +794,43 @@ button.tc-col-head:hover {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   scroll-margin-top: 50px;
-  transition:
-    outline-color 120ms ease,
-    box-shadow 120ms ease,
-    opacity var(--tb-transition);
+  text-decoration-thickness: 1px;
 }
 .tc-rows [data-change] {
   cursor: pointer;
 }
 .tc-removed {
   background: var(--tc-removed-mark);
-  color: var(--tb-danger);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--tb-danger) 72%, transparent);
+  color: var(--tc-removed-ink);
+  text-decoration-line: line-through;
 }
 .tc-added {
   background: var(--tc-added-mark);
-  color: var(--tb-success);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--tb-success) 65%, transparent);
+  color: var(--tc-added-ink);
+  text-decoration-line: underline;
   text-underline-offset: 3px;
 }
-.tc-removed.is-reviewed,
+/* 確認したものは塗りを薄め、残りを見つけやすくする。 */
+.tc-removed.is-reviewed {
+  background: color-mix(in srgb, var(--tc-removed-mark) 45%, transparent);
+}
 .tc-added.is-reviewed {
-  opacity: 0.78;
+  background: color-mix(in srgb, var(--tc-added-mark) 45%, transparent);
 }
-.tc-removed.is-hover,
-.tc-added.is-hover {
-  outline: 1.5px solid var(--tb-gold);
-  outline-offset: 1px;
-  opacity: 1;
+:is(.tc-removed, .tc-added).is-hover {
+  outline: 1px solid currentColor;
 }
-.tc-removed.is-current,
-.tc-added.is-current {
-  outline: 2px solid var(--tb-gold);
-  outline-offset: 0;
-  opacity: 1;
+:is(.tc-removed, .tc-added).is-current {
+  outline: 2px solid var(--tb-accent);
 }
 
-/* 不可視文字（改行・半角スペース・全角スペース・タブ）の非破壊ビジュアライズ */
+/* 改行・空白・タブの印。コピーには入らない */
 .tc-break {
-  display: inline-block;
   margin-left: 2px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  font-size: 0.78em;
-  line-height: 1.25;
-  opacity: 0.82;
+  font-size: max(12px, 0.8em);
+  opacity: 0.7;
   text-decoration: none;
   user-select: none;
-  vertical-align: 0.05em;
 }
 .tc-ws {
   position: relative;
@@ -964,83 +843,56 @@ button.tc-col-head:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.78em;
+  font-size: 0.8em;
   font-weight: 600;
   line-height: 1;
-  opacity: 0.58;
+  opacity: 0.6;
   text-decoration: none;
   pointer-events: none;
   user-select: none;
 }
 
-/* 変わらない行の折りたたみ帯 */
+/* ── 変わらない行を畳んだ帯 ── */
 .tc-fold {
-  display: flex;
-  justify-content: center;
-  padding: 4px 16px;
+  display: grid;
   border-block: 1px solid var(--tb-line);
-  background: var(--tb-subtle);
 }
 .tc-fold-button {
-  min-height: 28px;
-  gap: 8px;
-  padding-inline: 14px;
-  border-color: transparent;
-  background: transparent;
+  gap: 12px;
+  border-radius: 0;
   color: var(--tb-muted);
-  font-size: 12px;
+  font-size: 13px;
+  outline-offset: -3px;
 }
 .tc-fold-button:hover {
   color: var(--tb-ink);
 }
-.tc-fold-range {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--tb-tint);
-  font-family: var(--tb-font-mono);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 
 @media (max-width: 1000px) {
-  .tc-result-head {
-    gap: 6px 10px;
-    padding: 9px 12px;
-  }
-  .tc-result-tools .tb-segmented > label {
-    padding-inline: 8px;
-  }
-  .tc-result-tools .tb-segmented .tb-icon {
-    display: none;
-  }
+  .tc-result-tools .tb-segmented .tb-icon,
+  .tc-pane-head:has(.tc-filename) .tc-pane-actions .tb-button:first-child span,
   .tc-col-head .tc-count {
     display: none;
   }
-  .tc-pane-actions .tb-button:first-child span {
-    display: none;
-  }
-  .tc-example > div {
+  .tc-example {
     display: grid;
-    gap: 2px;
+    gap: 0;
   }
-  .tc-example strong {
-    padding: 0;
-    border: 0;
+  .tc-example > span {
     font-size: 12px;
-    color: var(--tb-muted);
   }
   .tc-result-workspace[data-list-open] {
     grid-template-columns: 256px minmax(0, 1fr);
   }
 }
 @media (max-width: 820px) {
-  .tc:has(.tc-list) {
-    --tc-result-min: 450px;
-  }
   .tc {
     --tc-text-size: 14px;
-    --tc-ln-width: 36px;
-    padding: 10px 10px 2px;
+    --tc-ln-width: 40px;
+    --tc-gutter: 14px;
+  }
+  .tc:has(.tc-list) {
+    --tc-result-min: 450px;
   }
   .tc-result-tools {
     order: 1;
@@ -1056,6 +908,10 @@ button.tc-col-head:hover {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: max(98px, 40%) minmax(0, 1fr);
   }
+  .tc-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--tb-line);
+  }
   .tc-list-jump {
     display: flex;
     align-items: center;
@@ -1065,165 +921,87 @@ button.tc-col-head:hover {
   .tc-list-meta {
     flex: none;
   }
-  .tc-list {
-    border-right: 0;
-    border-bottom: 1px solid var(--tb-line);
-  }
-  .tc-prompt strong {
-    font-size: 15px;
-  }
   .tc-selection {
     display: none;
   }
-  .tc-intro h2 {
-    font-size: 21px;
+  .tc-cell.is-inline {
+    grid-template-columns: 34px 30px minmax(0, 1fr);
   }
-  .tc-col-head {
-    gap: 6px;
-    padding: 6px 8px;
+  .tc-ln {
+    padding-right: 9px;
   }
   .tc-code {
-    padding-right: 9px;
+    padding-right: 10px;
   }
 }
 
+/* 縦に積む幅。前後の行も縦に並べ、同じ行は一度だけ出す */
 @media (max-width: 660px) {
   .tc-frame .tb-header-end {
-    gap: 2px;
+    gap: 0;
   }
   .tc-frame .tb-header-end > .tb-button {
-    width: 34px;
-    margin: 0;
+    width: 40px;
     padding: 4px;
   }
   .tc-frame .tb-header-end > .tb-button span {
     display: none;
   }
+  /* 指で使う小さな画面には、キーボードの案内を出さない。 */
+  @media (pointer: coarse) {
+    .tc-frame .tb-header-end > .tb-icon-button {
+      display: none;
+    }
+  }
   .tc[data-stage='input'] {
-    padding: 16px 12px 4px;
-    grid-template-rows: auto minmax(310px, 1fr) auto;
-    gap: 12px;
+    grid-template-rows: minmax(340px, 1fr) auto;
   }
-  .tc-intro,
-  .tc-example,
-  .tc-guide {
-    flex-direction: column;
-    gap: 4px;
+  .tc[data-stage='comparing'] {
+    --default-height: calc(2 * (72px + 3 * var(--line)) + 1px);
+    --tc-result-min: 340px;
   }
-  .tc-intro {
-    align-items: start;
-    gap: 2px;
-  }
-  .tc-intro span {
-    font-size: 12px;
-  }
-  .tc-example,
-  .tc-guide {
-    gap: 8px;
-    padding: 10px;
-    text-align: center;
-    font-size: 13px;
-  }
-  .tc-example p {
-    font-size: 14px;
-  }
-  .tc-example .tb-button {
-    min-height: 36px;
-    font-size: 13px;
+  .tc[data-stage='comparing']:has(.tc-list) {
+    --tc-result-min: 540px;
   }
   .tc-inputs {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(2, minmax(0, 1fr));
-    gap: 10px;
   }
-  .tc-pane-head,
-  .tc[data-stage='comparing'] .tc-pane-head {
-    gap: 8px;
-    padding: 5px 8px 5px 12px;
-  }
-  .tc-pane-head h2 {
-    font-size: 14px;
-    gap: 8px;
-  }
-  .tc-side-mark {
-    width: 23px;
-    height: 23px;
-    font-size: 13px;
-  }
-  .tc-pane-actions .tb-button:first-child span {
-    display: inline;
-  }
-  .tc-pane-head:has(.tc-filename) .tc-pane-actions .tb-button:first-child span {
-    display: none;
+  .tc-pane-head {
+    min-height: 44px;
+    padding: 0 4px 0 var(--tc-gutter);
   }
   .tc-pane > .tc-count {
-    padding: 0 12px 4px;
+    height: 24px;
   }
   .tc-prompt {
-    grid-template-columns: auto auto;
-    justify-content: center;
-    justify-items: start;
-    gap: 2px 8px;
     padding: 0;
-    font-size: 12px;
   }
   .tc-prompt svg {
-    grid-row: span 2;
-    width: 64px;
-    margin-bottom: 0;
+    width: 40px;
+    margin-bottom: 10px;
   }
   .tc-prompt strong {
-    font-size: 14px;
-    gap: 6px;
+    font-size: 15px;
   }
-  .tc[data-stage='comparing'] {
-    grid-template-rows: clamp(230px, var(--tc-inputs-height, 35dvh), 65%) 18px minmax(
-        var(--tc-result-min, 310px),
-        1fr
-      );
+  .tc-guide {
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
-  .tc-result-head {
-    padding: 8px;
+  .tc-example {
+    display: flex;
+    gap: 12px;
+    width: 100%;
   }
-  .tc-result-title-group {
-    gap: 5px;
-    font-size: 14px;
-  }
-  .tc-balance {
-    gap: 6px;
-    margin-left: 3px;
-    padding-left: 8px;
-    font-size: 12px;
-  }
-  .tc-result-tools {
-    gap: 0;
-  }
-  .tc-result-tools .tb-segmented > label {
-    padding: 3px 7px;
-    gap: 4px;
-  }
-  .tc-result-tools .tb-button,
-  .tc-expand {
-    padding-inline: 7px;
-    gap: 4px;
+  .tc-guide > :is(p, .tc-privacy) {
+    flex: 1;
+    text-wrap: balance;
+    word-break: auto-phrase;
   }
   .tc-minimap,
   .tc-col-label:has(+ .tc-source-title):not(:first-child) {
     display: none;
   }
-  .tc-col-head {
-    font-size: 12px;
-  }
-  .tc-col-head .tc-legend {
-    padding-inline: 4px;
-  }
-  button.tc-col-head {
-    padding-block: 8px;
-  }
-  .tc-source-title {
-    font-size: 12px;
-  }
-  /* 前後の組は縦に並べ、同じ行は一度だけ出す。 */
   .tc-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1238,47 +1016,43 @@ button.tc-col-head:hover {
     scroll-margin-bottom: 70px;
   }
   .tc-review-bar {
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 8px;
-    font-size: 12px;
+    gap: 8px;
   }
   .tc-review-pill {
     flex-direction: column-reverse;
     align-items: start;
-    gap: 3px;
+    gap: 4px;
+    font-size: 12px;
   }
-  .tc-review-pill progress {
-    width: 62px;
-    height: 4px;
+  .tc-position {
+    min-width: 44px;
   }
   .tc-nav {
     margin-left: auto;
     gap: 0;
   }
   .tc-check-btn {
+    width: 132px;
     margin-left: 4px;
-    width: auto;
-    min-width: 122px;
     padding-inline: 6px;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .tc-position {
-    min-width: 40px;
-  }
-  .tc-fold {
-    padding-inline: 0;
   }
 }
-
-@media (max-width: 410px) {
+/* 360px と 320px の画面でも、操作を右端で切らない */
+@media (max-width: 374px) {
   .tc-result-tools .tb-segmented .tb-icon {
     display: none;
   }
+  .tc-result-tools .tb-button {
+    padding-inline: 8px;
+  }
+  .tc-review-bar {
+    flex-wrap: wrap;
+  }
   .tc-nav .tb-icon-button {
-    width: 32px;
-    padding: 5px;
+    width: 40px;
+  }
+  .tc-position {
+    min-width: 40px;
   }
 }
 

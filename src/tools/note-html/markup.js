@@ -3,7 +3,6 @@
 // テストも同じ骨組みで jsdom の文書を作る（helpers.test-support.js）。
 
 import { iconPaths } from '../../ui/icons';
-import notebook from './notebook.svg?raw';
 
 const symbols = [
   'folder',
@@ -49,10 +48,10 @@ export const HEADER_END = `<div class="note-actions">
   <button id="return-to-note" class="tb-button toolbar-button" aria-label="本文に戻る" title="本文に戻る" hidden>${icon('pencil')}<span>本文<span class="return-label">に戻る</span></span></button>
   <button id="options-toggle" class="tb-button tb-icon-button" aria-label="その他の操作" title="その他の操作" popovertarget="options-panel" style="anchor-name: --nh-options">${icon('more')}</button>
   <div id="options-panel" class="tb-popover toolbar-panel options-panel" role="group" aria-label="その他の操作" popover="auto" style="position-anchor: --nh-options">
-    <button id="settings-open" class="tb-button source-button">${icon('sliders')}設定</button>
-    <button id="source-mode" class="tb-button source-button" aria-pressed="false" disabled>${icon('code')}<span id="source-label">Markdownソース</span></button>
-    <button id="export" class="tb-button source-button" disabled>${icon('download')}エクスポート</button>
-    <button id="close-folder" class="tb-button source-button" hidden>${icon('x')}フォルダを閉じる</button>
+    <button id="settings-open" class="tb-button tb-menu-item">${icon('sliders')}設定</button>
+    <button id="source-mode" class="tb-button tb-menu-item" aria-pressed="false" disabled>${icon('code')}<span id="source-label">Markdownソース</span></button>
+    <button id="export" class="tb-button tb-menu-item" disabled>${icon('download')}エクスポート</button>
+    <button id="close-folder" class="tb-button tb-menu-item" hidden>${icon('x')}フォルダを閉じる</button>
     <p id="file-path" class="menu-path"></p>
   </div>
   <span class="save-state"><span class="tb-dot" aria-hidden="true"></span><span id="save-status" role="status" aria-live="polite"></span></span>
@@ -73,18 +72,16 @@ export const BODY = `<div class="workspace">
     <div id="notice" class="notice" role="alert" hidden><p id="notice-text"></p><button class="tb-button tb-secondary" id="notice-action" hidden></button><button id="notice-close" class="tb-button text-button" aria-label="通知を閉じる">閉じる</button></div>
     <p id="format-warning" class="format-warning" hidden></p>
     <div id="welcome" class="welcome">
-      <div class="welcome-inner">
-        ${notebook}
-        <div class="welcome-copy">
-          <h2 id="welcome-title">いつものフォルダが、<br><span>ノート</span>になる。</h2>
-          <p id="welcome-text">PC の Markdown ファイルを編集できます。<br>「保存」で元のファイルに書き込みます。</p>
-          <div class="welcome-actions">
-            <button id="welcome-open" class="tb-button tb-primary">${icon('folder-open')}<span>フォルダを開く</span></button>
-            <button id="welcome-create" class="tb-button tb-primary" disabled hidden>${icon('plus')}新しいノート</button>
-            <button id="browse-notes" class="tb-button tb-secondary" aria-controls="sidebar">${icon('sidebar')}一覧を開く</button>
-          </div>
-          <p class="welcome-drop">この画面にフォルダをドロップしても開けます。</p>
+      <div class="tb-empty">
+        <div class="tb-empty-mark">${icon('folder-open')}</div>
+        <h2 id="welcome-title" class="tb-empty-title">いつものフォルダが、ノートになる。</h2>
+        <p id="welcome-text" class="tb-empty-text">PC の Markdown ファイルを編集できます。<br>「保存」で元のファイルに書き込みます。</p>
+        <div class="tb-empty-actions">
+          <button id="welcome-open" class="tb-button tb-primary tb-large">${icon('folder-open')}<span>フォルダを開く</span></button>
+          <button id="welcome-create" class="tb-button tb-primary" disabled hidden>${icon('plus')}新しいノート</button>
+          <button id="browse-notes" class="tb-button tb-secondary" aria-controls="sidebar">${icon('sidebar')}一覧を開く</button>
         </div>
+        <p class="tb-empty-note welcome-drop">この画面にフォルダをドロップしても開けます。</p>
       </div>
     </div>
     <div id="rich-editor" hidden></div>
@@ -95,12 +92,12 @@ export const BODY = `<div class="workspace">
 
 /** 確認・設定・ツリーの操作のダイアログ。 */
 export const DIALOGS = `<dialog id="confirm-dialog" class="tb-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
-  <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+  <h2 id="confirm-title" class="tb-dialog-title"></h2><p id="confirm-text"></p>
   <label id="entry-name-label" hidden>名前<input id="entry-name" class="tb-input" type="text" autocomplete="off" spellcheck="false" aria-describedby="entry-error"></label>
   <p id="entry-error" role="alert" hidden></p><div id="confirm-actions" class="tb-dialog-actions tb-stack"></div>
 </dialog>
 <dialog id="settings-dialog" class="tb-dialog" aria-labelledby="settings-title">
-  <h2 id="settings-title">設定</h2>
+  <h2 id="settings-title" class="tb-dialog-title">設定</h2>
   <label for="ui-font">UIフォント</label>
   <input id="ui-font" class="tb-input" list="ui-fonts" placeholder="標準" maxlength="100" aria-describedby="ui-font-hint" autocomplete="off">
   <datalist id="ui-fonts"><option value="Hiragino Sans"><option value="Yu Gothic"><option value="Meiryo"><option value="Noto Sans JP"><option value="Helvetica Neue"></datalist>
@@ -110,10 +107,10 @@ export const DIALOGS = `<dialog id="confirm-dialog" class="tb-dialog" aria-label
   <div class="tb-dialog-actions tb-stack"><button id="settings-close" class="tb-button tb-primary">閉じる</button></div>
 </dialog>
 <dialog id="entry-menu" class="tb-dialog" aria-labelledby="entry-menu-title">
-  <h2 id="entry-menu-title"></h2>
+  <h2 id="entry-menu-title" class="tb-dialog-title"></h2>
   <div class="entry-menu-actions">
-    <button class="tb-button" data-entry-action="create-file">${icon('pencil')}新しいノート</button><button class="tb-button" data-entry-action="create-directory">${icon('folder')}新しいフォルダ</button>
-    <button class="tb-button" data-entry-action="rename">${icon('type')}名前を変更</button><button data-entry-action="delete" class="tb-button tb-danger">${icon('trash')}削除</button>
+    <button class="tb-button tb-menu-item" data-entry-action="create-file">${icon('pencil')}新しいノート</button><button class="tb-button tb-menu-item" data-entry-action="create-directory">${icon('folder')}新しいフォルダ</button>
+    <button class="tb-button tb-menu-item" data-entry-action="rename">${icon('type')}名前を変更</button><button class="tb-button tb-menu-item tb-danger" data-entry-action="delete">${icon('trash')}削除</button>
   </div>
   <div class="tb-dialog-actions tb-stack"><button class="tb-button tb-secondary" id="entry-menu-close">閉じる</button></div>
 </dialog>`;

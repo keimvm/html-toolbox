@@ -33,7 +33,7 @@ export interface ToolStatus {
   title?: string;
   /** ほかの画面にいる間も動き続けているものの短い表示（タイマーの残り時間など）。どの画面でもタブの題名の先頭に出す。 */
   ongoing?: string;
-  /** 作業中の内容の短い説明。ホームのタイルと切り替えのメニューに出す。 */
+  /** 作業中の内容の短い説明。ホームのカードと切り替えのメニューに出す。 */
   summary?: string;
   /** 保存していない作業がある。 */
   unsaved?: boolean;
@@ -53,10 +53,12 @@ export interface ToolDefinition {
   /** URL（#/<id>）と保存する並び順に使う名前。英数字と - だけ。 */
   id: string;
   name: string;
-  /** ホームのタイルに出す説明。 */
+  /** ホームのカードに出す説明。 */
   description: string;
   /** 128×128 の PNG（data URL）。 */
   icon: string;
+  /** アイコンに合わせた枠と矢印の色。白地と黒地のそれぞれで見えるものを指定する。 */
+  colors: readonly [light: string, dark: string];
   intents: Intent[];
   /** 最初に開いたときに一度だけ呼ぶ。 */
   create(): ToolInstance;

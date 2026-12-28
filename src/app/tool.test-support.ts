@@ -14,6 +14,8 @@ vi.hoisted(() => {
     removeEventListener() {},
   }));
 });
+// 背景の群れは canvas に描くだけなので、jsdom では動かさない。
+vi.mock('../ui/flock/animation.js', () => ({ mountFlock: () => ({ set() {}, stop() {} }) }));
 beforeAll(() => {
   installPopover(window);
 });

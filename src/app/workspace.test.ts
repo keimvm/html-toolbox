@@ -17,6 +17,7 @@ const tool = (id: string): ToolDefinition => ({
   name: id,
   description: '',
   icon: '',
+  colors: ['#111', '#fff'],
   intents: [],
   create: vi.fn(() => ({ View: () => null, status: signal({}) })),
 });

@@ -8,7 +8,7 @@ import { ToolFrame } from '../../app/frame';
 import type { ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
 import { isEditable } from '../../lib/platform';
-import { Button, dismissToast, Segmented, toast } from '../../ui/components';
+import { Button, dismissToast, Segmented, TimeDigits, toast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
 import { createAlarm } from './alarm';
@@ -265,25 +265,17 @@ function create() {
     return (
       <div class="swt-dial" data-phase={phase}>
         <svg class="swt-scale" viewBox="-200 -200 400 400" aria-hidden="true">
-          <circle r="182" class="swt-track" />
+          <circle r="190" class="swt-track" />
           <circle
-            r="182"
+            r="190"
             class="swt-arc"
             transform="rotate(-90)"
             pathLength="1"
             stroke-dasharray="1 1"
             stroke-dashoffset={offset}
           />
-          {Array.from({ length: 60 }, (_, i) => (
-            <path
-              key={i}
-              class={i % 5 === 0 ? 'swt-major' : 'swt-minor'}
-              d={i % 5 === 0 ? 'M0 -165v13' : 'M0 -165v6'}
-              transform={`rotate(${i * 6})`}
-            />
-          ))}
           <g transform={rotation}>
-            <circle class="swt-hand" cy="-182" r="9" />
+            <circle class="swt-hand" cy="-190" r="7" />
           </g>
         </svg>
         {phase === 'ringing' ? (
@@ -299,8 +291,12 @@ function create() {
           role="timer"
           aria-label={label}
         >
-          {mainDigits}
-          {!timer && <span class="swt-fraction">{fraction}</span>}
+          <TimeDigits text={mainDigits} />
+          {!timer && (
+            <span class="swt-fraction">
+              <TimeDigits text={fraction} />
+            </span>
+          )}
         </div>
         {timer ? (
           <Button
@@ -354,15 +350,23 @@ function create() {
                 {running && (
                   <tr class="swt-lap-current">
                     <td>計測中</td>
-                    <td>{lapText}</td>
-                    <td>{watchText}</td>
+                    <td>
+                      <TimeDigits text={lapText} />
+                    </td>
+                    <td>
+                      <TimeDigits text={watchText} />
+                    </td>
                   </tr>
                 )}
                 {rows.map((row) => (
                   <tr key={row.number}>
                     <td>{row.number}</td>
-                    <td>{formatStopwatch(row.split)}</td>
-                    <td>{formatStopwatch(row.total)}</td>
+                    <td>
+                      <TimeDigits text={formatStopwatch(row.split)} />
+                    </td>
+                    <td>
+                      <TimeDigits text={formatStopwatch(row.total)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -370,7 +374,6 @@ function create() {
           </div>
         ) : (
           <div class="swt-empty">
-            <Icon name="flag" />
             <p>
               計測中に「ラップ」を押すと、
               <br />
@@ -515,7 +518,7 @@ function create() {
       <div class="swt-actions">
         <div class="swt-controls">
           <Button
-            variant={ringing ? 'primary-danger' : 'primary'}
+            variant="primary"
             icon={ringing ? 'bell-off' : running ? 'pause' : 'play'}
             size="large"
             onClick={timer ? toggleTimer : toggleWatch}
@@ -634,6 +637,7 @@ export const stopwatchTimer: ToolDefinition = {
   name: 'タイマー',
   description: 'ストップウォッチとアラーム付きタイマー',
   icon,
+  colors: ['#ee4f1a', '#ff8a5c'],
   intents: [],
   create,
 };

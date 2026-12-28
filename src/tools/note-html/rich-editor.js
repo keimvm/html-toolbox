@@ -504,6 +504,7 @@ export function createRichEditor({
   dialog.className = 'tb-dialog link-dialog';
   dialog.setAttribute('aria-label', 'リンクの編集');
   const title = element('h2', 'リンク');
+  title.className = 'tb-dialog-title';
   const labelField = element('label', '表示する文字');
   const labelInput = element('input');
   labelInput.className = 'tb-input';

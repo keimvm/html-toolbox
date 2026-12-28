@@ -5,6 +5,7 @@ import { AskHost, Button, Toasts } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { About } from './About';
 import { Chooser } from './Chooser';
+import { toolStyle } from './colors';
 import { ToolContext, versionLabel } from './frame';
 import { allTools } from './registry';
 import { Home } from './Home';
@@ -120,6 +121,7 @@ export function App() {
             class="tool-view"
             data-tool-view={tool.id}
             hidden={!active}
+            style={toolStyle(tool)}
             aria-label={tool.name}
           >
             <ToolContext.Provider value={tool}>

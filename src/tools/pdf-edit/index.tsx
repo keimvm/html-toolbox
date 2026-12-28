@@ -1251,6 +1251,7 @@ function create() {
                 key={mark.key}
                 class="pe-highlight"
                 data-tone={mark.tone}
+                data-tag-above={mark.tone !== 'image' && mark.bounds.y > 0.03 ? '' : undefined}
                 aria-hidden="true"
                 style={{
                   left: `${mark.bounds.x * 100}%`,
@@ -1919,7 +1920,7 @@ function create() {
       {
         value: 'PDF',
         title: 'PDF',
-        scope: `全 ${total} ページ`,
+        scope: `全${total}ページ`,
         desc: '編集した順番で1つのPDFにまとめます。',
         icon: 'pdf',
       },
@@ -1982,7 +1983,7 @@ function create() {
                     <span class="pe-format-body">
                       <span class="pe-format-top">
                         <strong>{option.title}</strong>
-                        <span class="tb-badge">{option.scope}</span>
+                        <span class="pe-format-scope">{option.scope}</span>
                       </span>
                       <span class="pe-format-desc">{option.desc}</span>
                     </span>
@@ -2086,6 +2087,7 @@ function create() {
     return (
       <ToolFrame
         class="pe-frame"
+        welcome={active && !count}
         center={count ? <Header /> : undefined}
         actions={
           count > 0 && (
@@ -2162,6 +2164,7 @@ export const pdfEdit: ToolDefinition = {
   name: 'PDF編集',
   description: 'ページの整理・結合や文字と画像の抽出',
   icon,
+  colors: ['#e11d3f', '#ff6478'],
   intents: [
     {
       id: 'open',

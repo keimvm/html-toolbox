@@ -1,4 +1,4 @@
-// 「このアプリについて」。版、データの扱い（外部と通信しないこと）、ライブラリのライセンス。
+// 「このアプリについて」。版、データの扱い（外部と通信しないこと）、ライブラリと書体のライセンス。
 import { signal } from '@preact/signals';
 import { licenses } from 'virtual:toolbox/licenses';
 import { decodePayload } from '../lib/payload';
@@ -70,7 +70,7 @@ export function About() {
               if (event.currentTarget.open) loadLicenses();
             }}
           >
-            <summary>使っているライブラリのライセンス</summary>
+            <summary>使っているライブラリと書体のライセンス</summary>
             <pre class="tb-scroll">{licenseText.value ?? '読み込み中…'}</pre>
           </details>
         </div>

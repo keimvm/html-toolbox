@@ -1,5 +1,5 @@
 // 画面の共通部品。見た目は theme.css、開閉や操作は標準の dialog・popover に任せる。
-import { signal } from '@preact/signals';
+import { signal, type ReadonlySignal } from '@preact/signals';
 import type { ComponentChildren, JSX, Ref } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon, type IconName } from './icons';
@@ -303,6 +303,37 @@ export function EmptyState({
       {actions && <div class="tb-empty-actions">{actions}</div>}
       {note && <p class="tb-empty-note">{note}</p>}
     </div>
+  );
+}
+
+// 時刻の数字は幅をそろえ、区切り記号は半分の幅にする。読み上げでは時刻全体を一度に伝える。
+export function TimeDigits({
+  text,
+  label,
+}: {
+  text: string | ReadonlySignal<string>;
+  label?: string;
+}) {
+  const value = typeof text === 'string' ? text : text.value;
+  return (
+    <span class="tb-time" role="img" aria-label={label ?? value}>
+      {[...value].map((char, index) => (
+        <span key={index} data-mark={/\d/.test(char) ? undefined : ''}>
+          {char}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** ホームと切り替えメニューでは作業状況の中の時刻だけに適用する。 */
+export function StatusText({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/(\d+(?::\d+)+(?:\.\d+)?)/u)
+        .map((part, index) => (index % 2 ? <TimeDigits key={index} text={part} /> : part))}
+    </>
   );
 }
 

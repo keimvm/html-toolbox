@@ -1,4 +1,5 @@
 // toolbox の起動。保存した配色を最初に反映してから、画面を作る。
+import './ui/fonts';
 import './ui/theme.css';
 import './app/app.css';
 import { render } from 'preact';

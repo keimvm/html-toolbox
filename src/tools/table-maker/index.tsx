@@ -1079,7 +1079,6 @@ function create() {
         <span class="tm-tool-sep" aria-hidden="true" />
         <Button
           icon="table"
-          class="tm-excel-btn"
           aria-label="Excel 形式で表全体をコピー"
           onClick={() => void copyAsExcel()}
           title={`Excel・スプレッドシートへ貼れる形式でコピー（${modKey}+Shift+E）`}
@@ -1248,7 +1247,7 @@ function create() {
                 onClick={toggleHeaderRow}
                 title="1行目を見出し行として扱う（Markdown のヘッダー・Excel の見出しに反映）"
               >
-                <span class="tm-switch" aria-hidden="true" />
+                <span class="tb-switch" aria-hidden="true" />
                 1行目を見出し
               </Button>
               <span class="tm-tool-sep" aria-hidden="true" />
@@ -1267,7 +1266,7 @@ function create() {
                 </MenuItem>
               </Menu>
             </div>
-            <div class="tm-grid-inner">
+            <div class="tm-grid-inner" data-range={single ? undefined : ''}>
               <div
                 class="tm-grid-scroll tb-scroll"
                 tabIndex={0}
@@ -1501,46 +1500,13 @@ function create() {
   return { View, status, receive };
 }
 
-function PasteIllustration() {
-  return (
-    <svg class="tm-paste-art" viewBox="0 0 96 72" fill="none" aria-hidden="true">
-      <title>表の貼り付け</title>
-      <desc>コピーした表を別の表に重ねる様子</desc>
-      <g transform="rotate(-12 34 31)" stroke="var(--tb-accent)">
-        <rect
-          x="12"
-          y="10"
-          width="46"
-          height="38"
-          rx="5"
-          fill="var(--tb-accent-tint)"
-          strokeDasharray="4 3"
-        />
-        <path d="M12 21h46M12 34h46M28 21v27M43 21v27" opacity=".5" />
-      </g>
-      <g transform="rotate(7 57 42)">
-        <rect x="31" y="21" width="52" height="40" rx="5" fill="var(--tb-raised)" />
-        <path d="M31 31h52v-5a5 5 0 0 0-5-5H36a5 5 0 0 0-5 5z" fill="var(--tb-accent)" />
-        <path d="M31 41h52M31 51h52M48 31v30M65 31v30" stroke="var(--tb-accent)" opacity=".45" />
-        <rect
-          x="31"
-          y="21"
-          width="52"
-          height="40"
-          rx="5"
-          stroke="var(--tb-accent)"
-          strokeWidth="1.5"
-        />
-      </g>
-      <path
-        d="M72 5v10m-5-5h10M15 55v7m-3.5-3.5h7"
-        stroke="var(--tb-accent)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
+/** コピーした表を重ねる様子。 */
+const PasteIllustration = () => (
+  <svg class="tm-paste-art" viewBox="0 0 72 56" stroke-width="1.3" aria-hidden="true">
+    <path d="M4.5 4.5h46v34h-46zM4.5 13.5h46M4.5 26h46M20 13.5v25" stroke-dasharray="3 3" />
+    <path d="M20.5 16.5h46v34h-46zM20.5 25.5h46M20.5 38h46M36 25.5v25M51.5 25.5v25" />
+  </svg>
+);
 
 function ShortcutHelp() {
   return (
@@ -1619,6 +1585,7 @@ export const tableMaker: ToolDefinition = {
   name: '表作成',
   description: '表を Markdown や Excel 用にコピー',
   icon,
+  colors: ['#0a9460', '#37d39a'],
   intents: [
     {
       id: 'open-table',

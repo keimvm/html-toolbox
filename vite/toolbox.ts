@@ -119,6 +119,12 @@ function renderLicenses(root: string, packages: Map<string, string>, crates: Ite
     id,
     packageLicenses(root, dir, id),
   ]);
+  for (const [name, file] of [
+    ['Console Latin (Quicksand)', 'OFL-Quicksand.txt'],
+    ['Zen Maru Gothic', 'OFL-ZenMaruGothic.txt'],
+  ] as const) {
+    entries.push([name, [readFileSync(join(root, 'src/ui/fonts', file), 'utf8').trim()]]);
+  }
   for (const version of new Set([...crates].map(rustVersion))) {
     if (version !== RUST_NOTICE.version)
       throw recheck(`Rust ${version}`, RUST_NOTICE.file, RUST_NOTICE.version);

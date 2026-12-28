@@ -1338,7 +1338,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             <div class="ic-context">
               <ContextBar />
             </div>
-            <div class="ic-tool-group" role="group" aria-label="回転">
+            <div class="ic-tool-group ic-rotate" role="group" aria-label="回転">
               <IconButton
                 icon="rotate-ccw"
                 label="左に90°回転"
@@ -1512,7 +1512,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             icon="trash"
             variant="danger"
             label="削除 (Delete)"
-            class="ic-options-delete"
             onClick={deleteSelected}
           />
         )}

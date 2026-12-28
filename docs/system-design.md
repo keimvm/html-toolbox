@@ -78,13 +78,14 @@ flowchart TD
 
 - **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
   - **配布サイズと起動時間の実測**：
-    - 現行 9 ツール・日本語フォント削除後の配布 HTML は約 4.48 MB（2026-12-12 確認。内訳は PDFium WASM 約 2.84 MB、本体 JS 約 1.29 MB［うち Worker 約 0.33 MB］、CSS・圧縮済みライセンス文ほか）。ライセンス文も同日に gzip＋Base64 化し、約 159 KB から約 36 KB へ削減した。
+    - 9 ツール・PDF 用の日本語フォント削除後、画面用の書体を入れる前の配布 HTML は約 4.48 MB（2026-12-12 確認。内訳は PDFium WASM 約 2.84 MB、本体 JS 約 1.29 MB［うち Worker 約 0.33 MB］、CSS・圧縮済みライセンス文ほか）。ライセンス文も同日に gzip＋Base64 化し、約 159 KB から約 36 KB へ削減した。
     - 起動時間の実測は 2026-10-18（6 ツール・配布 HTML 約 9.2 MB 時点、macOS・ヘッドレス Chrome 155・`file://`・ネット遮断）で、画面準備 約 10ms、読み込み完了 約 40ms、PDFium 起動 約 45ms。現行構成での再計測は未実施。
   - **代わりの日本語フォントを内蔵しない（2026-12-12）**：以前は、フォントを埋め込んでいない PDF の日本語を描くため Noto Sans JP Regular（`@embedpdf/fonts-jp`）を埋め込んでいたが、配布 HTML の半分以上（gzip＋Base64 で 5.18 MB）を占めるため利用者の判断で外した（配布 HTML は 9.62 MB → 4.48 MB）。フォント非埋め込み PDF の日本語は PDF編集の表示と画像変換の PDF → 画像で描かれないが、文字の取り出し・保存・結合には影響しない。
 - **二重埋め込みの防止**：`@embedpdf/pdfium` 内のフォールバック `new URL('pdfium.wasm', import.meta.url).href` を `dropPdfiumUrl()` で置換し、JS 側への二重インライン化を防ぐ。
 - **小さな WebAssembly**：差分エンジン（Rust、wasm 約 20 KB）は `vite/rust.ts` が Vite 起動時に `cargo build --release --locked --target wasm32-unknown-unknown` で生成し、`?init` で Base64 として本体 JS へ埋め込む。
 - **外部通信の遮断（CSP）**：配布 HTML の `<head>` に `CONTENT_SECURITY_POLICY`（`default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`）を埋め込む（開発サーバーでは付けない）。
 - **ライセンス文の収集と検証**：ビルド時に本体・Worker・埋め込みバイナリの全パッケージからライセンス文を自動収集し、PDFium と同じく gzip（level 9）＋ Base64 にして `<script type="application/octet-stream" id="tb-licenses">` として埋め込む。「このアプリについて」でライセンスの欄を初めて開いたときに、PDFium と共通の `src/lib/payload.ts`（`decodePayload`）で展開して表示する（2026-12-12 に JSON の文字列から変更。手元の配布物での試算で約 159 KB → 約 36 KB）。npm パッケージに含まれない PDFium WASM 内の依存ライブラリと Rust 標準ライブラリのライセンスは [vite/licenses/](../vite/licenses/README.md) から補う。`@embedpdf/pdfium` または Rust の版が変わると `vite/toolbox.ts` の `PACKAGE_NOTICES` / `RUST_NOTICE` 検査がビルドを止め、確認漏れを防ぐ。
+- **画面の書体**は英数字に Quicksand をもとにした Console Latin、日本語に Zen Maru Gothic を使う。画面で使う文字を抜き出した WOFF2 を Vite の `?inline` で埋め込み、[fonts.ts](../src/ui/fonts.ts) でバイト列を `FontFace` に渡す。CSP はそのままにし、外部の書体を読まない。両書体の著作権表示と SIL Open Font License 1.1 を [src/ui/fonts/](../src/ui/fonts/) からライセンス一覧へ加える。入力した本文や PDF の描画とは分ける。
 - **配色のビルド設定**：色は CSS の `light-dark()` で定義し、`:root[data-tb-theme]` の `color-scheme` 上書きで切り替える。Lightning CSS が `light-dark()` を OS 設定固定の形へ変換しないよう、`build.cssTarget` を `['chrome129', 'edge129']` に固定する。
 
 ### データの所在と版またぎ互換性
@@ -94,7 +95,7 @@ flowchart TD
 | 記録 | 正本・保存先 | 性質 | 版またぎ・切り戻しの扱い |
 | --- | --- | --- | --- |
 | プロンプト本体・Markdown ノートと添付 | 利用者が選んだローカルフォルダ（`prompt-library.json`・`.md` 等） | 失えない業務データ（利用者のフォルダが正本） | toolbox の版とは独立。旧版へ戻してもそのまま残る（ファイル形式変更時は後方互換を確認する） |
-| 配色・ホームの並びと表示 | `localStorage`（`toolbox-theme`・`toolbox-cards`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
+| 配色・ホームの並びと表示・背景の動き | `localStorage`（`toolbox-theme`・`toolbox-cards`・`toolbox-flow`） | UI 設定 | 固定キーで版をまたいで共有。`localStorage` 書込不可時はメモリ内で維持 |
 | タイピングゲームの開始・終了キー | `localStorage`（`toolbox-typing-game-start-shortcut`・`toolbox-typing-game-finish-shortcut`） | 操作設定 | 固定キーで版をまたいで共有 |
 | プロンプト集の保存先フォルダ | IndexedDB `toolbox-prompt-library`（ストア `folders`、キー `library-folder`） | フォルダハンドル記憶 | 固定キーで版をまたいで共有。失われてもフォルダ再選択で復旧可。同一フォルダへの同時書き込みは Web Locks（`navigator.locks.request`、`file://` 動作を確認済み）で排他し、編集競合を検出する |
 | PDF編集の作業復元用データ | IndexedDB `toolbox-pdf-edit` | 作業途中の復元補助 | 固定キーで版をまたいで共有。明示的な「閉じる」で削除。PDF を開くたびに世代（`generation`）を記録し、別のタブが閉じた・開き直した記録を古いタブから書き戻したり消したりしない（2026-12-12 に項目を追加。世代のない記録も読める）。旧構成（2026-10-18 より前）の `pdf-edit-session` は引き継がない |
@@ -153,7 +154,8 @@ flowchart TD
 - **描画の範囲**：全ツールの CSS が同居する。`:has()` を使うドラッグ表示は対象をカード内の具体的な要素に絞る。動きを減らす設定では `transition: none` で遷移を止める。全要素に短い時間だけを指定すると、通常は遷移しない幅や高さにも遷移が発生する。
 - **PDF 処理の上限と要素削除**：開ける PDF のサイズ上限（150 MiB）と描画画素数上限（1,600 万画素）は `src/engine/pdf/limits.ts` で PDF編集・画像変換が共有する。PDF 要素削除は、要素を除いた 1 ページの PDF を PDFium で生成し、新しい元文書として開いてページを差し替える方式とし、元 PDF を変更せず既存の取り消し・復元・保存で完結させる。
 - **ローカルノートの既存資産の維持**：約 140 KB の JavaScript とテスト群は仕様の蓄積が大きいため書き直さず移植した。Preact 側は `ToolFrame` とコンテナを一度だけ描画し、内部は既存コードへ委譲する。CSS は `.nh` に閉じ、本文 CSS（`document.css`）を画面と HTML 書き出しで共用する。
-- **ホームの表示**：上部のドロップ案内はインライン SVG で描き、初回表示時とポインターが案内外から入ったときに波に沿って 3 本の光を一度だけ走らせる（動きを減らす設定では波のみ表示）。各ツールの作業状況はツール名の下に収め、作業中の有無でタイルの高さが変わらないようにする。
+- **ホームの表示**は [Home.tsx](../src/app/Home.tsx) と [Settings.tsx](../src/app/Settings.tsx) に分ける。カードの説明・作業状況・ドロップの案内は同じ場所に重ねて高さを保つ。設定とツールの切り替えメニューは同じ並びを使う。設定を開いている間は貼り付けやファイルのドロップを受け付けず、ツールに移ると設定を閉じる。カードを隠した後も、そのツールでの作業内容は残す。
+- **背景の矢印**は [src/ui/flock/](../src/ui/flock/) で描く。矢印同士が向きをそろえ、文字やボタンを避ける計算だけを JavaScript で行い、描画には Canvas を使う。ホームと画像変換・PDF編集・プロンプト集・ローカルノートの案内にだけ表示する。操作がないときや表示していない間は描画を休み、OS の設定と旧版から引き継いだ背景の停止設定（`toolbox-flow` が `off`）を優先する。
 - **ホームの選択操作**：ファイル選択には共通の `pickFiles()`、フォルダ選択には対応環境でのみ `showDirectoryPicker()` を使う。どちらも選択後はドロップと同じ `deliver()` に渡す。
 - **旧共通部品の置換**：旧 `ui/` の各スクリプトは `src/app/`・`src/ui/`・`src/lib/` へ置き換え、配置 URL 依存の `session-key.js` は版またぎ共有のため廃止した。
 
@@ -248,4 +250,4 @@ flowchart TD
 
 - **ローカル実行エージェントの管理権限未分離（現状の制約）**：keimvm ユーザーで動くエージェントは手元の `gh` 管理権限を利用できる状態にある。専用ユーザー（`factory-agent`）経由へ完全移行するか、現行の人間確認運用を続けるかは運用負荷を見て判断する。
 - **開発用依存の監査結果**：配布物の依存（`pnpm audit --prod`）は 2026-12-12 時点で既知の脆弱性なしを確認済み。開発用依存（ESLint 経由の `cross-spawn` 等）の監査結果は残っており、上流の更新状況を見て対応する。
-- **現行 9 ツール構成での起動時間と Rust 差分 WASM の実行時間（未計測）**：配布 HTML サイズ（約 4.48 MB）は確認済みだが、起動時間の実測は 2026-10-18（6 ツール時点）のままで、現行構成での起動時間再計測と Rust 差分 WASM の計算時間計測は未実施。体感劣化や問題が出た時点で `scripts/cdp.mjs` 等で計測する。
+- **現行 9 ツール構成での起動時間と Rust 差分 WASM の実行時間（未計測）**：画面用の書体を加える前の配布 HTML サイズ（約 4.48 MB）は確認済みだが、起動時間の実測は 2026-10-18（6 ツール時点）のままで、現行構成での起動時間再計測と Rust 差分 WASM の計算時間計測は未実施。体感劣化や問題が出た時点で `scripts/cdp.mjs` 等で計測する。

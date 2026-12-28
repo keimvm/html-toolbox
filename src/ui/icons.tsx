@@ -57,6 +57,9 @@ const paths = {
   crop: '<path d="M6.5 2.5v14a1 1 0 0 0 1 1h14"/><path d="M2.5 6.5h14a1 1 0 0 1 1 1v14"/>',
   cursor: '<path d="M6 3.5v15l4-3.8 2.7 6 2.6-1.2-2.7-5.9H18Z"/>',
   'arrow-mark': '<path d="M5 19 18 6"/><path d="M10 5.5h8.5V14"/>',
+  // 入口のカードと同じ矢印（右向き）
+  ku: '<g transform="rotate(180 12 12) translate(-8 -4)"><path d="M20 6h8Q22.5 10.5 20 16 22.5 21.5 28 26h-8Q14.5 21.5 12 16 14.5 10.5 20 6z"/></g>',
+  monitor: '<rect x="3.5" y="4.5" width="17" height="12" rx="1.5"/><path d="M9 20h6m-3-3.5V20"/>',
   square: '<rect x="4" y="5.5" width="16" height="13" rx="1.5"/>',
   circle: '<ellipse cx="12" cy="12" rx="8.5" ry="7.5"/>',
   number: '<circle cx="12" cy="12" r="8.5"/><path d="M10.3 9.3 12.6 8v8.3"/>',
