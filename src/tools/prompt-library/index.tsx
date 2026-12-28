@@ -1,6 +1,5 @@
-// プロンプト集。よく使うプロンプトを、使う人が選んだフォルダの prompt-library.json に置き、タグで絞り込んでコピーする。
-// 正本はフォルダのファイル。追加・編集・削除・並び替え・表示の切り替え・インポートを確定した時だけ、
-// 直前に読み直した内容に当てて書く（changeLibrary）。
+// プロンプト集。配布版では選んだフォルダ、本人用サイトではサーバーに保存する。
+// 変更を確定した時だけ、直前に読み直した内容に当てて書く（changeLibrary）。
 // ブラウザーの中（IndexedDB）にはフォルダの記録だけを置き、プロンプトの本文は入れない。
 import { batch, computed, signal } from '@preact/signals';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -10,6 +9,7 @@ import { copyText } from '../../lib/clipboard';
 import { downloadBlob } from '../../lib/download';
 import { canUseFolders, errorName, pickFiles } from '../../lib/files';
 import { hasMod, isEditable, modKey } from '../../lib/platform';
+import { sitePromptStore, type SitePromptStore } from '../../lib/site-prompts';
 import {
   ask,
   Button,
@@ -60,12 +60,11 @@ const example = {
   body: '次の文章を、意味や語り口を変えずに読みやすく整えてください。長い文は区切り、重複する表現を省いてください。改稿した本文だけを返してください。',
 };
 
-interface Opened {
-  folder: FileSystemDirectoryHandle;
-  file: FileHandle;
-}
+type Opened =
+  | { folder: FileSystemDirectoryHandle; file: FileHandle }
+  | { folder?: undefined; file: SitePromptStore };
 
-/** loading：前回のフォルダを確かめている間、start：フォルダを選ぶ画面、library：一覧。 */
+/** loading：起動中、start：フォルダの選択またはサーバーへの再接続、library：一覧。 */
 type Screen =
   | { kind: 'loading' }
   | {
@@ -119,7 +118,11 @@ const sameContent = (a: Prompt, b: Prompt) =>
   a.tags.join('\n') === b.tags.join('\n');
 
 /** 開く・読み込むときの失敗の案内。 */
-function describeOpenError(error: unknown, folder: FileSystemHandle): string {
+function describeOpenError(error: unknown, folder?: FileSystemHandle): string {
+  if (!folder)
+    return error instanceof Error
+      ? error.message
+      : 'サーバーに接続できませんでした。もう一度お試しください。';
   if (error instanceof LibraryFormatError) {
     return `「${folder.name}」の ${LIBRARY_FILE} を開けませんでした。理由：${error.message}ファイルは変更していません。`;
   }
@@ -146,13 +149,15 @@ function describeFileError(error: unknown): string {
   }
 }
 
-async function ensureWritable(folder: FileSystemHandle): Promise<boolean> {
+async function ensureWritable(folder?: FileSystemHandle): Promise<boolean> {
+  if (!folder) return true;
   if ((await folder.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
   return (await folder.requestPermission({ mode: 'readwrite' })) === 'granted';
 }
 
 function create() {
-  const supported = canUseFolders();
+  const site = sitePromptStore();
+  const supported = !site && canUseFolders();
   const narrow = matchMedia('(max-width: 800px)');
   const memory = createFolderMemory(window);
   const screen = signal<Screen>({ kind: 'loading' });
@@ -174,6 +179,8 @@ function create() {
   let copiedTimer = 0;
   /** 並び替え・表示の切り替えの書き込みを、操作した順に1つずつ行う。 */
   let arrangeQueue = Promise.resolve();
+  // 読み直しの途中に別の操作が始まったら、遅れて届いた応答は使わない。
+  let refreshId = 0;
 
   /** 保存ファイルの順。一覧もこの順に出す。 */
   const prompts = computed(() => library.value?.prompts ?? []);
@@ -192,7 +199,10 @@ function create() {
     const open = opened.value;
     const dirty = draft.value ? isDirty(draft.value) : false;
     return {
-      summary: open && library.value ? `${prompts.value.length}件・${open.folder.name}` : undefined,
+      summary:
+        open && library.value
+          ? `${prompts.value.length}件・${open.folder?.name ?? 'サーバー'}`
+          : undefined,
       unsaved: dirty,
       guard: dirty || busy.value,
     };
@@ -207,6 +217,24 @@ function create() {
     });
   }
 
+  function showLibrary(open: Opened, current: Library) {
+    batch(() => {
+      if (opened.value?.folder !== open.folder) {
+        selected.value = new Set();
+        previewId.value = null;
+        arranging.value = false;
+      }
+      opened.value = open;
+      library.value = current;
+      screen.value = { kind: 'library' };
+    });
+    if (pending.value !== null) {
+      const body = pending.value;
+      pending.value = null;
+      openEditor(undefined, { body });
+    }
+  }
+
   async function openFolder(folder: FileSystemDirectoryHandle) {
     let result: Awaited<ReturnType<typeof openLibraryFile>>;
     try {
@@ -218,21 +246,7 @@ function create() {
       });
       return;
     }
-    batch(() => {
-      if (opened.value?.folder !== folder) {
-        selected.value = new Set();
-        previewId.value = null;
-        arranging.value = false;
-      }
-      opened.value = { folder, file: result.file };
-      library.value = result.library;
-      screen.value = { kind: 'library' };
-    });
-    if (pending.value !== null) {
-      const body = pending.value;
-      pending.value = null;
-      openEditor(undefined, { body });
-    }
+    showLibrary({ folder, file: result.file }, result.library);
     const last = remembered.value;
     if (last === folder || (last && (await last.isSameEntry(folder).catch(() => false)))) return;
     remembered.value = folder;
@@ -279,13 +293,14 @@ function create() {
   async function refresh({ announce = false } = {}) {
     const open = opened.value;
     if (!open || busy.value || draft.value) return;
+    const id = ++refreshId;
     try {
       const next = await readLibrary(open.file);
-      if (opened.value !== open || busy.value) return;
+      if (id !== refreshId || opened.value !== open || draft.value) return;
       library.value = next;
-      if (announce) toast(`${LIBRARY_FILE} を読み直しました。`);
+      if (announce) toast(site ? '一覧を更新しました。' : `${LIBRARY_FILE} を読み直しました。`);
     } catch (error) {
-      if (opened.value !== open || draft.value) return;
+      if (id !== refreshId || opened.value !== open || draft.value) return;
       showStart({ error: describeOpenError(error, open.folder), retry: open.folder });
     }
   }
@@ -362,6 +377,7 @@ function create() {
   ): Promise<boolean> {
     const open = opened.value;
     if (!open || busy.value) return false;
+    refreshId++;
     busy.value = true;
     try {
       // 許可の確認は、利用者の操作の直後に行う必要があるため最初に行う。
@@ -383,9 +399,11 @@ function create() {
       const message =
         error instanceof PromptMissingError
           ? 'このプロンプトはほかの画面で削除されています。残したい場合は、本文をコピーしてから「新しいプロンプト」で追加してください。'
-          : error instanceof LibraryFormatError
-            ? `${describeOpenError(error, open.folder)}入力した内容は保存していません。`
-            : describeFileError(error);
+          : site
+            ? describeOpenError(error)
+            : error instanceof LibraryFormatError
+              ? `${describeOpenError(error, open.folder)}入力した内容は保存していません。`
+              : describeFileError(error);
       if (draft.value) draft.value = { ...draft.value, error: message };
       else toast(message, { tone: 'error' });
       return false;
@@ -431,7 +449,7 @@ function create() {
     if (!target || !open || busy.value) return;
     const { value, detail } = await ask(
       'プロンプトを削除しますか？',
-      `「${target.title}」を保存ファイルから削除します。元に戻せません。`,
+      `「${target.title}」を${site ? 'サーバー' : '保存ファイル'}から削除します。元に戻せません。`,
       [
         {
           value: 'delete',
@@ -445,7 +463,17 @@ function create() {
     );
     if (value !== 'delete') return;
     const deleted = await save(
-      (library) => removePrompt(library, target.id),
+      (library) => {
+        if (site) {
+          const latest = library.prompts.find((prompt) => prompt.id === target.id);
+          if (!latest) throw new PromptMissingError();
+          if (!sameContent(latest, target))
+            throw new Error(
+              'ほかの画面で変更されたため削除しませんでした。閉じて最新の内容を確認してください。',
+            );
+        }
+        return removePrompt(library, target.id);
+      },
       `「${target.title}」を削除しました。`,
       detail as Promise<boolean>,
     );
@@ -535,7 +563,8 @@ function create() {
       toast(`「${file.name}」にはプロンプトがありません。`, { tone: 'error' });
       return;
     }
-    const current = prompts.value.length;
+    const beforeImport = prompts.value;
+    const current = beforeImport.length;
     // 許可の要求は、押した直後に始める。
     const permit = () => ensureWritable(open.folder).catch(() => false);
     const { value, detail } = await ask<'add' | 'replace' | 'cancel'>(
@@ -562,7 +591,13 @@ function create() {
     let merged = { added: 0, skipped: 0 };
     await save(
       (latest) => {
-        if (value === 'replace') return replacePrompts(latest, incoming.prompts);
+        if (value === 'replace') {
+          if (site && JSON.stringify(latest.prompts) !== JSON.stringify(beforeImport))
+            throw new Error(
+              'ほかの画面で変更されたため上書きしませんでした。一覧を更新してください。',
+            );
+          return replacePrompts(latest, incoming.prompts);
+        }
         const result = mergePrompts(latest, incoming.prompts, () => crypto.randomUUID());
         merged = result;
         return result.library;
@@ -598,6 +633,15 @@ function create() {
   }
 
   async function startUp() {
+    if (site) {
+      screen.value = { kind: 'loading' };
+      try {
+        showLibrary({ file: site }, await readLibrary(site));
+      } catch (error) {
+        showStart({ error: describeOpenError(error) });
+      }
+      return;
+    }
     if (!supported) {
       showStart();
       return;
@@ -642,6 +686,16 @@ function create() {
   }
 
   function StartScreen({ state }: { state: Extract<Screen, { kind: 'start' }> }) {
+    if (site)
+      return (
+        <EmptyState
+          icon="refresh"
+          title="プロンプト集を読み込めませんでした"
+          actions={<Button onClick={() => void startUp()}>もう一度読み込む</Button>}
+        >
+          <p role="alert">{state.error}</p>
+        </EmptyState>
+      );
     if (!supported)
       return (
         <EmptyState icon="folder" title="このブラウザーではフォルダを使えません">
@@ -927,7 +981,9 @@ function create() {
             <p>
               タイトルと本文だけで登録できます。
               <br />
-              あとから概要やタグを付けて整理できます。
+              {site
+                ? '追加したプロンプトはサーバーに保存されます。'
+                : 'あとから概要やタグを付けて整理できます。'}
             </p>
             <div class="pl-intro-actions">
               <Button variant="primary" size="large" icon="plus" onClick={() => openEditor()}>
@@ -1098,7 +1154,10 @@ function create() {
                   }
                 />
               </Field>
-              <Field label="本文" hint={`${modKey}+Enter で${verb}します。`}>
+              <Field
+                label="本文"
+                hint={`${modKey}+Enter で${site ? 'サーバーに' : ''}${verb}します。`}
+              >
                 <textarea
                   id="pl-body"
                   class="tb-input pl-body"
@@ -1200,27 +1259,30 @@ function create() {
           open && (
             <>
               <Menu
-                label="保存先のフォルダ・エクスポート・インポート"
-                icon="folder"
-                text={
-                  <>
-                    <span class="tb-sr">保存先のフォルダと読み書きのメニュー</span>
-                    <span class="pl-folder-name">{open.folder.name}</span>
-                  </>
+                label={
+                  site
+                    ? 'サーバー保存・エクスポート・インポート'
+                    : '保存先のフォルダ・エクスポート・インポート'
                 }
+                icon={site ? 'more' : 'folder'}
+                text={<span class="pl-folder-name">{open.folder?.name ?? 'サーバー保存'}</span>}
                 buttonClass="pl-folder"
               >
                 <MenuLabel>保存先</MenuLabel>
                 <p class="pl-menu-file">
-                  {open.folder.name}/{LIBRARY_FILE}
+                  {open.folder
+                    ? `${open.folder.name}/${LIBRARY_FILE}`
+                    : 'このアカウント専用のサーバー領域'}
                 </p>
                 <MenuSeparator />
                 <MenuItem icon="refresh" onClick={() => void refresh({ announce: true })}>
-                  ファイルを読み直す
+                  {site ? '一覧を更新する' : 'ファイルを読み直す'}
                 </MenuItem>
-                <MenuItem icon="folder-open" onClick={() => void pickFolder()}>
-                  別のフォルダを選ぶ
-                </MenuItem>
+                {!site && (
+                  <MenuItem icon="folder-open" onClick={() => void pickFolder()}>
+                    別のフォルダを選ぶ
+                  </MenuItem>
+                )}
                 <MenuSeparator />
                 <MenuItem icon="download" onClick={exportFile}>
                   エクスポート（JSON をダウンロード）
@@ -1245,6 +1307,9 @@ function create() {
         }
       >
         <div ref={drop} class="pl tb-scroll">
+          {site && state.kind === 'loading' && (
+            <EmptyState icon="refresh" title="プロンプト集を読み込んでいます" />
+          )}
           {state.kind === 'start' && <StartScreen state={state} />}
           {state.kind === 'library' && <LibraryScreen />}
         </div>
@@ -1266,7 +1331,7 @@ function create() {
       else pending.value = input.text;
       return;
     }
-    if (intent === 'use-folder' && input.kind === 'folder') {
+    if (!site && intent === 'use-folder' && input.kind === 'folder') {
       if (draft.value) {
         toast('編集中のプロンプトがあります。保存するか閉じてから、フォルダを置いてください。', {
           tone: 'error',
@@ -1312,9 +1377,10 @@ export const promptLibrary: ToolDefinition = {
       label: 'プロンプトの保存先にする',
       detail: `プロンプト集：このフォルダを保存先にして開く（${LIBRARY_FILE}）`,
       icon: 'folder',
-      accepts: (input) => input.kind === 'folder' && canUseFolders(),
+      accepts: (input) => input.kind === 'folder' && !sitePromptStore() && canUseFolders(),
       // フォルダはドラッグ中に種類（MIME）が空になる。
-      mayAccept: (hint) => hint.count === 1 && hint.types[0] === '' && canUseFolders(),
+      mayAccept: (hint) =>
+        hint.count === 1 && hint.types[0] === '' && !sitePromptStore() && canUseFolders(),
     },
   ],
   create,

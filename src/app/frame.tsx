@@ -72,6 +72,18 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
         }}
         style={{ positionAnchor: anchor, positionArea: 'bottom span-right' } as JSX.CSSProperties}
       >
+        <button
+          type="button"
+          class="tb-menu-item tb-switcher-item tb-switcher-home"
+          onClick={() => {
+            panel.current?.hidePopover();
+            goHome();
+          }}
+        >
+          <Icon name="home" />
+          <span class="tb-switcher-name">ホーム</span>
+        </button>
+        <hr class="tb-menu-separator" />
         <div class="tb-menu-label">ツールを切り替える</div>
         {cards.arranged.value.order.map((toolId) => {
           const other = toolById(toolId)!;
@@ -104,18 +116,6 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
             </button>
           );
         })}
-        <hr class="tb-menu-separator" />
-        <button
-          type="button"
-          class="tb-menu-item tb-switcher-item tb-switcher-home"
-          onClick={() => {
-            panel.current?.hidePopover();
-            goHome();
-          }}
-        >
-          <Icon name="home" />
-          <span class="tb-switcher-name">ホーム</span>
-        </button>
       </div>
     </>
   );
