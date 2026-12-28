@@ -6,9 +6,12 @@ import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useId, useRef } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { theme, toggleTheme } from '../lib/theme';
-import { IconButton } from '../ui/components';
+import { StatusText, IconButton } from '../ui/components';
+import { Flock } from '../ui/flock/Flock';
 import { Icon } from '../ui/icons';
-import { allTools } from './registry';
+import { useCards } from './cards-state';
+import { toolColor, toolStyle } from './colors';
+import { toolById } from './registry';
 import type { ToolDefinition } from './tool';
 import { goHome, instances, openTool } from './workspace';
 
@@ -37,6 +40,7 @@ export function ThemeToggle() {
 /** ツール名のボタンと、ほかのツールへ移るメニュー。 */
 function Switcher({ tool }: { tool: ToolDefinition }) {
   const id = useId();
+  const cards = useCards();
   const panel = useRef<HTMLDivElement>(null);
   const open = useSignal(false);
   const anchor = `--tb-switcher-${tool.id}`;
@@ -69,7 +73,8 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
         style={{ positionAnchor: anchor, positionArea: 'bottom span-right' } as JSX.CSSProperties}
       >
         <div class="tb-menu-label">ツールを切り替える</div>
-        {allTools().map((other) => {
+        {cards.arranged.value.order.map((toolId) => {
+          const other = toolById(toolId)!;
           // 作業状況を購読するのは表示中のメニューだけにする。
           const status = open.value ? instances.value.get(other.id)?.status.value : undefined;
           const current = other.id === tool.id;
@@ -78,6 +83,7 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
               key={other.id}
               type="button"
               class="tb-menu-item tb-switcher-item"
+              style={toolStyle(other)}
               aria-current={current ? 'page' : undefined}
               onClick={() => {
                 panel.current?.hidePopover();
@@ -87,23 +93,28 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
               <img src={other.icon} alt="" />
               <span class="tb-switcher-text">
                 <span class="tb-switcher-name">{other.name}</span>
-                {status?.summary && <span class="tb-switcher-summary">{status.summary}</span>}
+                {status?.summary && (
+                  <span class="tb-switcher-summary">
+                    <StatusText text={status.summary} />
+                  </span>
+                )}
               </span>
               {status?.unsaved && <span class="tb-dot" title="保存していない作業があります" />}
+              <Icon name="ku" class="tb-switcher-ku" />
             </button>
           );
         })}
         <hr class="tb-menu-separator" />
         <button
           type="button"
-          class="tb-menu-item"
+          class="tb-menu-item tb-switcher-item tb-switcher-home"
           onClick={() => {
             panel.current?.hidePopover();
             goHome();
           }}
         >
           <Icon name="home" />
-          <span>ホーム</span>
+          <span class="tb-switcher-name">ホーム</span>
         </button>
       </div>
     </>
@@ -114,6 +125,7 @@ export function ToolFrame({
   children,
   actions,
   center,
+  welcome,
   class: className,
 }: {
   children: ComponentChildren;
@@ -121,6 +133,8 @@ export function ToolFrame({
   actions?: ComponentChildren;
   /** 左上の一角と右側の間に置くもの（ファイル名など）。 */
   center?: ComponentChildren;
+  /** 最初の案内を表示している間だけ、ホームと同じ背景を描く。 */
+  welcome?: boolean;
   class?: string;
 }) {
   const tool = useTool();
@@ -130,16 +144,26 @@ export function ToolFrame({
       <header class="tb-header">
         <div class="tb-header-start">
           <IconButton icon="home" label="ホームへ戻る" class="tb-home" onClick={goHome} />
-          <span class="tb-header-divider" aria-hidden="true" />
           <Switcher tool={tool} />
           <ThemeToggle />
         </div>
         {center !== undefined && <div class="tb-header-center">{center}</div>}
         {actions !== undefined && <div class="tb-header-end">{actions}</div>}
       </header>
-      <div class="tb-tool-body">{children}</div>
-      <div class="tb-version" aria-hidden="true">
-        toolbox {versionLabel}
+      <div class="tb-tool-body">
+        {welcome && (
+          <Flock
+            active
+            colors={[toolColor(tool)]}
+            density={0.6}
+            avoid=".tb-empty > *, [data-flock-group]"
+          />
+        )}
+        {children}
+        <div class="tb-version" data-flock-avoid="corner" aria-hidden="true">
+          <span>toolbox </span>
+          {versionLabel}
+        </div>
       </div>
     </div>
   );

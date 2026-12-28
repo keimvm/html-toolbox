@@ -3,13 +3,13 @@
 // 違う箇所の判定は終了時の1回だけ（judge）。貼った文章・打った文章・結果は保存しない。
 import { batch, computed, signal } from '@preact/signals';
 import { Component } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { isTextFile, pickFiles } from '../../lib/files';
 import { number } from '../../lib/format';
 import { prefersReducedMotion } from '../../lib/platform';
-import { Button, toast } from '../../ui/components';
+import { Button, TimeDigits, toast } from '../../ui/components';
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
@@ -144,7 +144,7 @@ function create() {
     if (!motion()) return;
     elements.samplePane?.animate(
       [
-        { boxShadow: '0 0 0 4px color-mix(in srgb, var(--tb-accent) 18%, transparent)' },
+        { boxShadow: '0 0 0 4px color-mix(in srgb, var(--tb-ink) 12%, transparent)' },
         { boxShadow: '0 0 0 4px transparent' },
       ],
       { duration: 700, easing: 'ease-out' },
@@ -485,10 +485,7 @@ function create() {
             <div class="tg-fields">
               <section class="tg-pane" aria-labelledby="tg-sample-title">
                 <div class="tg-pane-head">
-                  <h2 id="tg-sample-title">
-                    <Icon name="file-text" />
-                    {setup ? '練習する文章' : '見本'}
-                  </h2>
+                  <h2 id="tg-sample-title">{setup ? '練習する文章' : '見本'}</h2>
                   {!setup && (
                     <span class="tg-count">
                       <strong>{number(doneCount)}</strong> / {number(total)} 文字
@@ -552,10 +549,7 @@ function create() {
 
               <section class="tg-pane" aria-labelledby="tg-input-title" hidden={setup}>
                 <div class="tg-pane-head">
-                  <h2 id="tg-input-title">
-                    <Icon name="keyboard" />
-                    {current === 'result' ? '入力した文章' : '入力'}
-                  </h2>
+                  <h2 id="tg-input-title">{current === 'result' ? '入力した文章' : '入力'}</h2>
                   {current === 'typing' && composing.value && (
                     <span class="tg-converting">変換中</span>
                   )}
@@ -723,14 +717,11 @@ function Result({
 }) {
   const { elapsed, judgement } = result;
   const differences = judgement?.differences;
-  const time = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(() => (motion() ? 0 : elapsed));
   // かかった時間を、0から数え上げるように出す。
   useEffect(() => {
-    const final = formatClock(elapsed, { tenths: true });
-    const element = time.current;
-    if (!element) return;
     if (!motion()) {
-      element.textContent = final;
+      setShown(elapsed);
       return;
     }
     const duration = Math.min(900, 360 + elapsed / 200);
@@ -738,8 +729,7 @@ function Result({
     let frame = 0;
     const step = (now: number) => {
       const t = Math.min(1, (now - begin) / duration);
-      const eased = 1 - (1 - t) ** 3;
-      element.textContent = t < 1 ? formatClock(elapsed * eased, { tenths: true }) : final;
+      setShown(elapsed * (1 - (1 - t) ** 3));
       if (t < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
@@ -750,7 +740,9 @@ function Result({
       <Icon class="tg-result-icon" name={differences === 0 ? 'sparkle' : 'flag'} />
       <div class="tg-stat">
         <span class="tg-stat-label">かかった時間</span>
-        <span class="tg-stat-value" aria-label={formatSpoken(elapsed)} ref={time} />
+        <span class="tg-stat-value">
+          <TimeDigits text={formatClock(shown, { tenths: true })} label={formatSpoken(elapsed)} />
+        </span>
       </div>
       <div class="tg-stat" ref={diffsRef}>
         <span class="tg-stat-label">見本との違い</span>
@@ -818,6 +810,7 @@ export const typingGame: ToolDefinition = {
   name: 'タイピングゲーム',
   description: '好きな文章を見本に日本語入力を練習',
   icon,
+  colors: ['#6a4fd8', '#a191ff'],
   intents: [
     {
       id: 'sample',

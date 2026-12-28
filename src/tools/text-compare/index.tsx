@@ -659,15 +659,6 @@ function create() {
             rootElement = el;
           }}
         >
-          {!isComparing && (
-            <div class="tc-intro">
-              <h2>2つの文章を比べる</h2>
-              <span>
-                <Icon name="shield" />
-                このPC内で処理し、文章は保存しません
-              </span>
-            </div>
-          )}
           {!collapsed && (
             <div class="tc-inputs">
               {SIDES.map((side) => (
@@ -791,7 +782,6 @@ function create() {
                 )}
                 <Button
                   size="small"
-                  class="tc-expand"
                   icon={collapsed ? 'pencil' : 'fit'}
                   title={
                     collapsed ? '入力欄を開いて編集する（E）' : '入力欄を畳んで結果を広く見る（E）'
@@ -898,17 +888,16 @@ function StartGuide({
 }) {
   if (empty) {
     return (
-      <div class="tc-example">
-        <div>
-          <strong>比較結果の例</strong>
+      <div class="tc-guide">
+        <div class="tc-example">
+          <span>比較結果の例</span>
           <p>
             支払期日は翌月<del class="tc-removed">20</del>
             <ins class="tc-added">末</ins>日です。
           </p>
         </div>
-        <Button variant="primary" onClick={onLoadSample}>
-          サンプルで試す <Icon name="arrow-right" />
-        </Button>
+        <span class="tc-privacy">このPC内で処理し、文章は保存しません</span>
+        <Button onClick={onLoadSample}>サンプルで試す</Button>
       </div>
     );
   }
@@ -916,9 +905,8 @@ function StartGuide({
     return (
       <div class="tc-guide">
         <p role="status">「{LABELS[waitingFor]}」を入力すると、自動で比較します。</p>
-        <Button size="small" onClick={() => onFocus(waitingFor)}>
+        <Button icon="pencil" onClick={() => onFocus(waitingFor)}>
           {LABELS[waitingFor]}を入力
-          <Icon name="pencil" />
         </Button>
       </div>
     );
@@ -1100,12 +1088,7 @@ function ShortcutHelp() {
     [`${modKey}+V`, '欄外で貼り付け（空いている欄へ）'],
   ];
   return (
-    <Menu
-      label="キーボード操作の案内"
-      icon="keyboard"
-      buttonClass="tb-small"
-      class="tc-shortcuts-menu"
-    >
+    <Menu label="キーボード操作の案内" icon="keyboard" class="tc-shortcuts-menu">
       <div class="tb-menu-label">キーボード操作（入力欄の外）</div>
       <dl class="tc-shortcuts-list">
         {items.map(([keys, desc]) => (
@@ -1423,49 +1406,13 @@ function Pane({
         />
         {!text && (
           <div class="tc-prompt" aria-hidden="true">
-            <svg viewBox="0 0 104 88" fill="none">
-              <rect
-                x="25"
-                y="9"
-                width="54"
-                height="68"
-                rx="8"
-                fill="currentColor"
-                opacity=".12"
-                transform={`rotate(${side === 'before' ? -12 : 12} 52 44)`}
-              />
-              <rect
-                x="25"
-                y="9"
-                width="54"
-                height="68"
-                rx="8"
-                fill="var(--tb-raised)"
-                stroke="var(--tb-line-strong)"
-                stroke-width="1.5"
-              />
-              <path
-                d="M37 24h16M37 33h30M37 53h30M37 62h18"
-                stroke="var(--tb-line-strong)"
-                stroke-width="3.5"
-                stroke-linecap="round"
-              />
-              <rect x="32" y="38" width="40" height="10" rx="3" fill="currentColor" opacity=".17" />
-              <path d="M37 43h26" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-              <circle
-                cx="78"
-                cy="67"
-                r="12"
-                fill="currentColor"
-                stroke="var(--tb-surface)"
-                stroke-width="3"
-              />
-              <path
-                d={side === 'before' ? 'M73.5 67h9' : 'M73.5 67h9M78 62.5v9'}
-                stroke="var(--tb-surface)"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
+            <svg viewBox="0 0 60 68" fill="none">
+              <path d="M1 1h44v58H1z" />
+              <path d="M10 14h16M10 23h26M10 41h26M10 50h14" />
+              <g class="tc-prompt-mark">
+                <path d="M10 32h26" />
+                <path d={side === 'before' ? 'M47 58h12' : 'M47 58h12M53 52v12'} />
+              </g>
             </svg>
             <strong>
               {prompt} <kbd>{modKey}+V</kbd>
@@ -1778,6 +1725,7 @@ export const textCompare: ToolDefinition = {
   name: '文章比較',
   description: '2つの文章を並べて違いを色分け',
   icon,
+  colors: ['#0a929c', '#35ced6'],
   intents: [
     {
       id: 'compare',

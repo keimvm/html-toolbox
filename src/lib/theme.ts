@@ -1,6 +1,6 @@
 // 画面の配色（ライト・ダーク）。選ばない間は OS の設定に従う。
 // 選んだ配色は localStorage の toolbox-theme に残し、ホームと全ツール・ほかの版で共有する。
-// OS と同じ配色に戻したら記録を消し、以後は OS の設定に従う。
+// ホームで「自動」を選ぶか、ツールのボタンで OS と同じ配色に戻すと、以後は OS に従う。
 import { computed, signal } from '@preact/signals';
 import { storedSignal } from './storage';
 
@@ -31,8 +31,13 @@ export function applyTheme(root = document.documentElement) {
 
 export function toggleTheme() {
   const next: Theme = theme.value === 'dark' ? 'light' : 'dark';
-  chosen.set(next === systemTheme.value ? null : next);
-  applyTheme();
+  setTheme(next === systemTheme.value ? null : next);
+}
+
+/** 選んだ配色。null は「自動」（OS に従う）。 */
+export const themeChoice = computed<Theme | null>(() => chosen.value);
+export function setTheme(next: Theme | null) {
+  chosen.set(next);
 }
 
 chosen.subscribe(() => applyTheme());

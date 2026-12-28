@@ -1,84 +1,16 @@
 import { Button } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 
-/** ページの並べ替えと、紙面から画像を選ぶ操作を示す。 */
-function Papers() {
-  return (
-    <svg class="pe-papers" viewBox="0 0 280 172" aria-hidden="true">
-      <defs>
-        <linearGradient id="pe-sky" x2="0" y2="1">
-          <stop stop-color="#96ceff" />
-          <stop offset="1" stop-color="#ecf3ff" />
-        </linearGradient>
-        <linearGradient id="pe-stamp" x2="0" y2="1">
-          <stop stop-color="#ff695a" />
-          <stop offset="1" stop-color="#e92a46" />
-        </linearGradient>
-        <rect id="pe-sheet" width="100" height="128" rx="7" fill="white" stroke="#ced8ec" />
-        <rect
-          id="pe-handle"
-          width="6"
-          height="6"
-          rx="1"
-          stroke="#3358eb"
-          stroke-width="1.5"
-          fill="white"
-        />
-      </defs>
-      <g transform="translate(45 34) rotate(-15 50 64) scale(.88)">
-        <use href="#pe-sheet" />
-        <path stroke="#627aad" stroke-width="7" d="M13 20h52" />
-        <path
-          stroke="#d2dcef"
-          stroke-width="4"
-          d="M13 35h74M13 45h70M13 55h54M13 85h74M13 95h68M13 105h57"
-        />
-        <path stroke="#ffa751" stroke-width="6" d="M13 70h34" />
-      </g>
-      <g transform="translate(151 34) rotate(15 50 64) scale(.88)">
-        <use href="#pe-sheet" />
-        <path stroke="#627aad" stroke-width="7" d="M13 20h71" />
-        <path stroke="#d2dcef" stroke-width="4" d="M13 35h74M13 45h61M13 110h74" />
-        <path fill="#97abff" d="M29 81h11v16H29zM45 70h11v27H45z" />
-        <path fill="#4666ee" d="M61 57h11v40H61z" />
-        <path fill="#ffa751" d="M77 76h11v21H77z" />
-      </g>
-      <g transform="translate(90 16)">
-        <use href="#pe-sheet" />
-        <path stroke="#a6b4cc" stroke-width="4" d="M13 96h74M13 105h65M13 114h40" />
-        <rect x="-11" y="9" width="50" height="25" rx="5" fill="url(#pe-stamp)" />
-        <text
-          x="14"
-          y="26.5"
-          text-anchor="middle"
-          font-family="Arial, sans-serif"
-          font-weight="bold"
-          font-size="15"
-          fill="white"
-        >
-          PDF
-        </text>
-        <path stroke="#a6b4cc" stroke-width="4" d="M50 17h37M50 26h27" />
-        <path d="M13 44h74v41H13z" fill="url(#pe-sky)" />
-        <circle cx="65" cy="56" r="7" fill="#ffbb4b" />
-        <path d="M13 79 40 53 72 85H13" fill="#6682f7" />
-        <path d="M13 83 28 73 45 78 72 62 87 74V85H13" fill="#294ed8" />
-        <path d="M13 44h74v41H13z" stroke="#3358eb" stroke-width="1.6" fill="none" />
-        <use href="#pe-handle" x="10" y="41" />
-        <use href="#pe-handle" x="84" y="41" />
-        <use href="#pe-handle" x="10" y="82" />
-        <use href="#pe-handle" x="84" y="82" />
-      </g>
-      <path
-        d="m181 106 31 18-14 3 8 14-8 4-8-14-9 11Z"
-        stroke="white"
-        stroke-width="3"
-        stroke-linejoin="round"
-        fill="#18305b"
-      />
-    </svg>
-  );
-}
+/** 重ねた紙。色は style.css で枠とそろえる。 */
+const Papers = () => (
+  <svg class="pe-papers" viewBox="0 0 216 128" stroke-width="1.3" aria-hidden="true">
+    <path d="M14.5 18.5h76v102h-76zM125.5 18.5h76v102h-76z" />
+    <path d="M24 34.5h26M24 46.5h30M24 58.5h30M24 70.5h30M24 82.5h30M24 94.5h22M171 34.5h20M165 104.5h26M168.5 104V84.5h7V104M180.5 104V66.5h7V104" />
+    <path d="M65.5 4.5h85v118h-85z" />
+    <path d="M77 20.5h38M77.5 32.5h61v42h-61zM77.5 68l17-16 15 14 9-8 20 15M77 88.5h62M77 98.5h62M77 108.5h36" />
+    <circle cx="125" cy="45" r="4.5" />
+  </svg>
+);
 
 export function Start({
   busy,
@@ -91,7 +23,7 @@ export function Start({
 }) {
   return (
     <div class="pe-start tb-scroll">
-      <section class="pe-welcome" aria-labelledby="pe-start-title">
+      <section class="pe-welcome" data-flock-group="" aria-labelledby="pe-start-title">
         <div class="pe-drop" aria-busy={busy}>
           <Papers />
           <h2 id="pe-start-title">PDFをここにドロップ</h2>

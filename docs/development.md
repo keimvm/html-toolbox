@@ -64,7 +64,8 @@ pnpm dev
 | 項目 | 内容 |
 | --- | --- |
 | `id` | URL（`#/<id>`）と並び順記録のキー。英数字と `-` のみ |
-| `name`・`description`・`icon` | ホームのタイルとヘッダーの表示情報（`icon.png` は 128×128） |
+| `name`・`description`・`icon` | ホームのカードとヘッダーの表示情報（`icon.png` は 128×128） |
+| `colors` | アイコンに合わせた枠と矢印の色をライト、ダークの順で指定 |
 | `intents` | 受け取れる入力（`Incoming`：ファイル・フォルダ・文章）。`accepts` で確定判定、`mayAccept` でドラッグ中の事前判定を返す |
 | `create()` | 初回表示時に一度だけ呼ばれ、`View`・`status`・`receive(intent, input)` を返す |
 
@@ -80,6 +81,7 @@ pnpm dev
 | --- | --- |
 | `src/ui/theme.css` | 配色・文字・角丸トークン（`--tb-*`）と詳細度 0（`:where()`）の部品クラス（`.tb-button`・`.tb-input`・`.tb-dialog`・`.tb-popover`・`.tb-chip`・`.tb-badge`・`.tb-empty`・`.tb-progress` 等） |
 | `src/ui/components.tsx` | `Button`・`IconButton`・`Dialog`・`Menu`／`MenuItem`・`Field`・`Segmented`・`EmptyState`、`toast()`、`ask()`・`confirmAction()`（選択肢の `start` は押下と同期実行でき、フォルダ許可要求に使える） |
+| `src/ui/flock/Flock.tsx` | 背景の矢印と動きの設定。最初の案内では `ToolFrame` の `welcome` を表示中だけ有効にし、`.tb-empty` の子要素や `data-flock-group` の付いた要素に重ならないようにする |
 | `src/ui/drop.ts` | `useDropZone()`。画面全体で 1 か所がドラッグを監視し、受付外ドロップでの画面遷移を防ぐ（入れ子は内側優先） |
 | `src/ui/input.ts` | `View` 内で `usePageInput(active, 'keydown', onKeyDown)`・`usePageInput(active, 'paste', onPaste)` を呼ぶと、表示中かつダイアログが閉じている間だけ画面全体の操作を受け取る。入力欄に譲る条件（`isEditable`）や IME・修飾キーの判定は各ハンドラーに置く |
 | `src/lib/files.ts` | `pickFiles()`、`readDrop()`、`droppedFiles()`、`canUseFolders()`、`isPdf()`・`isImage()`・`isTextFile()`、`errorName()`・`errorText()` |
@@ -93,7 +95,8 @@ pnpm dev
 | `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF）、`limits.ts`（`MAX_PDF_BYTES`・`MAX_RENDER_PIXELS`・`renderPixels()`） |
 | `src/engine/diff/` | `loadDiff()`、`diffChars()`・`diffTokens()`・`diffCodes()`（最小編集数、`timeout` 超過で `undefined`） |
 
-- **配色と文字**：ライトは白と淡いグレー、ダークは濃紺を基調にします。操作・選択に青（`--tb-accent`）、フォーカス枠に `--tb-focus`、未保存の印や差分の強調にアンバー（`--tb-gold`）を使います。コントラストの目安は本文 14 以上、補助文字 4.9 以上、主色・リンク・警告 5.5 以上、ライトの差し色 3.7 以上です。見出しは `--tb-font-display` で本文と同じゴシック体を使い、太さと大きさで区別します。
+- **配色と文字**は白と黒を基調にし、カードの枠は灰色の 1px の線で描きます。カーソルを合わせたときやファイルを置けるときは、枠と矢印を同じツールの色にします（[colors.ts](../src/app/colors.ts)）。主ボタンは白黒反転、フォーカス枠は `--tb-focus`、未保存の印は `--tb-gold` を使います。
+- **書体**は画面の操作に `--tb-font`、利用者の入力やファイルの中身に `--tb-font-content` を使います。画面用の書体は[使う文字だけを同梱](../src/ui/fonts/README.md)しています。時刻には共通部品 `TimeDigits` を使うと、数字が変わっても表示が左右に揺れません。
 - **テーマ切替と印刷**：色は `--tb-*` または `light-dark()` で指定します（`prefers-color-scheme` を使うと手動切替が効かない）。印刷と書き出し文書は常にライトとし、`prefers-reduced-motion: reduce` では動きを止めます。
 - **CSS スコープ**：単一 HTML で競合しないよう、クラス名に接頭辞（`pl-`・`ic-`・`pe-` 等）を付けるか枠クラス（例：`.nh`）内へ閉じ、`body` や `:root` に直接書きません。
 

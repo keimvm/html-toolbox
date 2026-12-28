@@ -615,41 +615,32 @@ function create() {
     return (
       <div class="ic-empty tb-scroll">
         <div class="tb-empty">
-          <div class="ic-welcome">
-            <div class="ic-prints" aria-hidden="true">
-              <img ref={photo} src={sample} alt="" draggable={false} />
-            </div>
-            <h2 class="tb-empty-title">画像やPDFをドロップ</h2>
-            <p class="tb-empty-text">
-              サイズや画質を調整して、<span>JPEG・PNG・PDFで保存できます。</span>
-            </p>
-            <div class="tb-empty-actions">
-              <Button
-                variant="primary"
-                size="large"
-                icon="folder-open"
-                onClick={() => void chooseFiles()}
-              >
-                ファイルを選ぶ
-              </Button>
-              <Button
-                size="large"
-                icon="image"
-                onClick={() => void openSample()}
-                disabled={opening}
-              >
-                見本で試す
-              </Button>
-            </div>
-            <p class="tb-empty-note">
-              複数選択できます。<kbd>{modKey}</kbd> <kbd>V</kbd> で画像を貼り付け
-            </p>
-            {notice.value && (
-              <p class="ic-notice" role="status">
-                {notice.value}
-              </p>
-            )}
+          <img class="ic-sample" ref={photo} src={sample} alt="" draggable={false} />
+          <h2 class="tb-empty-title">画像やPDFをドロップ</h2>
+          <p class="tb-empty-text">
+            サイズや画質を調整して、<span>JPEG・PNG・PDFで保存できます。</span>
+          </p>
+          <div class="tb-empty-actions">
+            <Button
+              variant="primary"
+              size="large"
+              icon="folder-open"
+              onClick={() => void chooseFiles()}
+            >
+              ファイルを選ぶ
+            </Button>
+            <Button size="large" icon="image" onClick={() => void openSample()} disabled={opening}>
+              見本で試す
+            </Button>
           </div>
+          <p class="tb-empty-note">
+            複数選択できます。<kbd>{modKey}</kbd> <kbd>V</kbd> で画像を貼り付け
+          </p>
+          {notice.value && (
+            <p class="ic-notice" role="status">
+              {notice.value}
+            </p>
+          )}
           <p class="ic-privacy">
             <Icon name="shield" /> このPC内で処理し、元のファイルは変更しません
           </p>
@@ -682,6 +673,7 @@ function create() {
     return (
       <ToolFrame
         class="ic-tool-view"
+        welcome={active && !items.length}
         center={items.length ? <Current /> : undefined}
         actions={
           items.length > 0 ? (
@@ -782,6 +774,7 @@ export const imageConverter: ToolDefinition = {
   name: '画像変換',
   description: '画像の圧縮・リサイズ・注釈・PDF 変換',
   icon,
+  colors: ['#0a8fe0', '#5cbcff'],
   intents: [
     {
       id: 'add',

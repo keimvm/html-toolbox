@@ -52,7 +52,7 @@
 | `core.js`・`file-operations.js` | 文字コード・改行の判定と保持、参照解決、ファイル・フォルダの作成・名前変更・削除 |
 | `assets.js`・`export.js` | 添付（`.assets` へのコピーと開き方）、HTML・PDF への書き出し |
 | `session-store.js`・`layout.js`・`display.js`・`toolbar.js` | 復元情報・一覧の幅と開閉・表示設定（IndexedDB、固定キー）、メニュー開閉 |
-| `markup.js`・`notebook.svg` | 画面の骨組みと案内イラスト（操作アイコンは共通 `src/ui/icons.tsx` を使用） |
+| `markup.js` | 画面の骨組み（操作アイコンは共通 `src/ui/icons.tsx` を使用） |
 | `document.css`・`style.css` | 本文の体裁（画面・エクスポート共用）と画面 CSS（`.nh` 内に閉じる） |
 | `index.tsx`・`app.d.ts`・`markup.d.ts` | ツールの定義（受け取れる入力・状態）と JavaScript 部品の型定義 |
 | `*.test.js`・`helpers.test-support.js` | 単体テスト（jsdom・`fake-indexeddb`、File System Access の模擬） |

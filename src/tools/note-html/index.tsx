@@ -54,6 +54,7 @@ function mayBeFolder(event: DragEvent) {
 
 function create() {
   const status = signal<ToolStatus>({});
+  const hasFolder = signal(false);
   let app: NoteApp | null = null;
   let active = false;
   /** 骨組みを描く前に受け取ったフォルダ。 */
@@ -69,6 +70,7 @@ function create() {
         isActive: () => active,
         skipSessionRestore: Boolean(initialFolder),
         onStatus: ({ root, path, dirty, busy }) => {
+          hasFolder.value = Boolean(root);
           const name = path.split('/').at(-1) ?? '';
           status.value = {
             title: name || undefined,
@@ -112,6 +114,7 @@ function create() {
     return (
       <ToolFrame
         class="nh"
+        welcome={visible && !hasFolder.value}
         center={<Static html={HEADER_CENTER} />}
         actions={<Static html={HEADER_END} />}
       >
@@ -140,6 +143,7 @@ export const noteHtml: ToolDefinition = {
   name: 'ローカルノート',
   description: 'フォルダ内の Markdown を閲覧・編集',
   icon,
+  colors: ['#d17000', '#ffb84d'],
   intents: [
     {
       id: 'open-folder',

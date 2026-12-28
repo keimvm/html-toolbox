@@ -1,4 +1,4 @@
-/* 準備中は一枚の原稿、練習と結果では左右に同じ行幅の文章を並べる。 */
+/* 準備中は一枚の原稿、練習と結果では左右に同じ行幅の文章を並べる。左右の端は風景にそろえる。 */
 .tg {
   --tg-gap: clamp(16px, 2.4vw, 32px);
   --tg-text-size: clamp(18px, 1.6vw, 22px);
@@ -16,14 +16,9 @@
   height: 100%;
   min-height: 520px;
   margin: auto;
-  border-radius: var(--tb-radius-large);
-  background: var(--tb-surface);
-  box-shadow:
-    0 0 0 1px var(--tb-line),
-    var(--tb-elevation);
 }
 .tg[data-state='setup'] .tg-board {
-  max-height: 690px;
+  max-height: 700px;
 }
 
 /* 猫が走る範囲は旗の手前まで。狭い画面では風景の左右だけを切り取る。 */
@@ -34,7 +29,6 @@
   flex: none;
   width: 100%;
   height: clamp(130px, 17.6vw, 224px);
-  border-radius: var(--tb-radius-large) var(--tb-radius-large) 0 0;
   overflow: hidden;
   isolation: isolate;
   user-select: none;
@@ -102,7 +96,7 @@
   box-shadow: 0 3px #252f5136;
   color: #192548;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 .tg-speech::after {
@@ -131,13 +125,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: 1;
-  min-height: 0;
-  padding: 0 var(--tg-gap) var(--tg-gap);
   gap: var(--tg-gap);
+  min-height: 0;
 }
 .tg[data-state='setup'] .tg-fields {
   grid-template-columns: minmax(0, 1fr);
-  padding-bottom: 0;
 }
 .tg-pane {
   display: grid;
@@ -145,63 +137,51 @@
   min-height: 0;
 }
 .tg-pane-head,
-.tg-pane-head h2,
 .tg-tools,
 .tg-elapsed,
 .tg-guide span,
 .tg-hint span {
   display: flex;
-  gap: 8px;
   align-items: center;
+  gap: 8px;
 }
 .tg-pane-head {
   flex-wrap: wrap;
   gap: 8px 14px;
-  min-height: 64px;
+  min-height: 60px;
   padding-block: 12px;
 }
 .tg-pane-head h2 {
-  font: 650 17px/1.5 var(--tb-font-display);
-}
-.tg-pane-head h2 .tb-icon {
-  width: 21px;
-  height: 21px;
-  color: var(--tb-accent);
+  font-size: 18px;
+  line-height: 1.5;
 }
 .tg[data-state='setup'] .tg-pane-head {
-  padding-block: 24px 16px;
+  padding-block: 24px 14px;
 }
 .tg-tools,
 .tg-elapsed {
   margin-left: auto;
 }
 .tg-tools .tb-button {
-  min-height: 34px;
-  padding-inline: 12px;
-}
-.tg-tools .tg-example {
-  color: var(--tb-accent-ink);
-  border-color: transparent;
-  background: var(--tb-accent-tint);
-}
-.tg-tools .tg-example:hover {
-  background: color-mix(in srgb, var(--tb-accent) 10%, var(--tb-accent-tint));
+  min-height: 36px;
 }
 .tg-source,
 .tg-input-body,
 .tg-sample-wrap {
   position: relative;
-  border: 1px solid var(--tb-line-strong);
-  border-radius: 12px;
   min-height: 0;
-  transition:
-    border-color var(--tb-transition),
-    box-shadow var(--tb-transition);
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius);
+}
+/* 読むだけの文章は、角のある枠に入れる。 */
+.tg-sample-wrap,
+.tg[data-state='result'] .tg-input-body {
+  border-radius: 0;
 }
 .tg-source:focus-within,
 .tg-input-body:has(textarea:focus) {
   border-color: var(--tb-focus);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tb-focus) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--tb-focus);
 }
 .tg-source {
   display: flex;
@@ -209,10 +189,10 @@
 }
 .tg-source-foot,
 .tg-count,
-.tg-elapsed {
+.tg-elapsed,
+.tg-converting {
   color: var(--tb-muted);
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 .tg-source-foot {
   display: flex;
@@ -224,13 +204,26 @@
 .tg-count {
   white-space: nowrap;
 }
+.tg-count strong {
+  color: var(--tb-ink);
+  font-size: 16px;
+}
+.tg-count,
+.tg-elapsed {
+  font-family: var(--tb-font-content);
+  font-variant-numeric: tabular-nums;
+}
+.tg-elapsed {
+  gap: 6px;
+  font-size: 15px;
+}
 .tg-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px var(--tg-gap) var(--tg-gap);
+  padding-top: 20px;
 }
 .tg-guide {
   display: flex;
@@ -246,13 +239,11 @@
 }
 .tg-start {
   gap: 10px;
-  min-height: 52px;
-  font-size: 16px;
 }
 .tg-start kbd {
   margin-left: 6px;
-  border: 1px solid color-mix(in srgb, currentColor 36%, transparent);
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-color: color-mix(in srgb, currentColor 40%, transparent);
+  background: none;
   color: inherit;
   font-size: 12px;
 }
@@ -267,7 +258,7 @@
   padding: 16px 20px 32px;
   overflow: auto;
   color: var(--tb-ink);
-  font: var(--tg-text-size)/1.95 var(--tb-font);
+  font: var(--tg-text-size)/1.95 var(--tb-font-content);
   letter-spacing: 0.035em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -280,7 +271,6 @@ textarea.tg-text {
   background: transparent;
   box-shadow: none;
   resize: none;
-  caret-color: var(--tb-accent);
 }
 textarea.tg-text::placeholder {
   color: var(--tb-faint);
@@ -290,34 +280,18 @@ textarea.tg-text::placeholder {
   padding-bottom: 0;
   font-size: 18px;
 }
-.tg-sample-wrap {
-  border-color: var(--tb-line);
-  background: var(--tb-subtle);
-}
 .tg-sample {
   position: relative;
-}
-.tg-count strong,
-.tg-converting {
-  color: var(--tb-accent-ink);
-}
-.tg-elapsed {
-  gap: 5px;
-  font: 500 16px var(--tb-font-mono);
-}
-.tg-converting {
-  font-size: 13px;
 }
 .tg-ch {
   position: relative;
 }
+/* 打った文字は薄く、次に打つ文字にはツールの色の下線を引く。 */
 .tg:is([data-state='countdown'], [data-state='typing']) .tg-ch.is-next {
-  border-radius: 3px;
-  background: var(--tb-gold-tint);
-  box-shadow: 0 3px var(--tb-gold);
+  box-shadow: 0 3px var(--tool);
 }
 .tg[data-state='typing'] .tg-ch.is-done {
-  color: var(--tb-accent);
+  color: var(--tb-faint);
   animation: tg-ink 400ms var(--tg-ease) var(--tg-delay, 0ms) backwards;
 }
 @keyframes tg-ink {
@@ -326,11 +300,9 @@ textarea.tg-text::placeholder {
   }
   32% {
     top: -0.12em;
-    background: var(--tb-accent-tint);
   }
   100% {
     top: 0;
-    background: transparent;
   }
 }
 
@@ -350,26 +322,28 @@ textarea.tg-text::placeholder {
   grid-area: 1 / 1;
 }
 .tg-ring {
-  width: min(148px, 85cqmin);
+  width: min(168px, 85cqmin);
   transform: rotate(-90deg);
   fill: none;
-  stroke-width: 3;
 }
 .tg-ring-track {
-  stroke: var(--tb-accent-tint);
+  stroke: var(--tb-line);
 }
 .tg-ring-bar {
-  stroke: var(--tb-accent);
+  stroke: var(--tb-ink);
+  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-dasharray: 1;
 }
 .tg-count-number {
-  color: var(--tb-accent);
-  font: 700 min(66px, 38cqmin)/1 var(--tb-font-display);
+  font-size: min(84px, 42cqmin);
+  font-weight: 600;
+  line-height: 1;
 }
 .tg-judging {
   color: var(--tb-muted);
-  background: var(--tb-surface);
+  background: var(--tb-bg);
+  border-radius: inherit;
   animation: tg-appear 200ms ease 300ms backwards;
 }
 @keyframes tg-appear {
@@ -384,28 +358,24 @@ textarea.tg-text::placeholder {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px 6px;
   min-height: 52px;
-  padding: 12px 16px;
-  border-radius: 0 0 var(--tb-radius-large) var(--tb-radius-large);
-  border-top: 1px solid var(--tb-line);
+  padding-top: 12px;
   color: var(--tb-muted);
-  background: var(--tb-subtle);
   font-size: 14px;
 }
 .tg-end-hint span {
-  color: var(--tb-accent-ink);
-  font-weight: 600;
   margin-right: 12px;
+  color: var(--tb-ink);
+  font-weight: 700;
 }
 .tg[data-complete] .tg-end-hint:not([data-composing]) {
   color: var(--tb-ink);
-  background: var(--tb-accent-tint);
 }
 .tg[data-complete] .tg-end-hint:not([data-composing]) kbd {
-  color: var(--tb-on-accent);
-  border-color: var(--tb-accent);
-  background: var(--tb-accent);
+  border-color: var(--tb-ink);
+  background: var(--tb-ink);
+  color: var(--tb-bg);
 }
 
 /* 結果 */
@@ -413,22 +383,18 @@ textarea.tg-text::placeholder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px var(--tg-gap);
-  padding: 18px var(--tg-gap);
+  gap: 12px 40px;
+  padding: 18px 0;
   border-bottom: 1px solid var(--tb-line);
   animation: tg-rise 360ms var(--tg-ease) both;
 }
 .tg-result-icon {
-  width: 44px;
-  height: 44px;
-  padding: 9px;
-  color: var(--tb-accent-ink);
-  background: var(--tb-accent-tint);
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  margin-right: -12px;
 }
 .tg-result[data-perfect] .tg-result-icon {
-  color: var(--tb-gold);
-  background: var(--tb-gold-tint);
+  color: var(--tool);
 }
 @keyframes tg-rise {
   from {
@@ -443,25 +409,20 @@ textarea.tg-text::placeholder {
 }
 .tg-stat-label {
   color: var(--tb-muted);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 13px;
 }
 .tg-stat-value {
-  font-family: var(--tb-font-display);
   font-size: 36px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
   line-height: 1.15;
-  letter-spacing: 0.02em;
 }
 .tg-stat-value small {
   margin-left: 4px;
-  font-family: var(--tb-font);
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
 }
 .tg-diffs[data-kind='none'] {
-  color: var(--tb-accent);
+  color: var(--tb-success);
 }
 .tg-diffs[data-kind='some'] {
   color: var(--tb-danger);
@@ -485,42 +446,39 @@ textarea.tg-text::placeholder {
   gap: 6px;
 }
 /* 打ち間違い・余分は赤い波線、抜けた見本の文字は破線で区別する。 */
-.tg-wrong {
+.tg-wrong,
+.tg-missing {
   border-radius: 3px;
-  color: var(--tb-danger);
-  background: var(--tb-danger-tint);
-  text-decoration: underline wavy color-mix(in srgb, var(--tb-danger) 70%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.24em;
   box-decoration-break: clone;
 }
+.tg-wrong {
+  color: var(--tb-danger);
+  background: var(--tb-danger-tint);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: color-mix(in srgb, var(--tb-danger) 70%, transparent);
+}
 .tg-missing {
-  border-radius: 3px;
   color: var(--tb-muted);
-  background: color-mix(in srgb, var(--tb-gold) 13%, transparent);
-  text-decoration: underline dashed color-mix(in srgb, var(--tb-muted) 80%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.24em;
-  box-decoration-break: clone;
+  background: var(--tb-gold-tint);
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in srgb, var(--tb-muted) 80%, transparent);
 }
 .tg-diff :is(.tg-wrong, .tg-missing) {
   animation: tg-mark 420ms ease calc(240ms + var(--tg-order, 0) * 45ms) backwards;
 }
 @keyframes tg-mark {
   from {
-    border-color: transparent;
     color: inherit;
     background: transparent;
     text-decoration-color: transparent;
   }
 }
 .tg-diff .tg-missing {
-  animation-name: tg-mark-in;
-}
-@keyframes tg-mark-in {
-  from {
-    opacity: 0;
-  }
+  animation-name: tg-appear;
 }
 
 /* 違いがなかったときの光 */
@@ -531,7 +489,7 @@ textarea.tg-text::placeholder {
   width: 12px;
   height: 12px;
   margin: -6px;
-  background: var(--tb-gold);
+  background: var(--tool);
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
   pointer-events: none;
   animation: tg-spark 1000ms cubic-bezier(0.15, 0.7, 0.3, 1) var(--d) both;
@@ -549,20 +507,6 @@ textarea.tg-text::placeholder {
     transform: translate(var(--x), var(--y)) scale(1.1) rotate(120deg);
   }
 }
-.tg-result[data-perfect] .tg-diffs {
-  animation: tg-glow 1.4s ease 200ms both;
-}
-@keyframes tg-glow {
-  0% {
-    text-shadow: 0 0 0 transparent;
-  }
-  35% {
-    text-shadow: 0 0 18px color-mix(in srgb, var(--tb-gold) 80%, transparent);
-  }
-  100% {
-    text-shadow: 0 0 0 transparent;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .tg *,
@@ -575,8 +519,7 @@ textarea.tg-text::placeholder {
 
 .tg-shortcut-fields {
   display: grid;
-  gap: 12px;
-  text-align: left;
+  gap: 14px;
 }
 .tg-shortcut-fields > button {
   justify-self: start;
@@ -603,18 +546,21 @@ textarea.tg-text::placeholder {
     padding-block: 10px;
   }
   .tg-controls {
-    padding-block: 16px;
+    padding-top: 14px;
   }
 }
-/* 狭い画面では、見本と入力の両方が見える高さで上下に並べる。 */
+/* 狭い画面では風景を端まで広げ、見本と入力の両方が見える高さで上下に並べる。 */
 @media (max-width: 740px) {
   .tg {
-    --tg-gap: 14px;
     --tg-text-size: 17px;
-    padding: 12px 10px 24px;
+    padding: 0 0 26px;
   }
-  .tg-board {
+  .tg[data-state] .tg-board {
+    max-height: none;
     min-height: 510px;
+  }
+  .tg-board > :not(.tg-course) {
+    margin-inline: 16px;
   }
   .tg-course {
     --tg-cat: 54px;
@@ -635,24 +581,17 @@ textarea.tg-text::placeholder {
     padding-block: 8px;
   }
   .tg-pane-head h2 {
-    font-size: 15px;
-    gap: 5px;
+    font-size: 16px;
   }
   .tg[data-state='setup'] .tg-pane-head {
-    padding-block: 14px 10px;
-  }
-  .tg-tools {
-    gap: 6px;
+    padding-block: 16px 10px;
   }
   .tg-tools .tb-button {
-    padding-inline: 8px;
-  }
-  .tg-source-foot,
-  .tg-source-foot .tg-count {
-    font-size: 11px;
+    min-height: 40px;
   }
   .tg-source-foot {
-    padding: 8px 10px;
+    padding: 8px 12px 10px;
+    font-size: 12px;
   }
   .tg-text,
   .tg-source textarea {
@@ -661,12 +600,8 @@ textarea.tg-text::placeholder {
     line-height: 1.8;
   }
   .tg-controls {
-    gap: 12px;
-    padding: 14px;
-  }
-  .tg-guide span {
-    flex-wrap: wrap;
-    justify-content: center;
+    gap: 14px;
+    padding-top: 14px;
   }
   .tg-guide {
     justify-items: center;
@@ -674,21 +609,17 @@ textarea.tg-text::placeholder {
   }
   .tg-start {
     width: 100%;
-    flex-wrap: wrap;
-    row-gap: 4px;
-    min-height: 46px;
   }
   .tg-result {
-    gap: 10px 18px;
-    padding: 12px 14px;
+    gap: 12px 24px;
+    padding: 14px 0;
   }
   .tg[data-state='result'] .tg-text {
     font-size: 16px;
-    line-height: 1.65;
-    padding-block: 5px;
+    line-height: 1.7;
   }
   .tg-stat-value {
-    font-size: 25px;
+    font-size: 28px;
   }
   .tg-actions {
     margin-left: 0;
@@ -696,9 +627,9 @@ textarea.tg-text::placeholder {
   .tg-legend,
   .tg-hint,
   .tg-result-note {
-    padding: 8px;
-    min-height: 42px;
-    font-size: 12px;
+    min-height: 40px;
+    padding-top: 8px;
+    font-size: 13px;
   }
 }
 @media (max-width: 520px) {

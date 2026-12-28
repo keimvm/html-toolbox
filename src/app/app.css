@@ -25,25 +25,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 6px 24px;
   min-height: var(--tb-header-height);
-  padding: 9px 14px;
+  padding: 7px 14px;
   border-bottom: 1px solid var(--tb-line);
-  background: var(--tb-surface);
+  background: var(--tb-bg);
   color: var(--tb-ink);
-  box-shadow: 0 1px 4px light-dark(#14265107, #0000001a);
 }
 .tb-header-start {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 2px;
-}
-.tb-header-divider {
-  width: 1px;
-  height: 22px;
-  margin: 0 6px 0 4px;
-  background: var(--tb-line);
+  gap: 4px;
+  /* ボタンの内側の余白のぶん戻し、アイコンの左端を下の操作にそろえる */
+  margin-left: -6px;
 }
 .tb-home,
 .tb-theme-toggle {
@@ -55,10 +50,9 @@
 }
 .tb-button.tb-header-brand {
   gap: 10px;
-  padding-inline: 6px 8px;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  padding: 5px 8px;
+  font-size: 16px;
+  font-weight: 700;
 }
 .tb-header-icon {
   width: 28px;
@@ -89,9 +83,15 @@
   gap: 6px;
   margin-left: auto;
 }
+@media (max-width: 860px) {
+  .tb-version > span {
+    display: none;
+  }
+}
 @media (max-width: 520px) {
   .tb-header {
-    padding: 8px 10px;
+    column-gap: 12px;
+    padding-inline: 10px;
   }
   .tb-header-name {
     max-width: 9em;
@@ -102,6 +102,7 @@
 
 .tb-switcher {
   width: 300px;
+  max-height: calc(100dvh - var(--tb-header-height) - 20px);
 }
 .tb-switcher-item {
   gap: 12px;
@@ -111,6 +112,9 @@
   height: 28px;
   flex: none;
 }
+.tb-switcher-home .tb-icon {
+  margin-inline: 5px;
+}
 .tb-switcher-text {
   display: grid;
   flex: 1;
@@ -118,6 +122,20 @@
 }
 .tb-switcher-name {
   font-weight: 600;
+}
+.tb-switcher-item .tb-switcher-ku {
+  width: 16px;
+  color: var(--tb-arrow);
+  opacity: 0;
+}
+.tb-switcher-item:is(:hover, :focus-visible, [aria-current='page']) .tb-switcher-ku {
+  color: var(--tool);
+  opacity: 1;
+}
+/* 今いるツールの行と見分けられるようにする */
+.tb-switcher-item:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: -2px;
 }
 .tb-switcher-summary {
   overflow: hidden;
@@ -127,8 +145,7 @@
   white-space: nowrap;
 }
 .tb-switcher-item[aria-current='page'] {
-  color: var(--tb-accent-ink);
-  background: var(--tb-accent-tint);
+  background: var(--tb-tint);
 }
 
 /* 右下の版番号。操作の邪魔をしない。 */
@@ -138,17 +155,21 @@
   bottom: 3px;
   z-index: 30;
   padding: 0 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--tb-surface) 88%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tb-ink) 10%, transparent);
+  background: color-mix(in srgb, var(--tb-bg) 88%, transparent);
   color: var(--tb-muted);
-  font-size: 10px;
-  line-height: 1.6;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  line-height: 1.5;
   pointer-events: none;
+}
+/* 狭い画面では、右下の版番号が操作に重ならないよう下端に場所を取る。 */
+@media (max-width: 600px) {
+  .tb-tool {
+    padding-bottom: 22px;
+  }
 }
 @media print {
   .tb-version,
+  .tb-flock,
   .tb-toasts {
     display: none !important;
   }
@@ -172,434 +193,582 @@
   animation-timing-function: var(--tb-ease-out);
 }
 
-/* ── ホーム ── */
-.home {
-  position: relative;
-  min-height: 100dvh;
-  isolation: isolate;
-}
-.home-main {
-  /* 高さが限られるノート PC でも、3 段目まで見渡せる余白にする。 */
-  --home-space: clamp(22px, 7vh - 32px, 36px);
-  max-width: 1168px;
-  margin: 0 auto;
-  padding: 0 32px 24px;
-}
-.home-meta,
-.home-toolbar,
-.home-title,
-.home-privacy {
-  display: flex;
-  align-items: center;
-}
-.home-header {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 12px;
-  padding-block: var(--home-space);
-}
-.home-title {
-  gap: 11px;
-  font:
-    750 34px/1.1 system-ui,
-    sans-serif;
-  letter-spacing: -0.055em;
-  outline: none;
-}
-.home-title img {
-  width: 36px;
-  height: 36px;
-}
-.home-meta {
-  gap: 6px;
-}
-.home-version {
-  padding-right: 18px;
-  border-right: 1px solid var(--tb-line-strong);
-  color: var(--tb-muted);
-  font: 12px/1.5 var(--tb-font-mono);
-}
-.home-meta .tb-icon-button {
-  color: var(--tb-muted);
-  border-radius: 50%;
-}
-.home-meta .tb-icon {
-  width: 21px;
-  height: 21px;
-}
-.home-meta .tb-icon-button:hover {
-  color: var(--tb-ink);
-  background: var(--tb-tint);
+.tb-tool-body > .tb-flock {
+  position: absolute;
+  z-index: 0;
 }
 
-/* ファイルを置けるのは、案内を含むホーム全体。 */
-.home-hint {
+/* ── ホーム。寸法は入口のホームにそろえる ── */
+.tb-flock {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.home {
+  --gutter: 20px;
+  --card-pad: 24px;
+  --card-gap: 16px;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100dvh;
+  padding: 72px var(--gutter) 84px;
+  /* 本人用サイトでは左のナビゲーションの幅だけ右側も空け、画面の中央にそろえる。 */
+  padding-right: calc(var(--gutter) + var(--site-rail-width, 0px));
   isolation: isolate;
+}
+.home-header {
+  margin-top: auto;
+}
+.home-title {
+  font-size: clamp(44px, 9.2vmin, 100px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-align: center;
+  outline: none;
+}
+/* 左上のアイコンは、本人用サイトでは行き先を選ぶボタンになる。 */
+.home-header .home-title > :is(img, .site-switch) {
+  position: absolute;
+  top: calc(var(--gutter) + 4px);
+  left: var(--gutter);
+}
+.home-header .home-title > .site-switch {
+  top: var(--gutter);
+  height: 40px;
+  margin: 0;
+}
+.home-title img {
+  width: 32px;
+  height: 32px;
+}
+@media (min-width: 760px) and (min-height: 480px) {
+  .home-title > img {
+    display: none;
+  }
+}
+.home-corner {
+  position: absolute;
+  top: var(--gutter);
+  right: var(--gutter);
+}
+.home-main {
+  width: 100%;
+  max-width: clamp(984px, 34vw + 480px, 1080px);
+  margin-bottom: auto;
+}
+.home-hint {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 22px;
-  min-height: clamp(124px, 17vh, 166px);
-  padding: 24px clamp(24px, 3.5vw, 48px);
-  overflow: hidden;
-  border-radius: 20px;
-  background:
-    radial-gradient(ellipse 30% 115% at 87% 100%, #943bff, transparent 96%),
-    radial-gradient(ellipse 30% 160% at 67% -36%, #148cff, transparent 98%),
-    linear-gradient(115deg, #111933, #192678 50%, #2a39d5 76%, #201967);
-  color: #dae4ff;
+  justify-content: center;
+  gap: 4px 16px;
+  width: fit-content;
+  margin-inline: auto;
+  /* 余白まで含めて、群れが通らないようにする */
+  padding-block: clamp(20px, 4.6vh, 56px) clamp(14px, 2.6vh, 28px);
+  color: var(--tb-muted);
   font-size: 14px;
+  text-align: center;
 }
-.home-waves {
-  position: absolute;
-  inset: 0 0 0 auto;
-  z-index: -1;
-  width: 64%;
-  height: 100%;
-  mask-image: linear-gradient(to right, transparent 6%, black 43%);
-  mix-blend-mode: screen;
-  pointer-events: none;
+.home-hint span {
+  display: inline-block;
 }
-/* 曲線の全長を 100 として、短い光と後ろの 2 粒を一度だけ走らせる。 */
-@media (prefers-reduced-motion: no-preference) {
-  .home-wave-lights {
-    stroke: #f5ffff;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-dasharray: 0 1 0.4 1 12 120;
-    stroke-dashoffset: 16;
-    filter: drop-shadow(0 0 3px #52fbff) drop-shadow(0 0 7px #32dfff);
-  }
-  .home-wave-lights path {
-    /* 終了後もマウスが入るたびに同じアニメーションを巻き戻せるようにする。 */
-    animation: home-wave-light 1450ms cubic-bezier(0.3, 0.12, 0.4, 1) forwards;
-  }
-  .home-wave-lights path:nth-child(2) {
-    animation-delay: 110ms;
-    stroke: #a3fcff;
-  }
-  .home-wave-lights path:nth-child(3) {
-    animation-delay: 270ms;
-    stroke-width: 1.5;
-  }
-}
-@keyframes home-wave-light {
-  to {
-    stroke-dashoffset: -100;
-  }
-}
-.home-hint > .tb-icon {
-  width: 58px;
-  height: 58px;
-  padding: 12px;
-  border: 1px solid #ffffff38;
-  border-radius: 16px;
-  background: #ffffff12;
-  color: white;
-}
-.home-hint strong {
-  display: block;
-  margin-bottom: 9px;
-  color: white;
-  font-size: clamp(20px, 2vw, 24px);
-  line-height: 1.45;
-  letter-spacing: 0.02em;
-}
-.home-hint-text {
-  margin-right: auto;
-}
-.home-inputs {
+.home-picks {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  color-scheme: light;
+  gap: 16px;
+}
+.home-none {
+  color: var(--tb-muted);
+  font-size: 14px;
+  text-align: center;
+}
+:is(.home-picks, .home-none) button {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--tb-ink);
-}
-.home-inputs .tb-button {
-  font-weight: 600;
-  box-shadow: 0 2px 6px #10134540;
-}
-.home-inputs .tb-button:focus-visible {
-  outline-color: white;
-}
-.home-hint kbd {
-  min-width: 22px;
-  border-color: #ffffff40;
-  background: #ffffff1f;
-  color: white;
-  font-size: 12px;
-}
-.home[data-dragging] .home-hint {
-  outline: 2px dashed #ffffffb3;
-  outline-offset: -7px;
-}
-.home-toolbar {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-block: var(--home-space) 16px;
-}
-.home-toolbar h2 {
-  margin-right: auto;
-  font: 700 20px/1.4 var(--tb-font-display);
-}
-.home-toolbar .tb-button {
-  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--tb-line-strong);
+  text-underline-offset: 5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .home-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(298px, 100%), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: 1fr;
-  gap: 16px;
+  gap: var(--card-gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .home-cards > li {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   min-width: 0;
-  border: 1px solid var(--tb-line);
-  border-radius: var(--tb-radius-large);
-  background: var(--tb-surface);
-  box-shadow: 0 2px 4px light-dark(#15295e06, #00000012);
-  transition:
-    border-color var(--tb-transition),
-    box-shadow var(--tb-transition),
-    opacity var(--tb-transition),
-    translate var(--tb-transition);
+}
+/* 1 段に満たないときは、入口のカードと同じく中央に寄せる */
+@media (min-width: 961px) {
+  .home-cards:not(:has(> :nth-child(3))) {
+    grid-template-columns: repeat(auto-fit, minmax(0, calc((100% - 2 * var(--card-gap)) / 3)));
+    justify-content: center;
+  }
 }
 .home-card {
+  position: relative;
   display: grid;
-  flex: 1;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-content: start;
+  align-content: center;
   align-items: center;
-  column-gap: 14px;
-  padding: clamp(18px, var(--home-space) - 4px, 28px) clamp(18px, 2vw, 24px);
-  border-radius: inherit;
+  gap: 12px 14px;
+  padding: var(--card-pad);
+  border: 1px solid var(--tb-line);
+  background: var(--tb-bg);
   color: inherit;
   text-decoration: none;
-}
-.home-cards > li:has(.home-card:is(:hover, :focus-visible)) {
-  border-color: color-mix(in srgb, var(--tb-accent) 36%, var(--tb-line));
-  box-shadow: var(--tb-elevation);
+  -webkit-tap-highlight-color: transparent;
 }
 .home-card:focus-visible {
+  outline-color: var(--tool);
   outline-offset: 3px;
 }
-.home-card-icon {
-  width: 50px;
-  height: 50px;
-}
-/* 作業状況はアイコンの高さに収め、説明の位置を変えない。 */
-.home-card:has(.home-card-status) .home-card-icon {
-  grid-row: 1 / 3;
+.home-card img {
+  width: 40px;
+  height: 40px;
 }
 .home-card-name {
-  font: 650 18px/1.45 var(--tb-font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
 }
-.home-card-arrow {
-  align-self: start;
-  width: 20px;
-  height: 20px;
-  color: light-dark(#8491ac, #8592b1);
-  transition:
-    translate var(--tb-transition),
-    color var(--tb-transition);
+.home-card-ku {
+  grid-area: 1 / 3;
+  stroke-width: 1.8;
+  color: var(--tb-arrow);
 }
-.home-card:is(:hover, :focus-visible) .home-card-arrow {
-  color: var(--tb-accent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .home:not([data-dragging]) .home-cards > li:has(.home-card:hover) {
-    translate: 0 -2px;
-  }
-  .home-card:hover .home-card-arrow {
-    translate: 2px -2px;
-  }
-}
-.home-card-description,
-.home-card-drop {
+/* 説明・作業中の様子・置いたときの案内を、同じ場所に重ねる */
+.home-card-line {
+  display: grid;
   grid-column: 1 / -1;
-  grid-row: 3;
-  margin-top: 12px;
+  color: var(--tb-muted);
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.75;
+}
+.home-card-line > * {
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 .home-card-description {
-  color: var(--tb-muted);
   text-wrap: balance;
   word-break: auto-phrase;
 }
+.home-card-description[data-off] {
+  visibility: hidden;
+}
 .home-card-status {
-  grid-column: 2 / -1;
-  grid-row: 2;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  color: var(--tb-accent-ink);
-  font-size: 13px;
+  gap: 7px;
+  color: var(--tb-ink);
 }
-.home-summary {
+.home-card-status > :last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* ドラッグ中にタイルの位置が変わらないよう、説明を案内に置き換える。 */
-.home-cards > li[data-accept='no'] {
-  opacity: 0.4;
-}
-.home-cards > li[data-accept='yes'] {
-  border-color: var(--tb-accent);
-  border-style: dashed;
-}
-.home-cards > li[data-accept='yes'][data-over] {
-  border-style: solid;
-  background: var(--tb-accent-tint);
-  box-shadow: 0 0 0 3px var(--tb-accent);
-}
-.home-cards > li[data-accept='yes'] .home-card-description {
-  visibility: hidden;
-}
 .home-card-drop {
-  color: var(--tb-accent-ink);
-  font-weight: 600;
+  align-self: center;
+  color: var(--tool);
+  font-weight: 700;
 }
-
-/* 並べ替え中。非表示にしたタイルの操作も読み取れるようにする。 */
-.home-cards[data-editing] > li {
-  cursor: grab;
+/* 選んだときと置けるときだけ、枠と矢印をツールの色にする */
+.home-card:is(:focus-visible, :active),
+.home-cards > li[data-accept='yes'] .home-card {
+  border-color: var(--tool);
 }
-.home-cards > li[data-hidden] .home-card {
-  opacity: 0.45;
+.home-card:is(:focus-visible, :active) .home-card-ku,
+.home-cards > li[data-accept='yes'] .home-card-ku {
+  color: var(--tool);
 }
-.home-card-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 20px;
-  padding-block: 12px;
-  border-top: 1px solid var(--tb-line);
+@media (hover: hover) {
+  .home-cards > li:not([data-accept='no']) .home-card:hover {
+    border-color: var(--tool);
+  }
+  .home-cards > li:not([data-accept='no']) .home-card:hover .home-card-ku {
+    color: var(--tool);
+  }
+  :is(.home-picks, .home-none) button:hover {
+    text-decoration-color: currentColor;
+  }
+  .home-version:hover {
+    border-color: var(--tb-ink);
+    color: var(--tb-ink);
+  }
 }
-.home-card-show {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-  font-size: 13px;
-  cursor: pointer;
+.home-card:active,
+.home-version:active,
+.home-cards > li[data-over] .home-card {
+  background: var(--tb-subtle);
 }
-.home-card-show input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
+.home-cards > li[data-accept='no'] {
+  opacity: 0.35;
 }
-.home-empty {
-  margin-top: 24px;
-  color: var(--tb-muted);
-  font-size: 14px;
+.home-footer > * {
+  position: absolute;
+  bottom: var(--gutter);
 }
 .home-privacy {
-  justify-content: center;
-  gap: 6px;
-  margin-top: var(--home-space);
-  color: var(--tb-faint);
-  font-size: 12.5px;
+  left: calc(50% - var(--site-rail-width, 0px) / 2);
+  translate: -50% 0;
+  color: var(--tb-muted);
+  font-size: 13px;
+  line-height: 40px;
+  white-space: nowrap;
 }
-.home-privacy .tb-icon {
-  width: 16px;
-  height: 16px;
+.home-version {
+  right: var(--gutter);
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--tb-line);
+  background: var(--tb-bg);
+  color: var(--tb-muted);
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-@media (max-width: 880px) {
-  .home-hint {
-    background: linear-gradient(110deg, #111938, #192877 65%, #4b49ea);
-  }
-  .home-hint > .tb-icon {
-    display: none;
-  }
-  .home-waves {
-    width: 55%;
-    mask-image: linear-gradient(to right, transparent, black 80%);
-  }
-}
-@media (max-width: 680px) {
-  .home-main {
-    padding-inline: 16px;
-  }
-  .home-header {
-    padding-block: 18px;
-  }
-  .home-title {
-    gap: 8px;
-    font-size: 27px;
-  }
-  .home-title img {
-    width: 30px;
-    height: 30px;
-  }
-  .home-meta {
-    gap: 2px;
-  }
-  .home-version {
-    padding-right: 8px;
-    font-size: 11px;
-  }
-  .home-hint {
-    min-height: 118px;
-    padding: 24px 20px;
-    font-size: 13px;
-  }
-  .home-inputs .tb-button {
-    font-size: 13px;
-  }
-  .home-hint strong {
-    font-size: 19px;
-  }
-  .home-waves {
-    width: 80%;
-    opacity: 0.26;
-  }
-  .home-toolbar h2 {
-    font-size: 18px;
-  }
-  .home-cards {
-    gap: 12px;
+
+/* 大きな画面 */
+@media (min-width: 1600px) and (min-height: 860px) {
+  .home {
+    --card-pad: 28px;
+    --card-gap: 20px;
   }
   .home-card {
-    column-gap: 12px;
-    padding: 14px 18px;
+    gap: 14px 16px;
   }
-  .home-card-icon {
-    width: 48px;
-    height: 48px;
+  .home-card img {
+    width: 44px;
+    height: 44px;
+  }
+  .home-card-name {
+    font-size: 20px;
+  }
+  .home-card-line,
+  .home-hint {
+    font-size: 15px;
+  }
+  .home-card-ku {
+    width: 20px;
+    height: 20px;
+  }
+}
+/* 高さにも余裕があれば、入口のカードと同じ縦の組み方にする */
+@media (min-width: 1600px) and (min-height: 940px) {
+  .home-card {
+    row-gap: 4px;
+  }
+  .home-card img {
+    margin-bottom: 18px;
+  }
+  .home-card-name {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .home-card-ku {
+    align-self: start;
+    margin-top: 2px;
+  }
+}
+/* 左右の余白を取った画面でも長いツール名を 1 行に収める。 */
+@media (max-width: 1080px) {
+  .home {
+    --card-pad: 18px;
+  }
+  .home-card {
+    column-gap: 10px;
   }
   .home-card-name {
     font-size: 17px;
   }
-  .home-card-description,
-  .home-card-drop {
-    margin-top: 10px;
+  .home-card-line {
+    font-size: 13px;
   }
 }
-@media (max-width: 440px) {
-  .home-header {
-    grid-template-columns: 1fr auto;
-    row-gap: 2px;
+@media (max-width: 960px) {
+  .home-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .home-version {
-    margin-left: 38px;
-    padding: 0;
-    border: 0;
+}
+@media (min-width: 601px) and (max-width: 960px) {
+  .home-cards:not(:has(> :nth-child(2))) {
+    grid-template-columns: calc((100% - var(--card-gap)) / 2);
+    justify-content: center;
   }
-  .home-meta {
-    grid-area: 1 / 2 / 3;
+}
+/* 低い画面でも、9 枚と下の一文までをなるべく収める */
+@media (max-height: 740px) and (min-width: 961px) {
+  .home {
+    --card-pad: 18px;
+    --card-gap: 12px;
+    padding-block: 64px;
   }
+  .home-card {
+    row-gap: 8px;
+  }
+}
+/* スマホ。入口のカードと同じく、横長の行にする */
+@media (max-width: 600px) {
+  .home {
+    --gutter: 16px;
+    --card-pad: 16px;
+    --card-gap: 10px;
+    padding-block: 92px 72px;
+  }
+  .home-title {
+    font-size: min(50px, 11.8vw);
+  }
+  .home-cards {
+    grid-template-columns: 1fr;
+  }
+  .home-card {
+    gap: 2px 14px;
+  }
+  .home-card img {
+    grid-row: 1 / 3;
+  }
+  .home-card-name {
+    font-size: 17px;
+  }
+  .home-card-line {
+    grid-area: 2 / 2 / auto / -1;
+    line-height: 1.6;
+  }
+  .home-privacy {
+    left: var(--gutter);
+    translate: none;
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .home-privacy {
+    max-width: calc(100% - 152px);
+    line-height: 1.6;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .home {
+    --card-pad: 14px;
+  }
+  .home-card {
+    column-gap: 10px;
+  }
+}
+/* 指で押す画面。ドロップと貼り付けは使えないので、選ぶボタンだけを大きく出す */
+@media (hover: none) and (pointer: coarse) {
+  .home-hint p {
+    display: none;
+  }
+  .home-picks {
+    gap: 8px;
+  }
+  .home-picks button {
+    height: 40px;
+    padding-inline: 16px;
+    border: 1px solid var(--tb-line);
+    background: var(--tb-bg);
+    text-decoration: none;
+  }
+  .tb-switcher-item {
+    min-height: 44px;
+  }
+}
+
+/* ── 設定。入口のホームの設定と同じ形 ── */
+.settings-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--tb-ink);
+  color: var(--tb-bg);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.25, 1.3);
+}
+.settings-button svg {
+  width: 28px;
+  height: 28px;
+}
+.settings-button:active {
+  transform: scale(0.92);
+  transition-duration: 70ms;
+}
+.settings {
+  --top: calc(var(--gutter) + 50px);
+  position: fixed;
+  inset: var(--top) var(--gutter) auto auto;
+  width: min(336px, 100% - 2 * var(--gutter));
+  max-height: calc(100dvh - var(--top) - var(--gutter));
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius-float);
+  background: var(--tb-bg);
+  color: var(--tb-ink);
+  box-shadow: var(--tb-elevation);
+  font-size: 14px;
+  line-height: 1.5;
+  transform-origin: calc(100% - 20px) top;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease,
+    display 120ms allow-discrete,
+    overlay 120ms allow-discrete;
+}
+.settings:popover-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 140ms ease-out,
+    transform 220ms var(--tb-ease-out);
+}
+@starting-style {
+  .settings:popover-open {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.955);
+  }
+}
+.settings > div {
+  padding: 14px 18px;
+}
+.settings > div + div {
+  border-top: 1px solid var(--tb-line);
+}
+.settings h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.settings button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.settings button:disabled {
+  cursor: default;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-reset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--tb-muted);
+  font-size: 13px;
+}
+.settings-reset:enabled:hover {
+  color: var(--tb-ink);
+}
+.settings-reset:disabled {
+  opacity: 0.4;
+}
+.settings-reset .tb-icon {
+  width: 15px;
+  height: 15px;
+}
+.settings .tb-segmented {
+  display: flex;
+  margin-top: 10px;
+}
+.settings .tb-segmented label {
+  flex: 1;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 0;
+}
+.settings-note {
+  margin-top: 6px;
+  color: var(--tb-muted);
+  font-size: 12px;
+}
+.settings-tools {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-tools li {
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.settings-tools img {
+  width: 22px;
+  height: 22px;
+}
+.settings-tools span {
+  flex: 1;
+}
+.settings-tools li:active {
+  cursor: grabbing;
+}
+.settings-tools button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--tb-muted);
+}
+.settings-tools button + button {
+  margin-left: -6px;
+}
+.settings-tools button:enabled:hover,
+.settings-foot button:hover {
+  background: var(--tb-tint);
+}
+.settings-tools button:disabled {
+  opacity: 0.22;
+}
+.settings-tools li[data-off] :is(img, span) {
+  opacity: 0.5;
+}
+.settings > .settings-foot {
+  padding: 6px 10px;
+}
+.settings-foot button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.settings-foot small {
+  margin-left: auto;
+  color: var(--tb-muted);
+  font-size: 13px;
 }
 
 /* ── 選択画面 ── */
@@ -618,25 +787,22 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--tb-line);
-  border-radius: 12px;
-  background: var(--tb-surface);
+  background: var(--tb-bg);
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    border-color var(--tb-transition),
-    background-color var(--tb-transition),
-    translate var(--tb-transition);
 }
-.chooser-option:hover,
-.chooser-option:focus-visible {
-  border-color: color-mix(in srgb, var(--tb-accent) 60%, var(--tb-line));
+.chooser-option:is(:hover, :focus-visible) {
+  border-color: var(--tool);
+  outline-color: var(--tool);
+}
+.chooser-option:is(:hover, :focus-visible) .chooser-arrow {
+  color: var(--tool);
+}
+.chooser-option:active {
   background: var(--tb-subtle);
-}
-.chooser-option:hover .chooser-arrow {
-  translate: 3px 0;
 }
 .chooser-option img {
   width: 40px;
@@ -657,8 +823,7 @@
   font-size: 13px;
 }
 .chooser-arrow {
-  color: var(--tb-faint);
-  transition: translate var(--tb-transition);
+  color: var(--tb-arrow);
 }
 
 /* ── このアプリについて ── */
@@ -685,7 +850,7 @@
   width: 22px;
   height: 22px;
   margin-top: 2px;
-  color: var(--tb-accent);
+  color: var(--tb-ink);
 }
 .about-promise h3 {
   margin: 0 0 4px;
@@ -710,6 +875,15 @@
   border-radius: var(--tb-radius);
   background: var(--tb-subtle);
   color: var(--tb-muted);
-  font: 11px/1.6 var(--tb-font-mono);
+  font: 12px/1.6 var(--tb-font-mono);
   white-space: pre-wrap;
+}
+
+@media (pointer: coarse) {
+  .settings :is(.settings-reset, .tb-segmented label, .settings-tools button) {
+    min-height: 40px;
+  }
+  .settings-tools button {
+    width: 40px;
+  }
 }

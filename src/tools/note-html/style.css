@@ -6,6 +6,7 @@
  */
 .nh {
   /* 設定の「UIフォントサイズ」の倍率（display.js が :root に置く）。本文・ソース（--note-font-size）と案内画面の見出し、共通ヘッダー左上には掛けない。 */
+  --nh-content-font: var(--ui-font-family, var(--tb-font-content));
   font-family: var(--ui-font-family, var(--tb-font));
 }
 .nh .tb-header-start,
@@ -22,11 +23,11 @@
   --blue: var(--tb-link);
   --completed-ink: var(--tb-muted);
   --soft-bg: var(--tb-subtle);
-  --code-bg: var(--tb-bg);
+  --code-bg: var(--tb-tint);
   --rule: var(--tb-line-strong);
-  --quote-line: var(--tb-accent);
+  --quote-line: var(--tb-line-strong);
   --quote-ink: var(--tb-muted);
-  --table-head: var(--tb-bg);
+  --table-head: var(--tb-subtle);
 }
 
 /* 骨組み（markup.js）を包む要素は、配置に関わらせない。 */
@@ -35,6 +36,14 @@
 }
 .nh .nh-body > div {
   display: contents;
+}
+/* 使う人が付けた名前。長くなりうるので、端末の書体で出す。 */
+.nh .note-location,
+.nh .menu-path,
+.nh .row-name,
+.nh #entry-menu-title,
+.nh .has-folder #welcome-title {
+  font-family: var(--nh-content-font);
 }
 
 /* ── 共通ヘッダーの中の、ノートの操作 ── */
@@ -46,7 +55,7 @@
   gap: 6px;
 }
 .nh:has(.workspace:not(.has-folder)) .tb-header-center {
-  flex-basis: 34px;
+  flex-basis: auto;
 }
 .nh:has(.workspace:not(.has-folder)) :is(#reload, .note-heading),
 .nh .tb-header:has(#file-name[hidden]) :is(#format-toggle, #source-shortcut, #save),
@@ -58,7 +67,7 @@
   display: contents;
 }
 .nh :where(.tb-header-center, .tb-header-end, .nh-body) :where(.tb-button) {
-  font-size: calc(13px * var(--ui-scale, 1));
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .nh .icon-library {
   position: absolute;
@@ -81,16 +90,22 @@
 }
 .nh .tb-header-center .tb-icon-button,
 .nh .note-actions > .tb-icon-button {
-  width: 34px;
-  min-height: 34px;
-  padding: 6px;
   color: var(--tb-muted);
+}
+.nh .tb-header-center .tb-icon-button:hover,
+.nh .note-actions > .tb-icon-button:hover {
+  color: var(--tb-ink);
 }
 .nh .note-heading {
   flex: 1;
-  gap: 8px;
-  padding-left: 6px;
-  border-left: 1px solid var(--tb-line);
+  gap: 6px;
+}
+.nh .note-heading::before {
+  content: '';
+  flex: none;
+  width: 1px;
+  height: 22px;
+  background: var(--tb-line);
 }
 .nh .note-location {
   flex: 1;
@@ -105,7 +120,9 @@
   white-space: nowrap;
 }
 .nh #parent-path {
-  flex-shrink: 1;
+  /* 狭いときは、ファイル名より先に場所を縮める。 */
+  flex-shrink: 9999;
+  min-width: 2.5em;
   max-width: 55%;
   color: var(--tb-muted);
   font-size: calc(13px * var(--ui-scale, 1));
@@ -119,23 +136,16 @@
 .nh #file-name {
   max-width: 100%;
   font-size: calc(14px * var(--ui-scale, 1));
-  font-weight: 650;
-  line-height: 1.5;
-}
-.nh #save {
-  min-height: 34px;
-  padding: 5px 14px;
+  font-weight: 600;
 }
 .nh .save-state {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   max-width: 140px;
-  margin: 0 12px 0 8px;
-  padding-left: 15px;
-  border-left: 1px solid var(--tb-line);
+  margin-inline: 8px 10px;
   color: var(--tb-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh .save-state:has(#save-status:empty),
 .nh .save-state:not(:has(.dirty)) .tb-dot {
@@ -143,95 +153,72 @@
 }
 .nh #save-status.dirty {
   color: var(--tb-gold);
-  font-weight: 600;
 }
 .nh .toolbar-button {
-  gap: 5px;
-  min-height: 34px;
-  padding: 5px 9px;
+  gap: 6px;
 }
 .nh .note-actions:has(#format-panel:popover-open) #format-toggle,
 .nh .note-actions:has(#options-panel:popover-open) #options-toggle {
   background: var(--tb-tint);
+  color: var(--tb-ink);
 }
 .nh #format-toggle .tb-icon:last-child {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
+  color: var(--tb-faint);
   transform: rotate(90deg);
 }
+
+/* ── 書式と、その他の操作のメニュー ── */
 .nh .toolbar-panel {
   /* 書式メニューは書式ボタンの下に出す（アンカーは popovertarget のボタン）。 */
   position-area: bottom span-left;
-  width: 352px;
+  width: calc(352px * var(--ui-scale, 1));
+  /* 低い画面や大きい文字でも、末尾の「取り消す」まで見せる */
+  max-height: calc(100dvh - 190px);
 }
 .nh .options-panel {
-  width: 248px;
+  width: calc(240px * var(--ui-scale, 1));
 }
-.nh .options-panel:popover-open {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-}
-.nh .source-button {
+.nh .tb-menu-item {
   justify-content: flex-start;
-  min-height: 36px;
-  padding: 5px 10px;
-  color: var(--tb-ink);
-  font-size: calc(13px * var(--ui-scale, 1));
-  text-align: left;
 }
-.nh .source-button[aria-pressed='true'] {
-  background: var(--tb-tint);
+.nh .tb-menu-item.tb-danger {
+  color: var(--tb-danger);
 }
 .nh .menu-path {
-  margin-top: 6px;
-  padding: 10px 10px 4px;
+  margin: 6px 4px 0;
+  padding: 10px 6px 4px;
   border-top: 1px solid var(--tb-line);
   color: var(--tb-muted);
-  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .nh .format-toolbar {
-  display: grid;
-  grid-template-columns: 1.6fr repeat(4, 1fr) 1.25fr;
-  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  padding: 4px;
-}
-.nh .format-toolbar :is(select, [data-command='task']) {
-  grid-column: span 3;
-}
-.nh .format-toolbar button,
-.nh .format-toolbar select,
-.nh .format-toolbar summary {
-  min-height: 30px;
-  padding: 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--tb-ink);
-  font-size: calc(12.5px * var(--ui-scale, 1));
-}
-.nh .format-toolbar button:hover:not(:disabled),
-.nh .format-toolbar summary:hover {
-  background: var(--tb-tint);
 }
 .nh .format-toolbar select {
+  flex: 1 0 calc(100% - 130px * var(--ui-scale, 1));
   min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
   border: 1px solid var(--tb-line);
+  border-radius: var(--tb-radius);
+  background: var(--tb-bg);
+  font-size: calc(14px * var(--ui-scale, 1));
 }
-.nh .format-toolbar > button {
-  padding-inline: 2px;
-  white-space: normal;
+.nh .format-toolbar .tb-button {
+  flex: 1 1 auto;
+  padding: 4px 8px;
 }
-.nh .format-toolbar button[aria-pressed='true'] {
-  background: var(--tb-accent);
-  color: var(--tb-on-accent);
+.nh .format-toolbar > :is([data-command='strong'], [data-command='em'], [data-command='strike']) {
+  flex: 0 1 38px;
 }
 .nh .format-toolbar [data-command='strong'] {
-  font-weight: 800;
+  font-weight: 700;
 }
 .nh .format-toolbar [data-command='em'] {
   font-style: italic;
@@ -240,25 +227,49 @@
   text-decoration: line-through;
 }
 .nh .format-more {
-  grid-column: 1 / -1;
-  margin-top: 6px;
+  width: 100%;
+  margin-top: 2px;
   padding-top: 6px;
   border-top: 1px solid var(--tb-line);
 }
 .nh .format-more summary {
-  line-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 4px 14px 4px 10px;
+  border-radius: var(--tb-radius);
+  font-size: calc(14px * var(--ui-scale, 1));
   cursor: pointer;
+}
+.nh .format-more summary:hover {
+  background: var(--tb-tint);
+}
+.nh .format-more summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--tb-faint);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.nh .format-more[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
 }
 .nh .format-menu {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 4px;
-  padding-top: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 4px;
 }
-.nh .format-menu button {
+.nh .format-menu .tb-button {
   justify-content: flex-start;
+  padding-inline: 10px;
   text-align: left;
   white-space: normal;
+}
+/* 取り消す・やり直すを、同じ行に並べる。 */
+.nh .format-menu [data-command='undo'] {
+  grid-column: 1;
 }
 @container note-location (max-width: 240px) {
   .nh #parent-path,
@@ -274,14 +285,16 @@
   }
   .nh .save-state {
     max-width: 88px;
-    margin-inline: 3px 8px;
-    padding-left: 8px;
+    margin-inline: 4px 8px;
   }
 }
 @media (max-width: 760px) {
   .nh .tb-header {
     column-gap: 6px;
   }
+}
+/* 1行に並ばない幅では、ノートの操作を2段目にまとめる。 */
+@container note-header (max-width: 820px) {
   .nh:has(.has-folder) .tb-header-start {
     flex-basis: 100%;
   }
@@ -292,16 +305,20 @@
   .nh #return-to-note .tb-icon {
     display: none;
   }
-  .nh .save-state {
-    max-width: 61px;
-    margin-inline: 2px 6px;
-    padding-left: 0;
-    border: 0;
-    font-size: calc(11px * var(--ui-scale, 1));
+  /* 2段目に、フォルダの操作から保存までを1行で並べる。 */
+  .nh:has(.has-folder) :is(.tb-header-center, .tb-header-end) .tb-icon-button {
+    width: 40px;
   }
-  .nh #save,
+  .nh .save-state {
+    max-width: 52px;
+    margin-inline: 2px 4px;
+    font-size: calc(12px * var(--ui-scale, 1));
+  }
   .nh .toolbar-button {
-    padding-inline: 7px;
+    padding-inline: 8px;
+  }
+  .nh #save {
+    padding-inline: 12px;
   }
   .nh .toolbar-panel {
     position-area: none;
@@ -310,8 +327,14 @@
     margin-inline: auto;
   }
 }
+/* 360px の画面でも、ノートの操作を1段に収める */
+@container note-header (max-width: 374px) {
+  .nh #format-toggle .tb-icon:last-child {
+    display: none;
+  }
+}
 
-/* ── ナビゲーションと本文 ── */
+/* ── 一覧と本文。1本の線で分ける ── */
 .nh .workspace {
   --sidebar-default-width: 292px;
   --splitter-width: 10px;
@@ -331,8 +354,9 @@
 }
 .nh #sidebar-resizer {
   display: grid;
-  place-items: stretch center;
-  background: linear-gradient(to right, var(--tb-bg) 50%, var(--tb-surface) 50%);
+  /* 線を右端に置き、本文の側の帯や枠を線に付ける。 */
+  place-items: stretch end;
+  outline: none;
   cursor: col-resize;
   touch-action: none;
 }
@@ -340,16 +364,14 @@
   content: '';
   width: 1px;
   background: var(--tb-line);
-  transition: background-color var(--tb-transition);
 }
 .nh #sidebar-resizer:hover::before,
-.nh #sidebar-resizer:focus-visible::before,
 .nh .resizing-sidebar #sidebar-resizer::before {
-  width: 3px;
-  background: var(--tb-accent);
+  background: var(--tb-ink);
 }
-.nh #sidebar-resizer:focus-visible {
-  outline-offset: -2px;
+.nh #sidebar-resizer:focus-visible::before {
+  width: 2px;
+  background: var(--tb-focus);
 }
 .nh .resizing-sidebar,
 .nh .resizing-sidebar * {
@@ -357,6 +379,10 @@
   user-select: none !important;
 }
 .nh .sidebar {
+  /* 案内画面の背景の群れを、一覧の文字に重ねない */
+  position: relative;
+  z-index: 1;
+  background: var(--tb-bg);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -365,13 +391,11 @@
 .nh .create-actions {
   display: flex;
   gap: 6px;
-  padding: 16px 10px 12px 15px;
+  padding: 14px 7px 10px 16px;
 }
 .nh #new-note {
   flex: 1;
   padding-inline: 5px;
-  color: var(--tb-accent-ink);
-  font-weight: 600;
 }
 .nh #new-folder {
   position: relative;
@@ -383,13 +407,13 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: var(--tb-surface);
+  background: var(--tb-bg);
   stroke-width: 2.5;
 }
 .nh #tree {
   flex: 1;
   overflow: auto;
-  padding: 0 8px 20px 13px;
+  padding: 0 7px 20px 16px;
 }
 .nh .tree-list {
   margin: 0;
@@ -398,14 +422,17 @@
 }
 .nh .tree-row {
   justify-content: flex-start;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
   width: 100%;
-  min-height: 29px;
-  padding: 3px 30px 3px calc(7px + var(--depth, 0) * 16px);
-  border-radius: var(--tb-radius-small);
-  font-size: calc(12px * var(--ui-scale, 1));
+  min-height: 32px;
+  padding: 3px 32px 3px calc(8px + var(--depth, 0) * 16px);
   text-align: left;
+}
+.nh .tree-row,
+.nh .tree-hint,
+.nh .tree-retry {
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh .tree-row .tb-icon {
   width: 16px;
@@ -416,22 +443,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nh .tree-row[data-directory] {
+.nh .tree-row:is([data-directory], [aria-current='page']) {
   font-weight: 600;
-}
-.nh .tree-row[data-directory] .tb-icon:not(.chevron) {
-  fill: var(--tb-gold-tint);
-  color: var(--tb-gold);
 }
 .nh .tree-row.root-row {
   min-height: 36px;
   font-size: calc(14px * var(--ui-scale, 1));
-  font-weight: 650;
 }
 .nh .tree-row[aria-current='page'] {
-  background: var(--tb-accent-tint);
-  color: var(--tb-accent-ink);
-  font-weight: 600;
+  background: var(--tb-tint);
 }
 .nh .tree-row[aria-current='page'] .tb-icon {
   color: inherit;
@@ -451,17 +471,15 @@
 }
 .nh .tree-hint {
   margin: 2px 0 6px;
-  padding-left: calc(27px + var(--depth, 0) * 16px);
+  padding-left: calc(28px + var(--depth, 0) * 16px);
   color: var(--tb-muted);
-  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.7;
 }
 .nh .tree-retry {
   min-height: 25px;
   padding: 1px 4px;
-  color: var(--tb-link);
-  font-size: calc(12px * var(--ui-scale, 1));
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .nh .tree-item-row {
   position: relative;
@@ -471,13 +489,15 @@
 .nh .tree-entry-menu {
   position: absolute;
   right: 3px;
-  width: 27px;
-  min-height: 24px;
+  width: 28px;
+  min-height: 26px;
   padding: 0;
   color: var(--tb-muted);
   font-size: calc(18px * var(--ui-scale, 1));
   opacity: 0;
-  transition: opacity var(--tb-transition);
+}
+.nh .tree-entry-menu:hover {
+  color: var(--tb-ink);
 }
 .nh .tree-item-row:hover .tree-entry-menu,
 .nh .tree-item-row:focus-within .tree-entry-menu,
@@ -485,7 +505,18 @@
   opacity: 1;
 }
 @media (pointer: coarse) {
+  .nh .format-more summary {
+    min-height: 44px;
+  }
+  .nh .tree-row,
+  .nh .tree-row.root-row {
+    min-height: 44px;
+    padding-right: 46px;
+  }
   .nh .tree-entry-menu {
+    right: 0;
+    width: 44px;
+    min-height: 44px;
     opacity: 1;
   }
 }
@@ -497,103 +528,47 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--tb-surface);
 }
-.nh .notice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 14px 24px 0;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--tb-danger) 35%, var(--tb-surface));
-  border-radius: var(--tb-radius);
+/* 本文の上に出す知らせと注意。端から端までの帯にする。 */
+.nh .notice,
+.nh .format-warning {
+  padding: 9px 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tb-danger) 30%, var(--tb-line));
   background: var(--tb-danger-tint);
   font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.7;
 }
+.nh .format-warning {
+  border-color: var(--tb-warning-line);
+  background: var(--tb-warning-tint);
+  color: var(--tb-warning);
+}
+.nh .notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .nh .notice p {
   flex: 1;
 }
-.nh .notice button {
-  min-height: 30px;
-  padding: 4px 9px;
-  font-size: calc(12px * var(--ui-scale, 1));
+.nh .notice .tb-button {
+  --tb-control-height: 30px;
+  padding: 4px 10px;
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh .text-button {
-  min-height: 30px;
-  padding: 4px 6px;
   color: var(--tb-muted);
 }
-.nh .format-warning {
-  margin: 14px 24px 0;
-  padding: 10px 14px;
-  border-radius: var(--tb-radius);
-  background: var(--tb-warning-tint);
-  font-size: calc(13px * var(--ui-scale, 1));
-  line-height: 1.7;
-}
-/* フォルダ選択前は画面全体で受け付け、開いた後は本文の場所で新規作成へ案内する。 */
+
+/* ── ノートを開いていないとき。フォルダを選ぶ前は画面全体で受け付ける ── */
 .nh .welcome {
   flex: 1;
-  display: flex;
   overflow: auto;
-  padding: 30px 6cqi 7dvh;
 }
-.nh .workspace:not(.has-folder) .welcome {
-  background:
-    radial-gradient(var(--tb-line) 0.8px, transparent 1px) center / 20px 20px,
-    var(--tb-subtle);
+.nh :is(.tb-empty-text, .tb-empty-note) {
+  font-size: calc(14px * var(--ui-scale, 1));
 }
-.nh .welcome-inner {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: 32px;
-  width: min(100%, 980px);
-  margin: auto;
-}
-.nh .nh-notebook {
-  flex: none;
-  width: 47%;
-  filter: drop-shadow(0 16px 14px var(--tb-shadow));
-}
-.nh .welcome-copy {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.nh .welcome h2 {
-  font: 750 clamp(30px, 3.8cqi, 48px)/1.4 var(--tb-font-display);
-  letter-spacing: -0.025em;
-  text-wrap: balance;
-}
-.nh .welcome h2 span {
-  background: linear-gradient(
-    transparent 76%,
-    light-dark(#ffdc79, #8c5712) 76% 94%,
-    transparent 94%
-  );
-}
-.nh .welcome p {
-  margin-top: 20px;
-  color: var(--tb-muted);
-  font-size: calc(15px * var(--ui-scale, 1));
-  line-height: 1.95;
-}
-.nh .welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 30px;
-}
-.nh .welcome-actions button {
-  min-height: 46px;
-  padding: 10px 22px;
-  gap: 10px;
-  font-size: calc(15px * var(--ui-scale, 1));
-}
-.nh .welcome .welcome-drop {
-  margin-top: 12px;
+.nh .tb-empty-note {
   font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh .workspace:not(.sidebar-collapsed) #browse-notes,
@@ -601,48 +576,6 @@
 .nh .has-folder .welcome-drop,
 .nh .welcome:has(#welcome-open:disabled) .welcome-drop {
   display: none;
-}
-.nh .has-folder .welcome-inner {
-  flex-direction: column;
-  max-width: 480px;
-  text-align: center;
-  gap: 16px;
-}
-.nh .has-folder .welcome-actions {
-  justify-content: center;
-  margin-top: 22px;
-}
-.nh .has-folder .nh-notebook {
-  width: 148px;
-}
-.nh .has-folder .welcome h2 {
-  font-size: 24px;
-}
-.nh .has-folder .welcome p {
-  margin-top: 10px;
-  font-size: calc(14px * var(--ui-scale, 1));
-  text-wrap: balance;
-}
-@container note (max-width: 790px) {
-  .nh .welcome-inner {
-    flex-direction: column;
-    text-align: center;
-    gap: 18px;
-  }
-  .nh .welcome-actions {
-    justify-content: center;
-    margin-top: 22px;
-  }
-  .nh .nh-notebook {
-    width: min(65%, 260px, 32dvh);
-  }
-  .nh .welcome p {
-    font-size: calc(14px * var(--ui-scale, 1));
-    text-wrap: balance;
-  }
-  .nh .welcome .welcome-drop {
-    font-size: calc(12px * var(--ui-scale, 1));
-  }
 }
 
 /* ── 本文（直接編集・プレビュー・Markdown ソース） ── */
@@ -653,7 +586,6 @@
 .nh .markdown,
 .nh #editor {
   padding: clamp(28px, 4cqi, 52px) max(5cqi, (100% - 48em) / 2) 20dvh;
-  caret-color: var(--tb-accent);
 }
 .nh .markdown :is(h1, h2) {
   border: 0;
@@ -672,9 +604,6 @@
 .nh .markdown h2:not(:first-child) {
   margin-top: 1.6em;
 }
-.nh .markdown blockquote {
-  border-radius: 0 var(--tb-radius-small) var(--tb-radius-small) 0;
-}
 .nh .markdown li::marker {
   color: var(--tb-muted);
 }
@@ -683,9 +612,7 @@
   border-radius: 4px;
 }
 .nh .markdown .task-item input:checked {
-  border-color: var(--tb-accent);
-  background: var(--tb-accent);
-  color: var(--tb-on-accent);
+  border-color: var(--tb-ink);
 }
 .nh #rich-editor {
   flex: 1;
@@ -811,14 +738,14 @@
   display: block;
   margin-bottom: 8px;
   color: var(--tb-muted);
-  font: 11px var(--tb-font);
+  font: 500 12px var(--tb-font);
 }
 .nh #editor {
   flex: 1;
   width: 100%;
   min-height: 0;
   border: 0;
-  outline-offset: -4px;
+  outline: none;
   background: var(--tb-surface);
   color: var(--tb-ink);
   font-family: var(--tb-font-mono);
@@ -826,6 +753,10 @@
   line-height: 1.9;
   resize: none;
   tab-size: 2;
+}
+.nh #editor:focus-visible {
+  outline: 1px solid var(--tb-focus);
+  outline-offset: -1px;
 }
 .nh #editor:read-only {
   background: var(--tb-subtle);
@@ -838,41 +769,39 @@
 }
 
 /* ── ダイアログ ── */
-.nh dialog h2 {
-  margin: 0 0 14px;
-  font: 500 calc(20px * var(--ui-scale, 1)) / 1.5 var(--tb-font-display);
-  letter-spacing: 0.03em;
+.nh .tb-dialog-title {
+  font-family: inherit;
 }
 .nh dialog p {
   font-size: calc(14px * var(--ui-scale, 1));
   line-height: 1.8;
 }
-.nh dialog .tb-dialog-actions.tb-stack button {
-  min-height: 42px;
+.nh .tb-stack .tb-button {
+  min-height: 40px;
 }
 .nh #confirm-text {
   color: var(--tb-muted);
   overflow-wrap: anywhere;
 }
 .nh #entry-menu {
-  width: min(340px, calc(100% - 28px));
+  width: min(320px, calc(100% - 28px));
 }
-.nh #entry-menu h2 {
-  font-size: calc(16px * var(--ui-scale, 1));
-  overflow-wrap: anywhere;
+.nh #entry-menu-title {
+  font-size: calc(15px * var(--ui-scale, 1));
 }
-.nh .entry-menu-actions {
-  display: grid;
-  gap: 4px;
+.nh #entry-menu .tb-menu-item {
+  /* 文字の左端を見出しにそろえる。 */
+  width: calc(100% + 20px);
+  margin-inline: -10px;
 }
-.nh .entry-menu-actions button {
-  justify-content: flex-start;
+.nh #entry-menu .tb-dialog-actions {
+  margin-top: 16px;
 }
 .nh #entry-name-label,
 .nh #settings-dialog > label {
   display: block;
   margin-top: 18px;
-  font-size: calc(13px * var(--ui-scale, 1));
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .nh #entry-name,
 .nh #ui-font {
@@ -881,34 +810,31 @@
   margin-top: 6px;
 }
 .nh #entry-error {
+  margin-top: 6px;
   color: var(--tb-danger);
+  font-size: calc(13px * var(--ui-scale, 1));
 }
 .nh #ui-font-hint {
+  margin-top: 6px;
   color: var(--tb-muted);
   font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.7;
 }
-.nh .font-size-label {
+.nh .font-size-label select {
+  width: 96px;
+}
+.nh #settings-dialog > .font-size-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 14px;
-  font-size: calc(13px * var(--ui-scale, 1));
-}
-.nh #font-size,
-.nh #ui-font-size {
-  padding: 5px 8px;
+  margin-top: 12px;
 }
 
 /* ── 幅による調整 ── */
 @media (min-width: 1500px) {
   .nh .workspace {
     --sidebar-default-width: 320px;
-  }
-  .nh .tree-row:not(.root-row) {
-    min-height: 30px;
-    font-size: calc(13px * var(--ui-scale, 1));
   }
 }
 @media (max-width: 1050px) {
@@ -919,25 +845,21 @@
 @media (max-width: 680px) {
   .nh .workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 180px minmax(0, 1fr);
+    grid-template-rows: 214px minmax(0, 1fr);
   }
   .nh .sidebar {
     border-bottom: 1px solid var(--tb-line);
   }
   .nh .create-actions {
-    padding: 8px 12px 4px;
+    padding: 8px 10px 4px;
   }
-  .nh .tree-row {
-    min-height: 34px;
-  }
-  .nh .has-folder .nh-notebook {
-    width: 100px;
+  .nh #tree {
+    padding-inline: 10px;
   }
 }
 @container note (max-width: 500px) {
   .nh .notice {
     flex-wrap: wrap;
-    margin: 10px 16px 0;
   }
   .nh .notice p {
     flex-basis: 100%;
@@ -949,31 +871,22 @@
   width: min(440px, calc(100% - 28px));
   font-family: var(--ui-font-family, var(--tb-font));
 }
-.link-dialog h2 {
-  margin: 0 0 6px;
-  font: 500 calc(20px * var(--ui-scale, 1)) / 1.5 var(--tb-font-display);
-}
 .link-dialog label {
   display: block;
-  margin-top: 15px;
-  color: var(--tb-muted);
-  font-size: calc(12.5px * var(--ui-scale, 1));
+  margin-top: 16px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .link-dialog input {
   display: block;
   width: 100%;
-  margin-top: 4px;
-  font-size: calc(14px * var(--ui-scale, 1));
+  margin-top: 6px;
 }
 .link-dialog [role='alert'] {
   color: var(--tb-danger);
   font-size: calc(13px * var(--ui-scale, 1));
 }
 .link-dialog .tb-button {
-  font-size: calc(13px * var(--ui-scale, 1));
-}
-.link-dialog .tb-dialog-actions {
-  margin-top: 22px;
+  font-size: calc(14px * var(--ui-scale, 1));
 }
 .asset-drop-cursor {
   position: fixed;

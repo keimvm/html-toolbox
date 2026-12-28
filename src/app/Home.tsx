@@ -1,400 +1,111 @@
-// ホーム。ツールのタイル（並べ替え・表示の切り替えができる）と版番号。
-// 選択・ドロップ・貼り付けで受け取ったものを対応するツールで開く。
-import { useSignal } from '@preact/signals';
-import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import { canUseFolders, errorName, hasFiles, pickFiles } from '../lib/files';
-import { isEditable, modKey } from '../lib/platform';
-import { Button, IconButton, toast } from '../ui/components';
+// ホーム。入口のホームと同じ組み立て：背景の群れ、中央の大きな文字、1px の枠のカード、右上の設定。
+import { modKey } from '../lib/platform';
+import { StatusText } from '../ui/components';
+import { Flock } from '../ui/flock/Flock';
 import { Icon } from '../ui/icons';
-import { useDropZone } from '../ui/drop';
-import { usePageInput } from '../ui/input';
 import { aboutOpen } from './About';
-import { createCards } from './cards';
-import { allTools } from './registry';
-import { deliver, mayAccept } from './deliver';
-import { ThemeToggle, VERSION, versionLabel } from './frame';
+import { toolColor } from './colors';
+import { VERSION, versionLabel } from './frame';
+import { Settings, SETTINGS_ID } from './Settings';
 import toolboxIcon from './toolbox-icon.png';
-import type { DragHint, Incoming } from './tool';
-import { instances, openTool, routeRendered } from './workspace';
-
-let shared: ReturnType<typeof createCards> | undefined;
-/** ホームのタイルの並び。ツールを登録した後（最初の表示のとき）に作る。 */
-const useCards = () => (shared ??= createCards(allTools().map((tool) => tool.id)));
-
-function dragHint(event: DragEvent): DragHint {
-  const items = Array.from(event.dataTransfer?.items ?? []).filter((item) => item.kind === 'file');
-  return { types: items.map((item) => item.type), count: items.length };
-}
-
-// 波とその上を走る光に同じ曲線を使う。作業状況が変わっても描き直さない。
-const risingWave = (i: number) =>
-  `M0 ${140 + i} C${280 + i} ${-140 + i * 7} ${355 + i * 3} ${410 - i * 5} 860 ${-158 + i * 3}`;
-const fallingWave = (i: number) =>
-  `M0 ${147 + i * 4} C${281 + i * 3} ${452 - i * 6} ${449 + i * 4} ${-324 + i * 8} 860 ${245 - i * 2}`;
-
-const waves = (
-  <svg class="home-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="home-wave">
-        <stop stop-color="#788bff" stop-opacity="0" />
-        <stop offset=".34" stop-color="#859bff" />
-        <stop offset=".62" stop-color="#8bf4ff" />
-        <stop offset=".85" stop-color="#bba1ff" />
-        <stop offset="1" stop-color="#788fff" />
-      </linearGradient>
-    </defs>
-    <g fill="none" stroke="url(#home-wave)">
-      {Array.from({ length: 76 }, (_, i) => (
-        <path key={i} opacity={0.14 + 0.65 * Math.cos(i / 25) ** 4} d={risingWave(i)} />
-      ))}
-      {Array.from({ length: 46 }, (_, i) => (
-        <path key={i} opacity={0.11 + 0.5 * Math.cos(i / 15) ** 4} d={fallingWave(i)} />
-      ))}
-    </g>
-    <g class="home-wave-lights" fill="none">
-      <path d={risingWave(0)} pathLength="100" />
-      <path d={fallingWave(0)} pathLength="100" />
-      <path d={risingWave(49)} pathLength="100" />
-    </g>
-  </svg>
-);
+import { useHome } from './useHome';
 
 export function Home({ active }: { active: boolean }) {
-  const cards = useCards();
-  const tools = allTools();
-  const editing = useSignal(false);
-  const hint = useSignal<DragHint | null>(null);
-  const over = useSignal<string | null>(null);
-  const dragged = useRef<string | null>(null);
-  useEffect(() => {
-    if (active) routeRendered();
-  }, [active]);
-
-  const zone = useDropZone<HTMLDivElement>({
-    enabled: () => active && !editing.value,
-    label: () => null,
-    onDrop: (dropped, event) => {
-      hint.value = null;
-      over.value = null;
-      const target = (event.target as Element | null)?.closest<HTMLElement>('[data-tool]')?.dataset
-        .tool;
-      let input: Incoming | null = null;
-      if (dropped.folder) input = { kind: 'folder', folder: dropped.folder };
-      else if (dropped.files.length) input = { kind: 'files', files: dropped.files };
-      if (input) deliver(input, { only: target });
-      // フォルダのハンドルを得られない（ブラウザーが対応していない、2つ以上置いた）とき。
-      else if (dropped.hasFolder)
-        toast(
-          canUseFolders()
-            ? 'フォルダは1つずつ置いてください。'
-            : 'このブラウザーではフォルダを開けません。Chrome・Edge で開いてください。',
-          { tone: 'error' },
-        );
-      else toast('PDF・画像・テキストのファイルか、フォルダを置いてください。', { tone: 'error' });
-    },
-  });
-
-  // ドラッグ中の種類を覚え、受け取れるツールのタイルを光らせる。
-  useEffect(() => {
-    const clear = () => {
-      hint.value = null;
-      over.value = null;
-    };
-    const leave = (event: DragEvent) => {
-      if (!event.relatedTarget) clear();
-    };
-    addEventListener('dragleave', leave);
-    addEventListener('drop', clear);
-    addEventListener('dragend', clear);
-    return () => {
-      removeEventListener('dragleave', leave);
-      removeEventListener('drop', clear);
-      removeEventListener('dragend', clear);
-    };
-  }, []);
-
-  // 貼り付けた文章・画像を、受け取れるツールへ渡す。
-  usePageInput(active, 'paste', (event) => {
-    if (editing.value || isEditable(event.target)) return;
-    const files = Array.from(event.clipboardData?.files ?? []);
-    const text = event.clipboardData?.getData('text/plain') ?? '';
-    if (files.length) deliver({ kind: 'files', files });
-    else if (text.trim()) deliver({ kind: 'text', text });
-    else return;
-    event.preventDefault();
-  });
-
-  async function selectFiles() {
-    const files = await pickFiles();
-    if (files.length) deliver({ kind: 'files', files });
-  }
-
-  async function selectFolder() {
-    let folder: FileSystemDirectoryHandle;
-    try {
-      folder = await window.showDirectoryPicker!({ id: 'home' });
-    } catch (error) {
-      if (errorName(error) !== 'AbortError')
-        toast('フォルダを開けませんでした。', { tone: 'error' });
-      return;
-    }
-    deliver({ kind: 'folder', folder });
-  }
-
-  const arranged = cards.arranged.value;
-  const visible = arranged.order.filter((id) => editing.value || !arranged.hidden.has(id));
-
-  function move(id: string, step: -1 | 1) {
-    const order = [...arranged.order];
-    const from = order.indexOf(id);
-    const to = from + step;
-    if (to < 0 || to >= order.length) return;
-    [order[from], order[to]] = [order[to]!, order[from]!];
-    cards.save(order, arranged.hidden);
-  }
-
+  const home = useHome(active);
   return (
-    <div class="home" ref={zone} data-dragging={hint.value ? '' : undefined}>
+    <div class="home" ref={home.zone}>
+      <Flock active={active} colors={home.items.map((item) => toolColor(item.tool))} />
+      <header class="home-header">
+        {/* アイコンはスマホだけに出す。本人用サイトの行き先メニューのボタンになる。 */}
+        <h1 class="home-title">
+          <img src={toolboxIcon} alt="" data-flock-avoid="corner" />
+          <span data-flock-avoid="logo">toolbox</span>
+        </h1>
+        <div class="home-corner" data-flock-avoid="corner">
+          <Settings active={active} open={home.settingsOpen} />
+        </div>
+      </header>
       <main class="home-main">
-        <header class="home-header">
-          <h1 class="home-title">
-            <img src={toolboxIcon} alt="" />
-            toolbox
-          </h1>
-          <p class="home-version">
-            {VERSION !== 'dev' && 'v'}
-            {versionLabel}
+        <div class="home-hint" data-flock-avoid="block">
+          <p>
+            <span>ファイルやフォルダを置くか、</span>
+            <span>
+              <kbd>{modKey}</kbd> + <kbd>V</kbd> で貼り付け
+            </span>
           </p>
-          <div class="home-meta">
-            <ThemeToggle />
-            <IconButton
-              icon="info"
-              label="このアプリについて"
-              onClick={() => (aboutOpen.value = true)}
-            />
+          <div class="home-picks">
+            <button type="button" onClick={home.selectFiles}>
+              ファイルを選ぶ
+            </button>
+            {home.canUseFolders && (
+              <button type="button" onClick={home.selectFolder}>
+                フォルダを選ぶ
+              </button>
+            )}
           </div>
-        </header>
-
-        <div
-          class="home-hint"
-          onPointerEnter={(event) => {
-            if (event.pointerType !== 'mouse') return;
-            const lights = event.currentTarget.querySelector('.home-wave-lights')!;
-            for (const animation of lights.getAnimations({ subtree: true })) {
-              animation.currentTime = 0;
-            }
-          }}
-        >
-          {waves}
-          <Icon name={editing.value ? 'grip' : 'download'} />
-          {editing.value ? (
-            <div>
-              <strong>ツールを並べ替える</strong>
-              ドラッグか「前へ」「後へ」で移動し、「表示」を外すと一覧から隠せます。
-            </div>
-          ) : (
-            <>
-              <div class="home-hint-text">
-                <strong>ファイルやフォルダをドロップ</strong>
-                <kbd>{modKey}</kbd> + <kbd>V</kbd> でテキストや画像を貼り付け
-              </div>
-              <div class="home-inputs">
-                <Button icon="file" onClick={selectFiles}>
-                  ファイルを選ぶ
-                </Button>
-                {canUseFolders() && (
-                  <Button icon="folder" onClick={selectFolder}>
-                    フォルダを選ぶ
-                  </Button>
-                )}
-              </div>
-            </>
-          )}
         </div>
-
-        <div class="home-toolbar">
-          <h2>ツール一覧</h2>
-          {editing.value && (
-            <Button variant="quiet" disabled={!cards.customized} onClick={() => cards.reset()}>
-              元の並びに戻す
-            </Button>
-          )}
-          <Button
-            variant={editing.value ? 'primary' : 'secondary'}
-            icon={editing.value ? 'check' : 'sliders'}
-            onClick={() => (editing.value = !editing.value)}
-          >
-            {editing.value ? '完了' : '並べ替え・表示'}
-          </Button>
-        </div>
-
-        <ul class="home-cards" data-editing={editing.value ? '' : undefined}>
-          {visible.map((id, index) => {
-            const tool = tools.find((item) => item.id === id)!;
-            const status = active ? instances.value.get(id)?.status.value : undefined;
-            const hidden = arranged.hidden.has(id);
-            const accepts = hint.value ? mayAccept(tool, hint.value) : null;
-            const itemProps: JSX.HTMLAttributes<HTMLLIElement> = editing.value
-              ? {
-                  draggable: true,
-                  onDragStart: (event) => {
-                    dragged.current = id;
-                    event.dataTransfer!.effectAllowed = 'move';
-                    event.dataTransfer!.setData('text/plain', id);
-                  },
-                  onDragOver: (event) => {
-                    if (!dragged.current || dragged.current === id) return;
-                    event.preventDefault();
-                    const order = [...arranged.order];
-                    const from = order.indexOf(dragged.current);
-                    const to = order.indexOf(id);
-                    order.splice(to, 0, ...order.splice(from, 1));
-                    cards.save(order, arranged.hidden);
-                  },
-                  onDrop: (event) => {
-                    if (dragged.current) event.preventDefault();
-                  },
-                  onDragEnd: () => {
-                    dragged.current = null;
-                  },
-                }
-              : {};
+        {!home.items.length && (
+          <p class="home-none" data-flock-avoid="block">
+            表示するツールがありません。
+            <button type="button" popovertarget={SETTINGS_ID}>
+              設定で選ぶ
+            </button>
+          </p>
+        )}
+        <ul class="home-cards" data-flock-avoid="block">
+          {home.items.map(({ id, tool, status, accepts, cell, link, iconStyle }) => {
+            const working = status?.summary || status?.unsaved;
             return (
-              <li
-                key={id}
-                data-tool={id}
-                data-hidden={hidden ? '' : undefined}
-                data-accept={accepts === null ? undefined : accepts ? 'yes' : 'no'}
-                data-over={over.value === id ? '' : undefined}
-                onDragEnter={() => {
-                  if (hint.value) over.value = id;
-                }}
-                {...itemProps}
-              >
-                <a
-                  class="home-card"
-                  href={`#/${id}`}
-                  inert={editing.value}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    openTool(id);
-                  }}
-                >
-                  <img
-                    class="home-card-icon"
-                    src={tool.icon}
-                    alt=""
-                    style={
-                      {
-                        viewTransitionName: active ? `tool-${id}` : undefined,
-                      } as JSX.CSSProperties
-                    }
-                  />
+              <li key={id} {...cell}>
+                <a class="home-card" {...link}>
+                  <img src={tool.icon} alt="" style={iconStyle} />
                   <span class="home-card-name">{tool.name}</span>
-                  <Icon name={editing.value ? 'grip' : 'arrow-mark'} class="home-card-arrow" />
-                  <span class="home-card-description">{tool.description}</span>
-                  {(status?.summary || status?.unsaved) && (
-                    <span class="home-card-status">
-                      {status.unsaved && (
-                        <span class="tb-badge" data-tone="accent">
-                          <span class="tb-dot" />
-                          作業中
-                        </span>
-                      )}
-                      {status.summary && <span class="home-summary">{status.summary}</span>}
+                  {/* 説明は、隠れている間も場所を取っておく。カードの高さが変わらない。 */}
+                  <span class="home-card-line">
+                    <span
+                      class="home-card-description"
+                      data-off={working || accepts ? '' : undefined}
+                    >
+                      {tool.description}
                     </span>
-                  )}
-                  {accepts && <span class="home-card-drop">ここに置いて開く</span>}
+                    {accepts ? (
+                      <span class="home-card-drop">ここに置いて開く</span>
+                    ) : (
+                      working && (
+                        <span class="home-card-status">
+                          {status?.unsaved && (
+                            <span class="tb-dot" title="保存していない作業があります" />
+                          )}
+                          <span>
+                            <StatusText text={status?.summary ?? '作業中'} />
+                          </span>
+                        </span>
+                      )
+                    )}
+                  </span>
+                  <Icon name="ku" class="home-card-ku" />
                 </a>
-                {editing.value && (
-                  <div class="home-card-controls">
-                    <label class="home-card-show">
-                      <input
-                        type="checkbox"
-                        checked={!hidden}
-                        aria-label={`${tool.name}を表示`}
-                        onChange={(event) => {
-                          const next = new Set(arranged.hidden);
-                          if ((event.target as HTMLInputElement).checked) next.delete(id);
-                          else next.add(id);
-                          cards.save(arranged.order, next);
-                        }}
-                      />
-                      表示
-                    </label>
-                    <Button
-                      size="small"
-                      disabled={index === 0}
-                      aria-label={`${tool.name}を前へ移動`}
-                      onClick={() => move(id, -1)}
-                    >
-                      前へ
-                    </Button>
-                    <Button
-                      size="small"
-                      disabled={index === visible.length - 1}
-                      aria-label={`${tool.name}を後へ移動`}
-                      onClick={() => move(id, 1)}
-                    >
-                      後へ
-                    </Button>
-                  </div>
-                )}
               </li>
             );
           })}
         </ul>
-        {!editing.value && visible.length === 0 && (
-          <p class="home-empty">
-            表示するツールがありません。「並べ替え・表示」から選んでください。
-          </p>
-        )}
-        <p class="home-privacy">
-          <Icon name="shield" />
+      </main>
+      <footer class="home-footer">
+        <p class="home-privacy" data-flock-avoid="corner">
           すべての処理はこの PC 内で完結します
         </p>
-      </main>
-      {/* ドラッグ中の種類を読む。受け付けるかの判断と印は ui/drop.ts が行う。 */}
-      <DragWatcher active={active && !editing.value} onHint={(value) => (hint.value = value)} />
+        <button
+          type="button"
+          class="home-version"
+          data-flock-avoid="corner"
+          aria-label="このアプリについて"
+          title="このアプリについて"
+          onClick={() => (aboutOpen.value = true)}
+        >
+          {VERSION !== 'dev' && 'v'}
+          {versionLabel}
+        </button>
+      </footer>
     </div>
   );
-}
-
-function DragWatcher({
-  active,
-  onHint,
-}: {
-  active: boolean;
-  onHint: (hint: DragHint | null) => void;
-}) {
-  const last = useRef('');
-  useEffect(() => {
-    if (!active) return;
-    const over = (event: DragEvent) => {
-      if (!hasFiles(event.dataTransfer)) return;
-      const hint = dragHint(event);
-      const key = `${hint.count}:${hint.types.join(',')}`;
-      if (key === last.current) return;
-      last.current = key;
-      onHint(hint);
-    };
-    const reset = () => {
-      last.current = '';
-    };
-    const leave = (event: DragEvent) => {
-      if (!event.relatedTarget) reset();
-    };
-    addEventListener('dragover', over);
-    addEventListener('drop', reset);
-    addEventListener('dragend', reset);
-    addEventListener('dragleave', leave);
-    return () => {
-      removeEventListener('dragover', over);
-      removeEventListener('drop', reset);
-      removeEventListener('dragend', reset);
-      removeEventListener('dragleave', leave);
-    };
-  }, [active]);
-  return null;
 }

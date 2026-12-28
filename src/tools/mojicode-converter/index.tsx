@@ -7,7 +7,6 @@ import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyImage, copyText } from '../../lib/clipboard';
 import { Button, IconButton, toast } from '../../ui/components';
-import { Icon } from '../../ui/icons';
 import { codePoints, formatField, parseField, type CodeField } from './codec';
 import { canListFonts, fontFamilyValue, listFontFamilies } from './fonts';
 import { previewPng } from './preview-image';
@@ -89,10 +88,7 @@ function Preview({
   return (
     <section class="mc-view" aria-labelledby="mc-view-title">
       <div class="mc-head">
-        <h2 id="mc-view-title">
-          <Icon name="scan-text" />
-          字形プレビュー
-        </h2>
+        <h2 id="mc-view-title">字形プレビュー</h2>
         <Button icon="image" variant="primary" disabled={!text || stale} onClick={copyPreview}>
           画像をコピー
         </Button>
@@ -112,18 +108,15 @@ function Preview({
           <div class="mc-empty">コードを修正すると、ここに文字が表示されます。</div>
         ) : (
           <div class="mc-empty">
-            <div class="mc-specimen" aria-hidden="true">
-              あ
-            </div>
-            <p>どの欄を編集しても、ほかの欄に反映されます</p>
-            <div class="mc-examples">
-              入力例
+            <p id="mc-examples-title">入力例</p>
+            <div class="mc-examples" role="group" aria-labelledby="mc-examples-title">
               {['あ', '高髙', '吉𠮷'].map((example) => (
                 <Button key={example} onClick={() => onExample(example)}>
                   {example}
                 </Button>
               ))}
             </div>
+            <p>どの欄を編集しても、ほかの欄に反映されます</p>
           </div>
         )}
       </div>
@@ -237,11 +230,8 @@ function create() {
         <div class="mc">
           <section class="mc-codes" aria-labelledby="mc-codes-title">
             <div class="mc-head">
-              <h2 id="mc-codes-title">
-                <Icon name="code" />
-                文字と文字コード
-              </h2>
-              <span class="tb-badge">入力・編集</span>
+              <h2 id="mc-codes-title">文字と文字コード</h2>
+              <span class="mc-note">入力・編集</span>
             </div>
             <div class="mc-fields">
               <div class="mc-field">
@@ -327,6 +317,7 @@ export const mojicodeConverter: ToolDefinition = {
   name: '文字コード変換',
   description: 'Unicode・UTF-8・Shift_JIS を相互変換',
   icon,
+  colors: ['#2f6be0', '#7fa9ff'],
   intents: [
     {
       id: 'inspect',
