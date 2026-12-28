@@ -1,5 +1,6 @@
 // ホーム。入口のホームと同じ組み立て：背景の群れ、中央の大きな文字、1px の枠のカード、右上の設定。
 import { modKey } from '../lib/platform';
+import { sitePromptStore } from '../lib/site-prompts';
 import { StatusText } from '../ui/components';
 import { Flock } from '../ui/flock/Flock';
 import { Icon } from '../ui/icons';
@@ -91,9 +92,11 @@ export function Home({ active }: { active: boolean }) {
         </ul>
       </main>
       <footer class="home-footer">
-        <p class="home-privacy" data-flock-avoid="corner">
-          すべての処理はこの PC 内で完結します
-        </p>
+        {!sitePromptStore() && (
+          <p class="home-privacy" data-flock-avoid="corner">
+            すべての処理はこの PC 内で完結します
+          </p>
+        )}
         <button
           type="button"
           class="home-version"

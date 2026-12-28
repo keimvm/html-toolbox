@@ -1,7 +1,8 @@
-// 「このアプリについて」。版、データの扱い（外部と通信しないこと）、ライブラリと書体のライセンス。
+// 「このアプリについて」。版、データの保存先、ライブラリと書体のライセンス。
 import { signal } from '@preact/signals';
 import { licenses } from 'virtual:toolbox/licenses';
 import { decodePayload } from '../lib/payload';
+import { sitePromptStore } from '../lib/site-prompts';
 import { Button, Dialog } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { versionLabel } from './frame';
@@ -27,6 +28,7 @@ function loadLicenses() {
 }
 
 export function About() {
+  const site = sitePromptStore();
   return (
     <Dialog
       open={aboutOpen.value}
@@ -44,23 +46,26 @@ export function About() {
           <p class="about-version">
             版 <strong>{versionLabel}</strong>
           </p>
-          <section class="about-promise">
-            <Icon name="shield" />
-            <div>
-              <h3>すべて、この PC の中で完結します</h3>
-              <p>
-                ファイルも入力内容も外部へ送りません。CSP
-                で通信そのものを遮断しており、インストールもネット接続も不要です。
-              </p>
-            </div>
-          </section>
+          {window.location.protocol === 'file:' && (
+            <section class="about-promise">
+              <Icon name="shield" />
+              <div>
+                <h3>すべて、この PC の中で完結します</h3>
+                <p>
+                  ファイルも入力内容も外部へ送りません。CSP
+                  で通信そのものを遮断しており、インストールもネット接続も不要です。
+                </p>
+              </div>
+            </section>
+          )}
           <section class="about-promise">
             <Icon name="folder" />
             <div>
               <h3>元のファイルを上書きしません</h3>
               <p>
-                画像や PDF
-                は別ファイルとしてダウンロード保存します。ローカルノートとプロンプト集のみ、選んだフォルダのファイルへ保存確定時に書き込みます。
+                画像や PDF は別ファイルとしてダウンロード保存します。ローカルノート
+                {!site && 'とプロンプト集'}
+                のみ、選んだフォルダのファイルへ保存確定時に書き込みます。
               </p>
             </div>
           </section>

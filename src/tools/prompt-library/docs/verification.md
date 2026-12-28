@@ -2,6 +2,12 @@
 
 要件は [software-requirements.md](software-requirements.md)、技術構成は [software-stack.md](software-stack.md) を参照してください。
 
+## 本人用サイトのサーバー保存（2026年12月29日）
+
+- Linux のヘッドレス Chrome で、配布 HTML をローカルの Worker に通して確認した。ログインは模擬し、保存にはローカルの SQLite 版 Durable Object を使った。本番のサーバーへは接続していない。
+- PC 幅とスマホ幅の別々のブラウザー環境で、フォルダ選択なしの追加、読み直し、編集競合、通信失敗と再試行、削除、旧形式の JSON の取り込み、非表示の反映を確認した。
+- 単独の配布 HTML はオフラインの `file://` でフォルダ選択が出ることを確認した。実フォルダへの書き込み、Windows・Mac、実機のスマホ、配置後のログインと保存は未確認。
+
 ## 自動テスト（2026-09-26）
 
 `node scripts/toolbox.mjs check prompt-library` が通ることを確認した（整形・lint・型検査・ビルド・Vitest 26件・配布用 HTML の収集）。

@@ -171,3 +171,41 @@ describe('保存先の記録', () => {
     }
   });
 });
+
+describe('本人用サイトの保存先', () => {
+  test('読み直した内容に変更を当て、その読み取りの更新番号を指定して保存する', async () => {
+    let text = serializeLibrary(library(['先']));
+    let revision = '1';
+    const store = {
+      read: async () => ({ text, revision }),
+      write: async (next: string, expected: string) => {
+        expect(expected).toBe('2');
+        text = next;
+      },
+    };
+    expect(await readLibrary(store)).toEqual(library(['先']));
+    text = serializeLibrary(library(['更新後']));
+    revision = '2';
+    const changed = await changeLibrary(store, ({ prompts }) => library([prompts[0]!.title, '後']));
+    expect(changed).toEqual(library(['更新後', '後']));
+    expect(text).toBe(serializeLibrary(changed));
+  });
+
+  test('空の応答・不正な形式・更新番号なしは上書きしない', async () => {
+    let writes = 0;
+    for (const response of [
+      { text: '', revision: '1' },
+      { text: '{}', revision: '1' },
+      { text: serializeLibrary(emptyLibrary()), revision: '' },
+    ]) {
+      const store = {
+        read: async () => response,
+        write: async () => {
+          writes++;
+        },
+      };
+      await expect(changeLibrary(store, emptyLibrary)).rejects.toThrow();
+    }
+    expect(writes).toBe(0);
+  });
+});

@@ -1,3 +1,4 @@
+import type { SitePromptStore } from '../../lib/site-prompts';
 import {
   emptyLibrary,
   LIBRARY_FILE,
@@ -12,7 +13,17 @@ export type FolderHandle = Pick<FileSystemDirectoryHandle, 'name'> & {
   getFileHandle(name: string, options?: FileSystemGetFileOptions): Promise<FileHandle>;
 };
 
-export async function readLibrary(file: FileHandle): Promise<Library> {
+export type LibraryStore = FileHandle | SitePromptStore;
+
+async function readSite(store: SitePromptStore) {
+  const { text, revision } = await store.read();
+  // 作成直後のローカルファイルと違い、空の応答は通信失敗として扱う。
+  if (!revision || !text.trim()) throw new Error('サーバーから保存内容を確認できませんでした。');
+  return { library: parseLibrary(text), revision };
+}
+
+export async function readLibrary(file: LibraryStore): Promise<Library> {
+  if ('read' in file) return (await readSite(file)).library;
   return parseLibrary(await (await file.getFile()).text());
 }
 
@@ -51,10 +62,16 @@ export const LIBRARY_LOCK = 'toolbox-prompt-library';
  * 読み直してから書き終えるまでは Web Locks でほかのタブの書き込みを待たせ、間に入った変更を上書きしない。
  */
 export async function changeLibrary(
-  file: FileHandle,
+  file: LibraryStore,
   change: (library: Library) => Library,
 ): Promise<Library> {
   const run = async () => {
+    if ('read' in file) {
+      const { library, revision } = await readSite(file);
+      const next = change(library);
+      await file.write(serializeLibrary(next), revision);
+      return next;
+    }
     const next = change(await readLibrary(file));
     await writeLibrary(file, next);
     return next;
