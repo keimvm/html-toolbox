@@ -1,6 +1,8 @@
-// toolbox の画面全体。ホームと、一度開いたツールの画面を並べ、今見ている画面だけを出す。
+// toolbox の画面全体。ツール一覧と、一度開いたツールの画面を並べ、今見ている画面だけを出す。
 import type { ComponentChildren } from 'preact';
 import { useEffect, useErrorBoundary, useLayoutEffect, useRef } from 'preact/hooks';
+import { isIOS } from '../lib/platform';
+import { siteNavigation } from '../lib/site-shell';
 import { AskHost, Button, Toasts } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { About } from './About';
@@ -13,7 +15,7 @@ import toolboxIcon from './toolbox-icon.png';
 import type { ToolDefinition } from './tool';
 import { goHome, guarded, instances, route, routeRendered, statuses } from './workspace';
 
-/** 1つのツールの不具合で、ほかのツールやホームを止めない。 */
+/** 1つのツールの不具合で、ほかのツールやツール一覧を止めない。 */
 function Boundary({ tool, children }: { tool: ToolDefinition; children: ComponentChildren }) {
   const [error, reset] = useErrorBoundary((caught) => console.error(caught));
   if (error)
@@ -32,7 +34,7 @@ function Boundary({ tool, children }: { tool: ToolDefinition; children: Componen
           <Button variant="primary" onClick={reset}>
             もう一度表示する
           </Button>
-          <Button onClick={goHome}>ホームへ戻る</Button>
+          <Button onClick={goHome}>ツール一覧へ戻る</Button>
         </div>
       </div>
     );
@@ -98,11 +100,31 @@ export function App() {
   }, [current.kind === 'tool' ? current.id : '']);
 
   useEffect(() => {
+    let confirmed: Event | undefined;
+    const reset = () => {
+      confirmed = undefined;
+    };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (guarded.value) event.preventDefault();
+      if (guarded.value && (!confirmed || confirmed.defaultPrevented)) event.preventDefault();
+      reset();
+    };
+    // iOS では beforeunload に頼れないため、サイトを移る直前に確かめる。
+    const beforeNavigate = (event: Event) => {
+      if (event.defaultPrevented || !guarded.value) return;
+      if (!window.confirm('サイトを移ると、作業中の内容が失われます。移動しますか？')) {
+        event.preventDefault();
+        return;
+      }
+      // 同じ操作で beforeunload も届くブラウザーでは二重に尋ねない。
+      confirmed = event;
+      setTimeout(reset, 0);
     };
     addEventListener('beforeunload', beforeUnload);
-    return () => removeEventListener('beforeunload', beforeUnload);
+    if (siteNavigation && isIOS) addEventListener('site-before-navigate', beforeNavigate);
+    return () => {
+      removeEventListener('beforeunload', beforeUnload);
+      removeEventListener('site-before-navigate', beforeNavigate);
+    };
   }, []);
 
   return (

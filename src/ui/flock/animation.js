@@ -35,7 +35,7 @@ export function mountFlock(canvas, root, options) {
 
   let zones = [];
   let bounds, core;
-  const rail = document.querySelector('.site-rail');
+  const siteZones = document.querySelectorAll('[data-site-avoid]');
   function measure() {
     const { left, top, width, height } = box;
     bounds = {
@@ -45,8 +45,8 @@ export function mountFlock(canvas, root, options) {
       b: EDGE + height - INSET,
     };
     const [x, y] = [EDGE - left, EDGE - top];
-    const find = (selector, scope = root) =>
-      Array.from(scope.querySelectorAll(selector), (element) => {
+    const rectangles = (elements) =>
+      Array.from(elements, (element) => {
         const b = element.getBoundingClientRect();
         return {
           l: b.left + x,
@@ -56,6 +56,7 @@ export function mountFlock(canvas, root, options) {
           kind: element.dataset.flockAvoid,
         };
       }).filter((b) => b.r > b.l && b.b > b.t);
+    const find = (selector) => rectangles(root.querySelectorAll(selector));
     const around = (list) => {
       const edge = (side, pick) => pick(...list.map((b) => b[side]));
       return list.length
@@ -68,11 +69,11 @@ export function mountFlock(canvas, root, options) {
         : null;
     };
     zones = find('[data-flock-avoid]');
-    // 透明なナビゲーションでは、左上のリンクと左下の配色ボタンの間を通れるようにする。
-    if (rail && left < rail.offsetWidth) {
-      const links = around(find('a', rail));
-      if (links) zones.push({ ...links, kind: 'corner' });
-      for (const button of find('button', rail)) zones.push({ ...button, kind: 'corner' });
+    // サイト側が示す領域のうち、表示中でこの canvas に重なるものだけを避ける。
+    for (const zone of rectangles(siteZones)) {
+      if (zone.r > EDGE && zone.l < EDGE + width && zone.b > EDGE && zone.t < EDGE + height) {
+        zones.push({ ...zone, kind: 'corner' });
+      }
     }
     const block = options.avoid && around(find(options.avoid));
     if (block) zones.push({ ...block, kind: 'block' });

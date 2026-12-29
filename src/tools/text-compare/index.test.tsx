@@ -2,11 +2,13 @@
 // 文章比較の主要な画面操作（入力・比較・折りたたみ・一覧・確認済み・入れ替え・クリア・キーボード）を確かめる。
 import { act } from 'preact/test-utils';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { ToolInstance } from '../../app/tool';
 import { mountTool } from '../../app/tool.test-support';
 import '../../engine/diff/jsdom.test-support';
 import { textCompare } from './index';
 
 let host: HTMLDivElement;
+let instance: ToolInstance;
 let show: (active: boolean) => void;
 
 beforeAll(() => {
@@ -15,7 +17,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  ({ host, show } = mountTool(textCompare));
+  ({ host, show, instance } = mountTool(textCompare));
 });
 
 afterEach(() => {
@@ -33,6 +35,32 @@ function setText(side: 'before' | 'after', value: string) {
     area.dispatchEvent(new InputEvent('input', { bubbles: true }));
   });
 }
+
+test('貼り付けた文章は画面を移っても離脱時に確認し、入れ替えてから消すと解除する', async () => {
+  expect(instance.status.value.guard).toBe(false);
+  await act(async () => {
+    await instance.receive!('compare', { kind: 'text', text: '下書き' });
+  });
+  show(false);
+  expect(instance.status.value.guard).toBe(true);
+  show(true);
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="入れ替える"]')!.click());
+  setText('after', '');
+  expect(instance.status.value.guard).toBe(false);
+});
+
+test('ファイルを開くだけでは確認せず、編集後は比較が始まる前から確認する', async () => {
+  const file = new File(['元の文'], '文.txt');
+  file.text = async () => '元の文';
+  await act(async () => {
+    await instance.receive!('compare', { kind: 'files', files: [file] });
+  });
+  expect(instance.status.value.guard).toBe(false);
+  setText('before', '直した文');
+  expect(instance.status.value.guard).toBe(true);
+  setText('before', '');
+  expect(instance.status.value.guard).toBe(false);
+});
 
 test('前後の文章を入力すると遅延後に比較結果が行番号付きで表示され、確認済みと一覧が動く', () => {
   setText('before', '第1条\n甲は乙に支払う。\n第2条\n期限は10日。\n');
@@ -114,6 +142,7 @@ test('サンプルで試すと即座に集中表示（コンパクトソース�
 
   expect(host.querySelector('.tc')!.getAttribute('data-stage')).toBe('focused');
   expect(host.querySelector('.tc-source-bar')).not.toBeNull();
+  expect(instance.status.value.guard).toBe(false);
   expect(host.querySelector('.tc-fold')).not.toBeNull();
 
   // E キーで入力欄を再展開できる。
@@ -123,11 +152,14 @@ test('サンプルで試すと即座に集中表示（コンパクトソース�
   expect(host.querySelector('.tc')!.getAttribute('data-stage')).toBe('comparing');
   expect(host.querySelectorAll('textarea.tc-field')).toHaveLength(2);
 
+  setText('after', '編集したサンプル');
+  expect(instance.status.value.guard).toBe(true);
   // すべてクリアで入力・結果・集中状態がすべて初期状態に戻る。
   const clearButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
     b.textContent?.includes('すべてクリア'),
   )!;
   act(() => clearButton.click());
+  expect(instance.status.value.guard).toBe(false);
   expect(host.querySelector('.tc')!.getAttribute('data-stage')).toBe('input');
   expect(host.querySelector('.tc-count-badge')).toBeNull();
 });

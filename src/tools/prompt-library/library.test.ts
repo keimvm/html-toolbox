@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { validLibrary } from './format.mjs';
 import {
   addPrompt,
   emptyLibrary,
@@ -228,6 +229,7 @@ describe('保存ファイルの形', () => {
     const text = serializeLibrary(library);
     expect(text.endsWith('\n')).toBe(true);
     expect(parseLibrary(text)).toEqual(library);
+    expect(validLibrary(JSON.parse(text))).toBe(true);
     expect(JSON.parse(text)).toMatchObject({
       format: 'toolbox-prompt-library',
       version: 2,
@@ -241,10 +243,14 @@ describe('保存ファイルの形', () => {
       version: 1,
       prompts: sample.map(old),
     });
-    expect(parseLibrary(text)).toEqual({ ...emptyLibrary(), prompts: sortPrompts(sample) });
+    expect(validLibrary(JSON.parse(text))).toBe(false);
+    const converted = parseLibrary(text);
+    expect(converted).toEqual({ ...emptyLibrary(), prompts: sortPrompts(sample) });
+    expect(validLibrary(converted)).toBe(true);
   });
 
   test('空のファイルは新しい保存ファイルとして扱う', () => {
+    expect(validLibrary(emptyLibrary())).toBe(true);
     expect(parseLibrary('')).toEqual(emptyLibrary());
     expect(parseLibrary(' \n')).toEqual(emptyLibrary());
   });
@@ -253,11 +259,13 @@ describe('保存ファイルの形', () => {
     const valid = JSON.parse(serializeLibrary(emptyLibrary()));
     const cases: [string, RegExp][] = [
       ['{', /JSON/u],
+      ['null', /保存ファイルではありません/u],
       ['[]', /保存ファイルではありません/u],
       [JSON.stringify({ prompts: [] }), /保存ファイルではありません/u],
       [JSON.stringify({ ...valid, version: LIBRARY_VERSION + 1 }), /新しい版/u],
       [JSON.stringify({ ...valid, version: 0 }), /形式/u],
       [JSON.stringify({ ...valid, prompts: {} }), /形式/u],
+      [JSON.stringify({ ...valid, prompts: [{ ...sample[0], id: '' }] }), /1件目/u],
       [JSON.stringify({ ...valid, prompts: [{ id: '1', title: 't' }] }), /1件目/u],
       [
         JSON.stringify({
@@ -272,6 +280,7 @@ describe('保存ファイルの形', () => {
       [JSON.stringify({ ...valid, prompts: [{ ...sample[0], hidden: 'no' }] }), /1件目/u],
     ];
     for (const [text, message] of cases) {
+      if (text !== '{') expect(validLibrary(JSON.parse(text))).toBe(false);
       expect(() => parseLibrary(text)).toThrow(LibraryFormatError);
       expect(() => parseLibrary(text)).toThrow(message);
     }
@@ -282,6 +291,7 @@ describe('保存ファイルの形', () => {
       ...emptyLibrary(),
       prompts: [{ ...sample[0], extra: true }],
     });
+    expect(validLibrary(JSON.parse(text))).toBe(true);
     expect(parseLibrary(text).prompts[0]).toEqual(sample[0]);
   });
 });

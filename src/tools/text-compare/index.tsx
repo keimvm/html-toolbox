@@ -140,6 +140,8 @@ const CHANGE_KIND_LABEL: Record<ChangeItem['kind'], string> = {
 function create() {
   const texts = { before: signal(''), after: signal('') };
   const fileNames = { before: signal(''), after: signal('') };
+  // 未編集のファイルやサンプルは開き直せる。手入力・貼り付けだけを離脱時の確認対象にする。
+  const edited = { before: signal(false), after: signal(false) };
   const sources = {
     before: computed(() => sourceInfo(texts.before.value, fileNames.before.value)),
     after: computed(() => sourceInfo(texts.after.value, fileNames.after.value)),
@@ -257,18 +259,20 @@ function create() {
   });
 
   const status = computed(() => {
+    const guard = edited.before.value || edited.after.value;
     const result = outcome.value;
     if (result.kind === 'done') {
       const { changes } = result.comparison;
-      return { summary: changes ? `違い ${changes.toLocaleString()} か所` : '違いなし' };
+      return { guard, summary: changes ? `違い ${changes.toLocaleString()} か所` : '違いなし' };
     }
-    if (result.kind === 'waiting') return { summary: 'もう一方の文章を待っています' };
-    return {};
+    if (result.kind === 'waiting') return { guard, summary: 'もう一方の文章を待っています' };
+    return { guard };
   });
 
   function put(text: string, side: Side, fileName?: string) {
     batch(() => {
       texts[side].value = text;
+      edited[side].value = !!text && !fileName;
       if (fileName !== undefined) fileNames[side].value = fileName;
       else if (!text) fileNames[side].value = '';
     });
@@ -305,10 +309,8 @@ function create() {
     }
     if (contents.length === 2) {
       batch(() => {
-        texts.before.value = contents[0]!;
-        texts.after.value = contents[1]!;
-        fileNames.before.value = sorted[0]!.name;
-        fileNames.after.value = sorted[1]!.name;
+        put(contents[0]!, 'before', sorted[0]!.name);
+        put(contents[1]!, 'after', sorted[1]!.name);
         inputsCollapsed.value = true;
       });
       run();
@@ -323,10 +325,8 @@ function create() {
 
   function loadSample() {
     batch(() => {
-      texts.before.value = SAMPLE_BEFORE;
-      texts.after.value = SAMPLE_AFTER;
-      fileNames.before.value = 'サンプル（旧版）';
-      fileNames.after.value = 'サンプル（新版）';
+      put(SAMPLE_BEFORE, 'before', 'サンプル（旧版）');
+      put(SAMPLE_AFTER, 'after', 'サンプル（新版）');
       inputsCollapsed.value = true;
     });
     run();
@@ -335,21 +335,22 @@ function create() {
   function swap() {
     const before = texts.before.value;
     const beforeName = fileNames.before.value;
+    const beforeEdited = edited.before.value;
     batch(() => {
       texts.before.value = texts.after.value;
       texts.after.value = before;
       fileNames.before.value = fileNames.after.value;
       fileNames.after.value = beforeName;
+      edited.before.value = edited.after.value;
+      edited.after.value = beforeEdited;
     });
   }
 
   function clear() {
     clearTimeout(timer);
     batch(() => {
-      texts.before.value = '';
-      texts.after.value = '';
-      fileNames.before.value = '';
-      fileNames.after.value = '';
+      put('', 'before');
+      put('', 'after');
       inputsCollapsed.value = false;
       inputsHeight.value = null;
       showList.value = false;
