@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { validLibrary } from './format.mjs';
+import { LIBRARY_VERSION, validLibrary } from './format.mjs';
 import {
   addPrompt,
   emptyLibrary,
   exportFileName,
   filterByTags,
-  LIBRARY_VERSION,
   LibraryFormatError,
   mergePrompts,
   movePrompt,
@@ -205,6 +204,20 @@ describe('インポート', () => {
     const result = mergePrompts(emptyLibrary(), [prompt('a', 'x'), prompt('b', 'x')], newId);
     expect(result.library.prompts.map((p) => p.id)).toEqual(['a']);
     expect(result.skipped).toBe(1);
+  });
+
+  test('タグの分かれ方だけが違うものも足し、書き出したものを読み込み直しても増やさない', () => {
+    const incoming = [[], [''], ['a', 'b'], ['a\nb']].map((tags, i) =>
+      prompt(String(i), '要約', tags),
+    );
+    const { library } = mergePrompts(emptyLibrary(), incoming, newId);
+    expect(library.prompts).toEqual(incoming);
+    const exported = parseLibrary(serializeLibrary(library));
+    expect(mergePrompts(library, exported.prompts, newId)).toEqual({
+      library,
+      added: 0,
+      skipped: incoming.length,
+    });
   });
 
   test('上書きでは今のプロンプトをすべて読み込んだものに置き換える', () => {

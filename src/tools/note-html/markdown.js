@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import { previewMime } from './assets.js';
 import { resolveReference, getHandle, headingSlug } from './core.js';
 
 function inlineText(tokens) {
@@ -136,14 +137,7 @@ export function renderMarkdown({
               try {
                 const handle = await getHandle(root, ref.path);
                 const file = await handle.getFile();
-                const mime = /\.png$/i.test(ref.path)
-                  ? 'image/png'
-                  : /\.jpe?g$/i.test(ref.path)
-                    ? 'image/jpeg'
-                    : /\.gif$/i.test(ref.path)
-                      ? 'image/gif'
-                      : 'image/webp';
-                const blob = file.slice(0, file.size, mime);
+                const blob = file.slice(0, file.size, previewMime(ref.path));
                 if (disposed) return;
                 const url = URL.createObjectURL(blob);
                 urls.add(url);

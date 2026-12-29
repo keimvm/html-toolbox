@@ -1,7 +1,6 @@
 // ツールの約束事。各ツールは src/tools/<id>/index.tsx でこの形の定義を書き、src/tools/index.ts に並べる。
 import type { ReadonlySignal } from '@preact/signals';
 import type { FunctionComponent } from 'preact';
-import type { IconName } from '../ui/icons';
 
 /** ホームに置いた・貼り付けた・ほかのツールから渡したもの。 */
 export type Incoming =
@@ -22,7 +21,6 @@ export interface Intent {
   /** 「PDF編集で開く」のような、選択肢の文言。 */
   label: string;
   detail?: string;
-  icon?: IconName;
   accepts(input: Incoming): boolean;
   /** ドラッグ中に、受け取れそうか。 */
   mayAccept?(hint: DragHint): boolean;

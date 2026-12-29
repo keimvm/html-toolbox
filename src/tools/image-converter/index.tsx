@@ -780,7 +780,6 @@ export const imageConverter: ToolDefinition = {
       id: 'add',
       label: '整える・容量を変える',
       detail: '画像変換：リサイズ・圧縮・注釈入れ（PDF は各ページを画像化）',
-      icon: 'images',
       accepts: (input) =>
         input.kind === 'files' && input.files.length > 0 && input.files.every(imageOrPdf),
       mayAccept: (hint) =>
@@ -791,7 +790,6 @@ export const imageConverter: ToolDefinition = {
       id: 'combine',
       label: 'まとめて1つのPDFにする',
       detail: '画像変換：画像を1枚1ページの PDF に結合',
-      icon: 'combine',
       accepts: (input) =>
         input.kind === 'files' && input.files.length >= 2 && input.files.every(isImage),
       mayAccept: (hint) => hint.count >= 2 && hint.types.every((type) => type.startsWith('image/')),

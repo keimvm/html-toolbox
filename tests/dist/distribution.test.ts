@@ -38,12 +38,13 @@ test('本体は普通の script で、重いデータより前に置く', () => 
   expect(scripts.some((script) => script.attributes.includes('type="module"'))).toBe(false);
 });
 
-/** 末尾に gzip と Base64 で埋め込んだデータ。 */
+/** 末尾に gzip と Base64 で1つだけ埋め込んだデータ。 */
 function embedded(id: string) {
-  const script = scripts.find((item) => item.attributes.includes(`id="${id}"`));
-  if (!script) throw new Error(id);
-  expect(script.attributes).toContain('type="application/octet-stream"');
-  return gunzipSync(Buffer.from(script.body.trim(), 'base64'));
+  const found = scripts.filter((script) => script.attributes.includes(`id="${id}"`));
+  expect(found.length, id).toBe(1);
+  const { attributes, body } = found[0]!;
+  expect(attributes).toContain('type="application/octet-stream"');
+  return gunzipSync(Buffer.from(body.trim(), 'base64'));
 }
 
 test('PDFium を gzip で1つだけ埋め込む', () => {
@@ -56,7 +57,8 @@ test('PDFium を gzip で1つだけ埋め込む', () => {
 
 test('配布物に入れたライブラリのライセンス文を持つ', () => {
   const licenses = embedded('tb-licenses').toString('utf8');
-  for (const name of ['@embedpdf/pdfium', 'preact', '@preact/signals-core'])
+  // @embedpdf/engines を使うのは Worker だけなので、Worker の別ビルドから集めた分も確かめられる。
+  for (const name of ['@embedpdf/engines', '@embedpdf/pdfium', 'preact', '@preact/signals-core'])
     expect(licenses).toContain(`${name} `);
   // パッケージに入っていない分（vite/licenses/）：PDFium の wasm の中のライブラリと、Rust の標準ライブラリ。
   expect(licenses).toContain('The FreeType Project');

@@ -1,5 +1,4 @@
-// ローカルノートの画面の振る舞い。旧 note-html の app.js を、toolbox の1つのツールとして動くように移した。
-// 画面の骨組みは markup.js、toolbox との受け渡し（状態の表示・置いたフォルダ）は index.tsx。
+// ローカルノートの画面の振る舞い。toolbox との受け渡し（状態の表示・置いたフォルダ）は index.tsx が担う。
 import {
   decodeFile,
   encodeFile,
@@ -22,7 +21,7 @@ import { createDisplay } from './display.js';
 import { createToolbar } from './toolbar.js';
 import { createExporter } from './export.js';
 import { saveAssets, createAssetOpener } from './assets.js';
-import { hasFiles } from '../../lib/files';
+import { canUseFolders, hasFiles } from '../../lib/files';
 import {
   EntryError,
   entryName,
@@ -39,7 +38,7 @@ import {
 /**
  * onStatus：状態が変わるたびに、開いているノート・未保存・処理中を toolbox へ知らせる。
  * isActive：ほかのツールを見ている間は、⌘S・⌘/ に反応しない。
- * documentStyles：HTML エクスポートに入れる本文の CSS。
+ * documentStyles（必須）：HTML エクスポートに入れる本文の CSS。
  */
 export function createApp(
   window,
@@ -51,7 +50,7 @@ export function createApp(
     isActive = () => true,
     skipSessionRestore = false,
     documentStyles,
-  } = {},
+  },
 ) {
   const document = window.document;
   const $ = (id) => document.getElementById(id);
@@ -103,12 +102,7 @@ export function createApp(
     title: [...ui['welcome-title'].childNodes].map((node) => node.cloneNode(true)),
     text: [...ui['welcome-text'].childNodes].map((node) => node.cloneNode(true)),
   };
-  const supported = Boolean(
-    window.isSecureContext &&
-    typeof window.showDirectoryPicker === 'function' &&
-    window.FileSystemFileHandle?.prototype.createWritable &&
-    window.FileSystemHandle?.prototype.requestPermission,
-  );
+  const supported = canUseFolders();
   const state = {
     root: null,
     emptyRoot: false,
@@ -136,7 +130,7 @@ export function createApp(
     onError: (message) => {
       if (!disposed) notify(message);
     },
-    ...(documentStyles ? { styles: () => documentStyles } : {}),
+    styles: documentStyles,
   });
   // 画面を閉じる・作り直すときに、window に付けた見張りをまとめて外す。
   const events = new window.AbortController();
@@ -468,7 +462,7 @@ export function createApp(
               return;
             }
           }
-          // 保存の権限要求は、このクリックの user activation がある間に開始する。
+          // 権限の要求は、このクリックの user activation がある間に開始する。
           if (choice.start) {
             const finish = dialogResolve;
             try {
@@ -481,9 +475,6 @@ export function createApp(
             } catch (error) {
               finish(Promise.reject(error));
             }
-          } else if (choice.value === 'save') {
-            const finish = dialogResolve;
-            finish('saving');
           } else dialogResolve(choice.value);
         });
         ui['confirm-actions'].append(button);
@@ -511,7 +502,7 @@ export function createApp(
         { value: 'cancel', label: 'キャンセル' },
       ],
     );
-    if (choice === 'saving') return save();
+    if (choice === 'save') return save();
     return choice === 'discard';
   }
   let menuTarget;
@@ -649,20 +640,7 @@ export function createApp(
       } else {
         await deleteEntry(root, path, snapshot);
         state.expanded = new Set([...state.expanded].filter((value) => !containsPath(path, value)));
-        if (affected) {
-          state.current = null;
-          state.draft = '';
-          state.saved = false;
-          state.mode = 'rich';
-          state.richProblem = '';
-          richEditor?.dispose();
-          richEditor = null;
-          renderer?.dispose();
-          renderer = null;
-          ui['rich-editor'].replaceChildren();
-          ui.preview.replaceChildren();
-          ui.editor.value = '';
-        }
+        if (affected) closeNote();
       }
       rememberSession();
       await loadTree(root, new Set(state.expanded));
@@ -1406,9 +1384,7 @@ export function createApp(
     exportNote,
     dirty,
     isLocked: locked,
-    deactivate() {
-      toolbar.closeAll();
-    },
+    deactivate: toolbar.closeAll,
     toggleSource,
     get richEditor() {
       return richEditor;

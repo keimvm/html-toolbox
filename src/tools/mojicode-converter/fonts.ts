@@ -10,14 +10,14 @@ declare global {
   }
 }
 
-export function canListFonts(win: Window = window): boolean {
-  return typeof win.queryLocalFonts === 'function';
+export function canListFonts(): boolean {
+  return typeof window.queryLocalFonts === 'function';
 }
 
 /** PC に入っているフォントのファミリー名（重複なし・名前順）。初回は利用者の許可が要る。 */
-export async function listFontFamilies(win: Window = window): Promise<string[]> {
-  if (!win.queryLocalFonts) throw new Error('フォントの一覧を使えません。');
-  const fonts = await win.queryLocalFonts();
+export async function listFontFamilies(): Promise<string[]> {
+  if (!window.queryLocalFonts) throw new Error('フォントの一覧を使えません。');
+  const fonts = await window.queryLocalFonts();
   return [...new Set(fonts.map((font) => font.family))].sort((a, b) => a.localeCompare(b, 'ja'));
 }
 

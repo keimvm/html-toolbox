@@ -34,6 +34,7 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { editorSchema as schema, parseMarkdown, serializeMarkdown } from './markdown-document.js';
 import { markdownParser } from './markdown.js';
+import { previewMime } from './assets.js';
 import { getHandle, resolveReference, headingSlug } from './core.js';
 import { hasFiles, droppedFiles } from '../../lib/files';
 import { clearDropMark } from '../../ui/drop';
@@ -235,14 +236,7 @@ export function createRichEditor({
         try {
           const file = await (await getHandle(root, ref.path)).getFile();
           if (gone) return;
-          const mime = /\.png$/i.test(ref.path)
-            ? 'image/png'
-            : /\.jpe?g$/i.test(ref.path)
-              ? 'image/jpeg'
-              : /\.gif$/i.test(ref.path)
-                ? 'image/gif'
-                : 'image/webp';
-          url = window.URL.createObjectURL(file.slice(0, file.size, mime));
+          url = window.URL.createObjectURL(file.slice(0, file.size, previewMime(ref.path)));
           const img = element('img');
           img.alt = alt;
           img.src = url;

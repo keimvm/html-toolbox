@@ -19,11 +19,15 @@
 | タイマーの終わり | 1回の `setTimeout`（終わる時刻まで）と、表示の刻みでの確かめ | 裏のタブで5分を超えると、Chrome はつなげた刻みのタイマーを1分ごとにまとめる（intensive throttling）。つなげない1回のタイマーは対象外のため、表示の刻みとは分けて待つ。`setTimeout` の待ち時間はスリープ中に進まない場合があるため、表示の刻みでも時間を過ぎていないか確かめる |
 | 音 | Web Audio API（`AudioContext`・`OscillatorNode`・`GainNode`） | 1つの発振器の音量を時間で上げ下げしてピピピッを作る。音のファイルを埋め込まず、外部の読み込みもない |
 | 点滅 | CSS アニメーション | `prefers-reduced-motion: reduce` で止める |
-| 自動テスト | Vitest（node・jsdom）と偽のタイマー（`Date`・`requestAnimationFrame`・`setTimeout` など） | 状態（`clock.test.ts`）と画面操作（`index.test.tsx`）を、実時間を待たずに確かめる |
+| 自動テスト | Vitest（node・jsdom）と偽のタイマー（`Date`・`requestAnimationFrame`・`setTimeout` など）・偽の `AudioContext` | 状態（`clock.test.ts`）と画面操作（`index.test.tsx`）を、実時間を待たずに確かめる。音は長さと止め方、音を出せない環境での動き（`alarm.test.ts`）だけを確かめ、実際の音は含めない |
 
 ### 自前実装の範囲
 
 - `clock.ts`（ストップウォッチ・タイマーの状態、時・分・秒の範囲、表示の切り捨て・切り上げ）、`alarm.ts`（発振器の音量の並び）、`index.tsx` の文字盤を固有要件として実装する。タイピングゲームの `time.ts` は秒・0.1 秒までの切り捨てだけを持ち、0.01 秒の表示とタイマーの切り上げがないため共用しない。
+
+### 音を止める場所
+
+- 音と知らせは、「時間です」の状態から抜けるとき（`stopRinging()`）に止める。鳴っている間に終了音をオフにした場合は、音だけを止める。リセットは計測中と一時停止中だけに出し、そのときは音が鳴っていないため、音を止める処理を呼ばない。時間切れの間にもリセットを出すように変える場合は、`stopRinging()` を通す。
 
 ## 実装時に委ねること
 

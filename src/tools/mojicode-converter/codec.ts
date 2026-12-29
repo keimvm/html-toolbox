@@ -23,7 +23,7 @@ function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
 
-export function isSurrogate(codePoint: number): boolean {
+function isSurrogate(codePoint: number): boolean {
   return codePoint >= 0xd800 && codePoint <= 0xdfff;
 }
 
@@ -46,7 +46,7 @@ export function parseBytes(input: string): Result<number[]> {
   return { ok: true, value: bytes };
 }
 
-export function formatBytes(bytes: Iterable<number>): string {
+function formatBytes(bytes: Iterable<number>): string {
   return Array.from(bytes, hexByte).join(' ');
 }
 
@@ -126,14 +126,14 @@ export function parseUtf16(input: string): Result<string> {
   return { ok: true, value: String.fromCharCode(...units) };
 }
 
-export function formatUtf16(text: string): string {
+function formatUtf16(text: string): string {
   return Array.from({ length: text.length }, (_, index) =>
     text.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0'),
   ).join(' ');
 }
 
 /** 1文字の UTF-8。単独のサロゲートは表せない。 */
-export function utf8Of(codePoint: number): Uint8Array | undefined {
+function utf8Of(codePoint: number): Uint8Array | undefined {
   return isSurrogate(codePoint) ? undefined : utf8Encoder.encode(String.fromCodePoint(codePoint));
 }
 
@@ -166,11 +166,11 @@ function encodeEach(
 }
 
 /** 文言に埋め込む文字。単独のサロゲートは番号で示す。 */
-export function displayChar(codePoint: number): string {
+function displayChar(codePoint: number): string {
   return isSurrogate(codePoint) ? formatCodePoint(codePoint) : String.fromCodePoint(codePoint);
 }
 
-export function shiftJisBytes(sjis: ShiftJisTable, codePoint: number): number[] | undefined {
+function shiftJisBytes(sjis: ShiftJisTable, codePoint: number): number[] | undefined {
   const code = sjis.encode(codePoint);
   if (code === undefined) return undefined;
   return code > 0xff ? [code >> 8, code & 0xff] : [code];

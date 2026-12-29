@@ -2,20 +2,21 @@
 // IME 自体ではなく、ブラウザーから届くイベントと画面の更新を確かめる。
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { mountTool } from '../../app/tool.test-support';
+import { enter, mountTool, stubDialog } from '../../app/tool.test-support';
 import '../../engine/diff/jsdom.test-support';
 import * as files from '../../lib/files';
 import { isMac } from '../../lib/platform';
 import { typingGame } from './index';
 
 const defaultKeys = { key: 'Enter', ...(isMac ? { metaKey: true } : { ctrlKey: true }) };
+let game: ReturnType<typeof typingGame.create>;
 let host: HTMLDivElement;
 let typed: HTMLTextAreaElement;
 let source: HTMLTextAreaElement;
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  const game = typingGame.create();
+  game = typingGame.create();
   await game.receive!('sample', { kind: 'text', text: '今日はいい天気' });
   ({ host } = mountTool(typingGame, game));
   typed = host.querySelector<HTMLTextAreaElement>('textarea[aria-labelledby="tg-input-title"]')!;
@@ -37,19 +38,13 @@ afterEach(() => {
 
 test('見本が空のときだけ例文を選べ、編集した文章で開始できる', () => {
   expect(host.querySelector('.tg-example')).toBeNull();
-  act(() => {
-    source.value = '　\n';
-    source.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  });
+  enter(source, '　\n');
   expect(host.querySelector<HTMLButtonElement>('.tg-start')!.disabled).toBe(true);
   act(() => host.querySelector<HTMLButtonElement>('.tg-example')!.click());
   expect(source.value.trim()).not.toBe('');
   expect(host.querySelector('.tg-example')).toBeNull();
   const edited = source.value + '明日も走ろう。';
-  act(() => {
-    source.value = edited;
-    source.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  });
+  enter(source, edited);
   beginTyping();
   expect(host.querySelector('.tg-sample')!.textContent).toBe(edited);
 });
@@ -73,10 +68,7 @@ test('ファイル選択を取り消すと見本を保ち、選択すると本�
 
 test('入力中は違いを出さず、終了後に見本と入力を並べ、再挑戦では進み具合を戻す', async () => {
   beginTyping();
-  act(() => {
-    typed.value = '今日いい転気';
-    typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  });
+  enter(typed, '今日いい転気');
   expect(host.querySelector('.tg')!.hasAttribute('data-complete')).toBe(true);
   expect(host.querySelector('.tg-wrong, .tg-missing')).toBeNull();
   await act(async () => {
@@ -85,13 +77,15 @@ test('入力中は違いを出さず、終了後に見本と入力を並べ、�
   });
   expect(host.querySelector('.tg-sample')!.textContent).toBe('今日はいい天気');
   expect(host.querySelector('.tg-diffs')!.textContent).toBe('2か所');
-  expect(host.querySelector('.tg-diff .tg-wrong')!.textContent).toBe('転');
-  const missing = host.querySelectorAll('.tg-diff .tg-missing');
+  expect(host.querySelector('.tg-diff del.tg-wrong')!.textContent).toBe('転');
+  const missing = host.querySelectorAll('.tg-diff ins.tg-missing');
   expect([...missing].map((item) => item.textContent)).toEqual(['は', '天']);
+  expect(game.status.value.summary).toMatch(/^前回 /);
   act(() => host.querySelector<HTMLButtonElement>('.tg-actions .tb-primary')!.click());
   expect(host.querySelector('.tg')!.getAttribute('data-state')).toBe('countdown');
   expect(host.querySelector('.tg')!.hasAttribute('data-complete')).toBe(false);
   expect(host.querySelector('.tg-result, .tg-diff')).toBeNull();
+  expect(game.status.value.summary).toBe('見本 7 文字');
   expect(host.querySelector('.tg-ch.is-next')!.textContent).toBe('今');
   expect(typed.value).toBe('');
 });
@@ -142,10 +136,7 @@ test.each(['before', 'after'] as const)(
 
 test('IME を使わない確定済みの入力も、その input だけで進む', () => {
   beginTyping();
-  act(() => {
-    typed.value = '今日';
-    typed.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  });
+  enter(typed, '今日');
   expect(host.querySelectorAll('.tg-ch.is-done')).toHaveLength(2);
 });
 
@@ -169,10 +160,7 @@ test('確定後の ⌘ / Ctrl + Enter で終了し、Esc では終了しない',
 });
 
 test('設定したキーを保存し、開始前と入力中でそれぞれのキーだけに反応する', () => {
-  // jsdom には dialog の開閉処理がない。
-  const dialog = host.querySelector('dialog')!;
-  dialog.showModal = () => (dialog.open = true);
-  dialog.close = () => (dialog.open = false);
+  const dialog = stubDialog(host);
   const press = (target: EventTarget, keys: KeyboardEventInit) => {
     act(() => {
       target.dispatchEvent(

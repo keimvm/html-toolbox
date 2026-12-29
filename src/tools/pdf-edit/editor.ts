@@ -104,6 +104,11 @@ export class Editor {
     return this.history.length > 0;
   }
 
+  /** 次に取り消す編集の識別に使う。選択を変えても同じ記録を返す。 */
+  get lastEdit(): object | undefined {
+    return this.history.at(-1);
+  }
+
   get changed() {
     return JSON.stringify(this.pages) !== this.initialSignature;
   }

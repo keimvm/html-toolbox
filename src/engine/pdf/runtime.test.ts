@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { init, type WrappedPdfiumModule } from '@embedpdf/pdfium';
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { PdfRuntime } from './runtime';
 import type { PageRef, Rotation } from './types';
 import { createSamplePdf, png, TINY_JPEG, TINY_JPEG_SIZE } from './samples.test-support';
@@ -197,6 +197,39 @@ describe('PDF編集で使う操作', () => {
       '取り除く要素が見つかりません。',
     );
     await expect(runtime.removeElements(page(0), [-1], 'missing')).rejects.toThrow();
+  });
+
+  test('一時的に開いた文書は、失敗しても閉じてからメモリを解放し、開けないときも解放する', async () => {
+    const content = createSamplePdf();
+    await open('temporary', content);
+    // 解放漏れと解放の順序は結果に表れないため、メモリと文書の出し入れを直接調べる。
+    const internals = runtime as unknown as {
+      module: WrappedPdfiumModule;
+      malloc(size: number): number;
+      free(ptr: number): void;
+    };
+    const malloc = vi.spyOn(internals, 'malloc');
+    const free = vi.spyOn(internals, 'free');
+    const closeDocument = vi.spyOn(internals.module, 'FPDF_CloseDocument');
+    onTestFinished(() => {
+      for (const spy of [malloc, free, closeDocument]) spy.mockRestore();
+    });
+    const allocated = () => malloc.mock.results.map(({ value }) => [value]);
+
+    expect(() => runtime.image(page(1, 'temporary'), -1)).toThrow('画像が見つかりません。');
+    expect(allocated()).toHaveLength(1);
+    expect(free.mock.calls).toEqual(allocated());
+    expect(closeDocument).toHaveBeenCalledOnce();
+    expect(closeDocument.mock.invocationCallOrder[0]).toBeLessThan(
+      free.mock.invocationCallOrder[0]!,
+    );
+
+    // PdfRuntime は渡した中身を読み直して開くため、中身を壊すと開けなくなる。
+    new Uint8Array(content).fill(0);
+    expect(() => runtime.image(page(1, 'temporary'), 0)).toThrow('PDFを開けません。');
+    expect(allocated()).toHaveLength(2);
+    expect(free.mock.calls).toEqual(allocated());
+    expect(closeDocument).toHaveBeenCalledOnce();
   });
 });
 

@@ -491,9 +491,7 @@ test('チェック操作とタスク追加がMarkdownに反映され、取り消
   assert.equal(editor.run('task'), true);
   assert.match(app.state.draft, /- \[ \] 本文/);
   selection(view, findText(view, '本文') + 2);
-  view.dom.dispatchEvent(
-    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-  );
+  press(view, window, 'Enter');
   assert.equal($('rich-editor').querySelectorAll('input[type=checkbox]:not([hidden])').length, 3);
 });
 
@@ -680,6 +678,11 @@ test('ローカル画像のBlob URLを保存せず、ノート切り替えで解
       png,
     ]),
   );
+  const types = [];
+  window.URL.createObjectURL = (blob) => {
+    types.push(blob.type);
+    return URL.createObjectURL(blob);
+  };
   const revoked = [];
   const revoke = window.URL.revokeObjectURL;
   window.URL.revokeObjectURL = (url) => {
@@ -690,6 +693,7 @@ test('ローカル画像のBlob URLを保存せず、ノート切り替えで解
   await tick();
   const url = $('rich-editor').querySelector('img').src;
   assert.match(url, /^blob:/);
+  assert.deepEqual(types, ['image/png']);
   assert.equal(app.state.draft, '![画像](a.png)');
   await app.openNote('b.md');
   assert.deepEqual(revoked, [url]);
@@ -737,18 +741,9 @@ test('結合セルの貼り付けを止めて元の本文を保持する', async
 test('表の最後のセルでTabを押すと次の行を作り、改行キーでセルを壊さない', async () => {
   const { view, window, $ } = await open('| a | b |\n|---|---|\n| c | d |');
   selection(view, findText(view, 'd'));
-  view.dom.dispatchEvent(
-    new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
-  );
+  press(view, window, 'Tab');
   assert.equal($('rich-editor').querySelectorAll('tr').length, 3);
-  view.dom.dispatchEvent(
-    new window.KeyboardEvent('keydown', {
-      key: 'Enter',
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  press(view, window, 'Enter', { shiftKey: true });
   assert.equal(view.state.selection.$from.parent.childCount, 0);
 });
 
@@ -956,14 +951,7 @@ test('Typoraと同じショートカットで見出し・段落・コード・�
       : ['k', { ctrlKey: true, shiftKey: true }]),
   );
   assert.equal(block().type.name, 'code_block');
-  view.dom.dispatchEvent(
-    new window.KeyboardEvent('keydown', {
-      key: '/',
-      bubbles: true,
-      cancelable: true,
-      ...selectAllKeys,
-    }),
-  );
+  press(view, window, '/', selectAllKeys);
   assert.equal(app.state.mode, 'source');
   window.dispatchEvent(
     new window.KeyboardEvent('keydown', {

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { loadDiff } from '../../engine/diff';
-import { countChars, createLocator, graphemes, judge } from './judge';
+import { graphemes } from '../../lib/graphemes';
+import { countChars, createLocator, judge } from './judge';
 
 // 差分は共通部品の Rust の WebAssembly（src/engine/diff/wasm/）。Vite の起動時に cargo でビルドしたものを読み込む。
 beforeAll(() => loadDiff());
@@ -127,9 +128,8 @@ describe('judge', () => {
   });
 
   test('計算が打ち切りの時間を超えたら undefined を返す', async () => {
-    const sample = 'あいうえおかきくけこ'.repeat(500);
-    const input = 'アイウエオカキクケコ'.repeat(500);
-    expect(await judge(sample, input, { timeout: 1 })).toBeUndefined();
+    // 既定の時間なら判定できる短い文章（最初の例）で、期限を過ぎた状態から始める。
+    expect(await judge('今日はいい天気', '今日いい転気', { timeout: -1 })).toBeUndefined();
   });
 });
 
@@ -192,5 +192,9 @@ describe('createLocator', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  test('計算しきれないときも、見本の文字数で止まる', () => {
+    expect(createLocator('あいう', { timeout: -1 })('かきくけこ')).toBe(3);
   });
 });

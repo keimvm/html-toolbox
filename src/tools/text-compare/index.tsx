@@ -13,12 +13,11 @@ import { Button, IconButton, Menu, Segmented, toast } from '../../ui/components'
 import { useDropZone } from '../../ui/drop';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
-import { compare, splitLines, type Comparison, type Part } from './compare';
+import { compare, splitLines, type Part } from './compare';
 import icon from './icon.png';
 import {
   buildMinimapMarks,
   buildViewModel,
-  DEFAULT_CONTEXT,
   foldPlan,
   formatChangePreview,
   type ChangeItem,
@@ -108,7 +107,7 @@ const SAMPLE_AFTER = [
 /** empty：両方とも空、waiting：片方だけ、loading：読み込み中、failed：読み込めない、overflow：比べきれない。 */
 type Outcome =
   | { kind: 'empty' | 'waiting' | 'loading' | 'failed' | 'overflow' }
-  | { kind: 'done'; comparison: Comparison; view: DiffViewModel };
+  | { kind: 'done'; view: DiffViewModel };
 
 const isBlankText = (text: string) => !text.trim();
 /** 改行・空白を除いた文字（コードポイント）の数。 */
@@ -158,7 +157,7 @@ function create() {
   // 本文・一覧・ミニマップで同じ違いを参照し、選択や確認が変わった箇所だけを更新する。
   const states = computed(() => {
     const result = outcome.value;
-    const count = result.kind === 'done' ? result.comparison.changes : 0;
+    const count = result.kind === 'done' ? result.view.stats.changes : 0;
     return Array.from({ length: count }, (_, id) => ({
       current: signal(false),
       reviewed: computed(() => reviewed.value.has(id)),
@@ -181,7 +180,6 @@ function create() {
   const showList = signal(false);
   const listFilter = signal<ListFilter>('all');
 
-  let rootElement: HTMLDivElement | null = null;
   let resultBody: HTMLElement | null = null;
   let listBody: HTMLElement | null = null;
   let minimapViewport: HTMLDivElement | null = null;
@@ -234,7 +232,7 @@ function create() {
     else {
       const comparison = compare(before, after);
       next = comparison
-        ? { kind: 'done', comparison, view: buildViewModel(comparison, before, after) }
+        ? { kind: 'done', view: buildViewModel(comparison, before, after) }
         : { kind: 'overflow' };
     }
     setHoverHighlight(-1);
@@ -244,7 +242,7 @@ function create() {
       current.value = -1;
       reviewed.value = new Set();
       listFilter.value = 'all';
-      if (next.kind !== 'done' || !next.comparison.changes) showList.value = false;
+      if (next.kind !== 'done' || !next.view.stats.changes) showList.value = false;
       if (next.kind === 'empty' || next.kind === 'waiting') inputsCollapsed.value = false;
     });
   }
@@ -262,7 +260,7 @@ function create() {
     const guard = edited.before.value || edited.after.value;
     const result = outcome.value;
     if (result.kind === 'done') {
-      const { changes } = result.comparison;
+      const { changes } = result.view.stats;
       return { guard, summary: changes ? `違い ${changes.toLocaleString()} か所` : '違いなし' };
     }
     if (result.kind === 'waiting') return { guard, summary: 'もう一方の文章を待っています' };
@@ -374,7 +372,7 @@ function create() {
   /** 指定した違い（id）を選び、見える位置までスクロールする。 */
   function selectChange(id: number, { scroll = true } = {}) {
     const result = outcome.value;
-    if (result.kind !== 'done' || id < 0 || id >= result.comparison.changes) return;
+    if (result.kind !== 'done' || id < 0 || id >= result.view.stats.changes) return;
     current.value = id;
     const behavior = prefersReducedMotion.matches ? 'auto' : 'smooth';
     if (scroll) {
@@ -392,8 +390,8 @@ function create() {
   /** 前・次の違いへ移る。 */
   function go(step: 1 | -1) {
     const result = outcome.value;
-    if (result.kind !== 'done' || !result.comparison.changes) return;
-    const total = result.comparison.changes;
+    if (result.kind !== 'done' || !result.view.stats.changes) return;
+    const total = result.view.stats.changes;
     const next =
       current.value < 0 ? (step > 0 ? 0 : total - 1) : (current.value + step + total) % total;
     selectChange(next);
@@ -402,7 +400,7 @@ function create() {
   /** 違いを確認済み／未確認に切り替える。advance が真なら確認後に次の未確認へ進む。 */
   function toggleReview(id: number, { advance = false } = {}) {
     const result = outcome.value;
-    if (result.kind !== 'done' || id < 0 || id >= result.comparison.changes) return;
+    if (result.kind !== 'done' || id < 0 || id >= result.view.stats.changes) return;
     const next = new Set(reviewed.value);
     const marking = !next.has(id);
     if (marking) next.add(id);
@@ -410,7 +408,7 @@ function create() {
     reviewed.value = next;
 
     if (!marking || !advance) return;
-    const total = result.comparison.changes;
+    const total = result.view.stats.changes;
     if (next.size === total) return;
     for (let offset = 1; offset < total; offset += 1) {
       const candidate = (id + offset) % total;
@@ -437,7 +435,7 @@ function create() {
   }
 
   /** リサイズバーのドラッグ開始。 */
-  function startResize(event: PointerEvent) {
+  function startResize(event: PointerEvent, rootElement: HTMLDivElement | null) {
     if (event.button !== 0 || !rootElement) return;
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
@@ -456,7 +454,7 @@ function create() {
       inputsHeight.value = next;
     };
     const onEnd = () => {
-      rootElement?.removeAttribute('data-resizing');
+      rootElement.removeAttribute('data-resizing');
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onEnd);
       handle.removeEventListener('pointercancel', onEnd);
@@ -489,17 +487,17 @@ function create() {
     const key = event.key.toLowerCase();
 
     if (key === 'j' || key === 'n' || key === ']') {
-      if (result.kind === 'done' && result.comparison.changes > 0) {
+      if (result.kind === 'done' && result.view.stats.changes > 0) {
         event.preventDefault();
         go(1);
       }
     } else if (key === 'k' || key === 'p' || key === '[') {
-      if (result.kind === 'done' && result.comparison.changes > 0) {
+      if (result.kind === 'done' && result.view.stats.changes > 0) {
         event.preventDefault();
         go(-1);
       }
     } else if (key === 'c') {
-      if (result.kind === 'done' && result.comparison.changes > 0) {
+      if (result.kind === 'done' && result.view.stats.changes > 0) {
         event.preventDefault();
         reviewCurrent();
       }
@@ -512,7 +510,7 @@ function create() {
         inputsCollapsed.value = !inputsCollapsed.value;
       }
     } else if (key === 'l') {
-      if (result.kind === 'done' && result.comparison.changes > 0) {
+      if (result.kind === 'done' && result.view.stats.changes > 0) {
         event.preventDefault();
         showList.value = !showList.value;
       }
@@ -570,8 +568,7 @@ function create() {
   function View({ active }: { active: boolean }) {
     usePageInput(active, 'keydown', onKeyDown);
     usePageInput(active, 'paste', onPaste);
-    useDropZone<HTMLDivElement>({
-      element: () => rootElement,
+    const root = useDropZone<HTMLDivElement>({
       enabled: () => active,
       label: () => 'テキストファイルを比べる',
       onDrop: ({ files }) => void readFiles(files),
@@ -656,9 +653,7 @@ function create() {
           data-layout={layout.value}
           data-stage={isComparing ? (collapsed ? 'focused' : 'comparing') : 'input'}
           style={gridStyle}
-          ref={(el) => {
-            rootElement = el;
-          }}
+          ref={root}
         >
           {!collapsed && (
             <div class="tc-inputs">
@@ -696,7 +691,7 @@ function create() {
               tabIndex={0}
               aria-orientation="horizontal"
               aria-label="入力欄の高さを調整。ダブルクリックで入力欄を畳む"
-              onPointerDown={startResize}
+              onPointerDown={(event) => startResize(event, root.current)}
               onDblClick={() => (inputsCollapsed.value = true)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -705,7 +700,7 @@ function create() {
                 } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                   event.preventDefault();
                   const delta = event.key === 'ArrowUp' ? -32 : 32;
-                  const base = rootElement?.querySelector('.tc-inputs')?.clientHeight ?? 220;
+                  const base = root.current?.querySelector('.tc-inputs')?.clientHeight ?? 220;
                   inputsHeight.value = Math.max(120, base + delta);
                 }
               }}
@@ -1506,7 +1501,7 @@ function SameBlock({
   onOpen: () => void;
 }) {
   const { lines, beforeStart, afterStart } = block;
-  const plan = foldPlan(lines.length, { first, last, open, context: DEFAULT_CONTEXT });
+  const plan = foldPlan(lines.length, { first, last, open });
 
   const renderSlice = (start: number, end: number) => {
     const rows = [];
@@ -1566,10 +1561,6 @@ function SameBlock({
   );
 }
 
-function allReviewed(ids: number[], states: ChangeState[]) {
-  return ids.length > 0 && ids.every((id) => states[id]!.reviewed.value);
-}
-
 function hasCurrentChange(ids: number[], states: ChangeState[]) {
   return ids.some((id) => states[id]!.current.value);
 }
@@ -1584,73 +1575,46 @@ function ChangeBlock({
   split: boolean;
   states: ChangeState[];
 }) {
-  const isAllReviewed = allReviewed(block.changeIds, states);
-  const hasCurrent = hasCurrentChange(block.changeIds, states);
-
-  if (split) {
-    return (
-      <div
-        class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
-      >
-        {block.splitLines.map((row, idx) => (
-          <SplitRow key={idx} row={row} states={states} />
-        ))}
-      </div>
-    );
-  }
+  const isReviewed = block.changeIds.every((id) => states[id]!.reviewed.value);
   return (
-    <div
-      class={`tc-change-group${hasCurrent ? ' has-current' : ''}${isAllReviewed ? ' is-reviewed' : ''}`}
-    >
-      {block.inlineLines.map((row, idx) => (
-        <InlineRow key={idx} row={row} states={states} />
-      ))}
+    <div class={`tc-change-group${isReviewed ? ' is-reviewed' : ''}`}>
+      {split
+        ? block.splitLines.map((row, idx) => <SplitRow key={idx} row={row} states={states} />)
+        : block.inlineLines.map((row, idx) => <InlineRow key={idx} row={row} states={states} />)}
     </div>
   );
 }
 
+/** セルの中の文字。空行と、該当する行がない側には、行の高さを保つ幅のない文字を入れる。 */
+function renderParts(parts: Part[] | null, states: ChangeState[]) {
+  if (!parts?.length) return '\u200b';
+  return parts.map((part, i) => <PartView key={i} part={part} states={states} />);
+}
+
 function SplitRow({ row, states }: { row: SplitLine; states: ChangeState[] }) {
-  const isRowCurrent = hasCurrentChange(row.changeIds, states);
-  const isRowReviewed = allReviewed(row.changeIds, states);
+  const isCurrent = hasCurrentChange(row.changeIds, states);
   return (
-    <div
-      class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
-    >
+    <div class={`tc-row tc-change${isCurrent ? ' is-current-row' : ''}`}>
       <div class={`tc-cell is-${row.beforeTone}`}>
         <span class="tc-ln" aria-hidden="true">
           {row.beforeNumber ?? ''}
         </span>
-        <span class="tc-code">
-          {row.beforeParts === null
-            ? '\u200b'
-            : row.beforeParts.length === 0
-              ? '\u200b'
-              : row.beforeParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
-        </span>
+        <span class="tc-code">{renderParts(row.beforeParts, states)}</span>
       </div>
       <div class={`tc-cell is-${row.afterTone}`}>
         <span class="tc-ln" aria-hidden="true">
           {row.afterNumber ?? ''}
         </span>
-        <span class="tc-code">
-          {row.afterParts === null
-            ? '\u200b'
-            : row.afterParts.length === 0
-              ? '\u200b'
-              : row.afterParts.map((part, i) => <PartView key={i} part={part} states={states} />)}
-        </span>
+        <span class="tc-code">{renderParts(row.afterParts, states)}</span>
       </div>
     </div>
   );
 }
 
 function InlineRow({ row, states }: { row: InlineLine; states: ChangeState[] }) {
-  const isRowCurrent = hasCurrentChange(row.changeIds, states);
-  const isRowReviewed = allReviewed(row.changeIds, states);
+  const isCurrent = hasCurrentChange(row.changeIds, states);
   return (
-    <div
-      class={`tc-row tc-change${isRowCurrent ? ' is-current-row' : ''}${isRowReviewed ? ' is-reviewed-row' : ''}`}
-    >
+    <div class={`tc-row tc-change${isCurrent ? ' is-current-row' : ''}`}>
       <div class={`tc-cell is-inline is-${row.tone}`}>
         <span class="tc-ln" aria-hidden="true">
           {row.beforeNumber ?? ''}
@@ -1658,11 +1622,7 @@ function InlineRow({ row, states }: { row: InlineLine; states: ChangeState[] }) 
         <span class="tc-ln" aria-hidden="true">
           {row.afterNumber ?? ''}
         </span>
-        <span class="tc-code">
-          {row.parts.length === 0
-            ? '\u200b'
-            : row.parts.map((part, i) => <PartView key={i} part={part} states={states} />)}
-        </span>
+        <span class="tc-code">{renderParts(row.parts, states)}</span>
       </div>
     </div>
   );
@@ -1732,7 +1692,6 @@ export const textCompare: ToolDefinition = {
       id: 'compare',
       label: '別の文章と比べる',
       detail: '文章比較：もう1つの文章と並べて違いを見る',
-      icon: 'files',
       accepts: (input) =>
         (input.kind === 'text' && !isBlankText(input.text)) ||
         (input.kind === 'files' &&

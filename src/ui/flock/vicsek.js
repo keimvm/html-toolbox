@@ -1,7 +1,7 @@
 // Vicsek モデル：どの個体も同じ速さで進み、半径 r の中にいる仲間の平均の向きへ、ゆらぎ eta を足して向き直る。
 // 端は反対側につながる。長さの単位は CSS の px、時間の単位は 1 歩。
 // 近づきすぎた仲間からは離れ、文字やボタンの周りを空けて進む。
-export function createFlock({ n, w, h, r, v, eta, gap = 0, seed = 1 }) {
+export function createFlock({ n, w, h, r, v, eta, gap, seed, force }) {
   const x = new Float32Array(n),
     y = new Float32Array(n),
     a = new Float32Array(n); // いまの位置と向き
@@ -27,24 +27,18 @@ export function createFlock({ n, w, h, r, v, eta, gap = 0, seed = 1 }) {
   }
 
   const flock = {
-    n,
     w,
     h,
     r,
-    v,
-    eta,
     x,
     y,
     a,
     px,
     py,
     pa,
-    rand,
-    gap, // これより近い仲間からは離れる
-    force: null,
 
     step() {
-      const { w, h, r, v, eta, gap, force } = flock;
+      const { w, h } = flock;
       // 一辺が r 以上のます目に分け、隣の 9 ますだけを見る。計算は個体の数にほぼ比例する
       const cols = Math.max(1, Math.floor(w / r)),
         rows = Math.max(1, Math.floor(h / r));
@@ -90,12 +84,10 @@ export function createFlock({ n, w, h, r, v, eta, gap = 0, seed = 1 }) {
             }
           }
         }
-        if (force) {
-          out.x = out.y = 0;
-          force(px[i], py[i], out);
-          c += out.x;
-          s += out.y;
-        }
+        out.x = out.y = 0;
+        force(px[i], py[i], out);
+        c += out.x;
+        s += out.y;
         a[i] = Math.atan2(s, c) + (rand() - 0.5) * eta; // eta は 0（ゆらぎなし）〜 2π（ばらばら）
         x[i] = (px[i] + v * Math.cos(a[i]) + w) % w;
         y[i] = (py[i] + v * Math.sin(a[i]) + h) % h;

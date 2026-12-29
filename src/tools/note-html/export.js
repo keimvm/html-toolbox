@@ -35,10 +35,7 @@ function dataUrl(window, blob) {
  * styles は HTML エクスポートに入れる本文の CSS（document.css）。
  * 画面の CSS とは別に持ち、出力は常にライトの本文にする。
  */
-export function createExporter(
-  window,
-  { onError, styles = () => window.document.getElementById('document-styles')?.textContent ?? '' },
-) {
+export function createExporter(window, { onError, styles }) {
   const document = window.document;
   // 画面を閉じたら、ダウンロード用に残している blob URL をすぐ解放する。
   const downloads = new window.AbortController();
@@ -103,10 +100,10 @@ export function createExporter(
           "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
         output.head.append(policy);
         const style = output.createElement('style');
-        style.textContent = styles();
+        style.textContent = styles;
         output.head.append(style);
         output.body.append(output.importNode(article, true));
-        // 閲覧中のDOMへdata URLを設定するとアプリのCSPに拒否されるため、非アクティブな出力文書で置換する。
+        // blob URLは出力したファイルからは読めないため、出力する文書の画像をdata URLに置き換えて内包する。
         for (const img of output.querySelectorAll('img'))
           img.src = await waitFor(dataUrl(window, renderer.imageBlobs.get(img.src)), signal);
         const blob = new window.Blob(['<!DOCTYPE html>\n', output.documentElement.outerHTML], {

@@ -1,9 +1,10 @@
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import * as diff from '../../engine/diff';
 import { compare, splitLines, type Block } from './compare';
 
 // 差分は共通部品の Rust の WebAssembly（src/engine/diff/wasm/）。Vite の起動時に cargo でビルドしたものを読み込む。
 beforeAll(() => diff.loadDiff());
+afterEach(() => vi.restoreAllMocks());
 
 /** 変わったまとまりを、前と後の文章に組み立て直す。 */
 function rebuild(blocks: Block[]) {
@@ -95,17 +96,13 @@ describe('compare', () => {
     const before = '甲の'.repeat(100);
     const after = '乙の'.repeat(100);
     const segments = vi.spyOn(Intl.Segmenter.prototype, 'segment');
-    try {
-      const result = compare(before, after)!;
-      expect(result.rough).toBe(false);
-      expect(result.changes).toBe(1);
-      expect(rebuild(result.blocks)).toEqual({ before, after });
-      // 時間の実測には頼らず、書記素に分ける文字数が入力の総量以内であることを確かめる。
-      const visited = segments.mock.calls.reduce((sum, [text]) => sum + text.length, 0);
-      expect(visited).toBeLessThanOrEqual(before.length + after.length);
-    } finally {
-      segments.mockRestore();
-    }
+    const result = compare(before, after)!;
+    expect(result.rough).toBe(false);
+    expect(result.changes).toBe(1);
+    expect(rebuild(result.blocks)).toEqual({ before, after });
+    // 時間の実測には頼らず、書記素に分ける文字数が入力の総量以内であることを確かめる。
+    const visited = segments.mock.calls.reduce((sum, [text]) => sum + text.length, 0);
+    expect(visited).toBeLessThanOrEqual(before.length + after.length);
   });
 
   test('全体の期限を使い切ったら、残るまとまりは書記素に分けず行単位で示す', () => {
@@ -119,18 +116,47 @@ describe('compare', () => {
       return runs;
     });
     const segments = vi.spyOn(Intl.Segmenter.prototype, 'segment');
-    try {
-      const result = compare(before, after)!;
-      expect(result.rough).toBe(true);
-      expect(result.changes).toBe(2);
-      expect(rebuild(result.blocks)).toEqual({ before, after });
-      expect(tokens).toHaveBeenCalledTimes(1);
-      expect(segments).not.toHaveBeenCalled();
-    } finally {
-      segments.mockRestore();
-      tokens.mockRestore();
-      clock.mockRestore();
-    }
+    const result = compare(before, after)!;
+    expect(result.rough).toBe(true);
+    expect(result.changes).toBe(2);
+    expect(rebuild(result.blocks)).toEqual({ before, after });
+    expect(tokens).toHaveBeenCalledTimes(1);
+    expect(segments).not.toHaveBeenCalled();
+  });
+
+  test('行の中の差分の途中で期限を過ぎたら、行ごと入れ替わったものとして示す', () => {
+    const before = '甲乙丙丁戊\n';
+    const after = 'あいうえお\n';
+    const realDiff = diff.diffTokens;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+    const tokens = vi
+      .spyOn(diff, 'diffTokens')
+      .mockImplementationOnce((a, b, options) => {
+        const runs = realDiff(a, b, options);
+        clock.mockReturnValue(200);
+        return runs;
+      })
+      .mockImplementationOnce((a, b, options) => {
+        // WebAssembly が時刻を確かめるたびに進め、残り300ミリ秒を計算の途中で使い切る。
+        let now = 200;
+        clock.mockImplementation(() => (now += 200));
+        return realDiff(a, b, options);
+      });
+    expect(compare(before, after)).toEqual({
+      blocks: [
+        {
+          kind: 'change',
+          parts: [
+            { kind: 'removed', text: before, change: 0 },
+            { kind: 'added', text: after, change: 0 },
+          ],
+        },
+      ],
+      changes: 1,
+      rough: true,
+    });
+    expect(tokens.mock.calls.map((call) => call[2].timeout)).toEqual([500, 300]);
+    expect(tokens).toHaveNthReturnedWith(2, undefined);
   });
 
   test('書記素を分けない', () => {
@@ -163,16 +189,14 @@ describe('compare', () => {
   });
 
   test('行の差分が期限内に終わらなければ undefined', () => {
-    const before = Array.from({ length: 200 }, (_, i) => `前の${i}行目\n`).join('');
-    const after = Array.from({ length: 200 }, (_, i) => `後の${i}行目\n`).join('');
+    const before = '甲\n乙\n';
+    const after = '丙\n丁\n';
     expect(compare(before, after)).toBeDefined();
-    // 差分の WebAssembly は Date.now() で期限を過ぎたかを確かめる。時刻を進め、計算の途中で必ず期限を過ぎるようにする。
-    let now = Date.now();
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
-    try {
-      expect(compare(before, after)).toBeUndefined();
-    } finally {
-      clock.mockRestore();
-    }
+    // 残り300ミリ秒で計算を始め、WASM が時刻を確かめる2回目に期限を過ぎる。
+    let now = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 200));
+    const tokens = vi.spyOn(diff, 'diffTokens');
+    expect(compare(before, after)).toBeUndefined();
+    expect(tokens.mock.calls.map((call) => call[2].timeout)).toEqual([300]);
   });
 });

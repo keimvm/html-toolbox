@@ -6,13 +6,7 @@ import { errorText } from '../../lib/files';
 import { convert, decode, type Converted } from './convert';
 import { noEdits, type Edits, type Size } from './geometry';
 import { emptyHistory, type History } from './history';
-import {
-  defaultSettings,
-  effective,
-  extension,
-  type GlobalSettings,
-  type Overrides,
-} from './settings';
+import { defaultSettings, extension, type Settings } from './settings';
 
 /** 一覧の1枚。画面は revision を読んで描き直す（Item は直接書き換える）。 */
 export interface Item {
@@ -30,7 +24,8 @@ export interface Item {
   edits: Edits;
   /** edits の取り消し・やり直し。 */
   history: History;
-  overrides: Overrides;
+  /** 変換設定。変えるときは changeSettings・applyToAll で置き換える。 */
+  settings: Settings;
   /** 設定・編集を変えるたびに増やす。 */
   version: number;
   /** result を作ったときの version。 */
@@ -57,7 +52,8 @@ function unsupported(item: Item) {
 
 export function createItems() {
   const items = signal<readonly Item[]>([]);
-  const settings = signal<GlobalSettings>(defaultSettings());
+  /** 新しく加える画像の設定。「すべての画像に適用」だけで変わる。 */
+  let baseSettings = defaultSettings();
   /** 画像の中身（変換結果・編集・保存済み）を変えたら増やす。 */
   const revision = signal(0);
   /** 個別の画面で開いている画像。先に変換する。 */
@@ -81,12 +77,7 @@ export function createItems() {
       else {
         item.size = { width: bitmap.width, height: bitmap.height };
         checkStale();
-        const result = await convert(
-          bitmap,
-          item.edits,
-          effective(settings.value, item.overrides),
-          checkStale,
-        );
+        const result = await convert(bitmap, item.edits, item.settings, checkStale);
         checkStale();
         if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
         item.thumbnailUrl = URL.createObjectURL(result.thumbnail);
@@ -135,7 +126,6 @@ export function createItems() {
 
   return {
     items,
-    settings,
     revision,
     schedule,
     setCurrent(item: Item | null) {
@@ -151,7 +141,7 @@ export function createItems() {
         size: null,
         edits: noEdits(),
         history: emptyHistory(),
-        overrides: {},
+        settings: baseSettings,
         version: 0,
         done: -1,
         result: null,
@@ -181,25 +171,17 @@ export function createItems() {
         items.value = [];
       });
     },
-    setSettings(next: GlobalSettings) {
-      const previous = settings.value;
-      if (
-        next.format === previous.format &&
-        next.scale === previous.scale &&
-        next.quality === previous.quality
-      )
-        return;
-      batch(() => {
-        settings.value = next;
-        for (const item of items.value) schedule(item);
-      });
+    /** 1枚の設定の一部を変える。今の設定から新しいものを作り、ほかの画像の設定は変えない。 */
+    changeSettings(item: Item, changes: Partial<Settings>) {
+      item.settings = { ...item.settings, ...changes };
+      schedule(item);
     },
-    /** 指定した設定を基準にし、一覧のすべての画像に一括適用する。 */
-    applyToAll(next: GlobalSettings) {
+    /** 一覧のすべての画像と、この後に加える画像を、指定した設定にする。 */
+    applyToAll(next: Settings) {
+      baseSettings = next;
       batch(() => {
-        settings.value = next;
         for (const item of items.value) {
-          item.overrides = {};
+          item.settings = next;
           schedule(item);
         }
       });

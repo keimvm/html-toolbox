@@ -35,38 +35,13 @@ export const MAX_COLS = 50;
 
 export const normalizeNewlines = (text: string): string => text.replace(/\r\n?/gu, '\n');
 
-export function normalizeTable(table: TableData): TableData {
-  const maxRowCols = table.rows.reduce((max, row) => Math.max(max, row.length), 0);
-  const colCount = Math.min(MAX_COLS, Math.max(1, table.alignments.length, maxRowCols));
-  const alignments: Align[] = Array.from({ length: colCount }, (_, col) => {
-    const align = table.alignments[col];
-    return align === 'center' || align === 'right' ? align : 'left';
-  });
-  const sourceRows =
-    table.rows.length > 0
-      ? table.rows.slice(0, MAX_ROWS)
-      : [Array.from({ length: colCount }, () => '')];
-  const rows = sourceRows.map((row) =>
-    Array.from({ length: colCount }, (_, col) => normalizeNewlines(row[col] ?? '')),
-  );
-  return {
-    rows,
-    alignments,
-    hasHeader: Boolean(table.hasHeader),
-  };
-}
-
-export function createEmptyTable(
-  rowCount = DEFAULT_ROWS,
-  colCount = DEFAULT_COLS,
-  hasHeader = true,
-): TableData {
+export function createEmptyTable(rowCount = DEFAULT_ROWS, colCount = DEFAULT_COLS): TableData {
   const rows = Math.min(MAX_ROWS, Math.max(1, rowCount));
   const cols = Math.min(MAX_COLS, Math.max(1, colCount));
   return {
     rows: Array.from({ length: rows }, () => Array.from({ length: cols }, () => '')),
     alignments: Array.from({ length: cols }, () => 'left' as const),
-    hasHeader,
+    hasHeader: true,
   };
 }
 
@@ -134,7 +109,7 @@ export function isSingleCellRange(range: CellRange): boolean {
   return range.start.row === range.end.row && range.start.col === range.end.col;
 }
 
-export function clampPos(table: TableData, pos: CellPos): CellPos {
+function clampPos(table: TableData, pos: CellPos): CellPos {
   const maxRow = Math.max(0, table.rows.length - 1);
   const maxCol = Math.max(0, table.alignments.length - 1);
   return {
@@ -249,12 +224,6 @@ export function moveCol(table: TableData, from: number, to: number): TableData {
     return next;
   });
   return { ...table, rows, alignments };
-}
-
-export function setAlignment(table: TableData, col: number, align: Align): TableData {
-  if (col < 0 || col >= table.alignments.length || table.alignments[col] === align) return table;
-  const alignments = table.alignments.map((current, index) => (index === col ? align : current));
-  return { ...table, alignments };
 }
 
 export function setRangeAlignment(table: TableData, range: CellRange, align: Align): TableData {

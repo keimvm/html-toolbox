@@ -16,7 +16,6 @@ import {
   moveRow,
   replaceWithGrid,
   resizeTable,
-  setAlignment,
   setCell,
   setRangeAlignment,
   sliceRange,
@@ -103,7 +102,7 @@ test('行・列の追加、削除、移動ができ、最後の1行・1列は削
 test('範囲クリア・範囲揃え変更・部分切り出しが矩形範囲に対して正しく動く', () => {
   const base: TableData = {
     hasHeader: true,
-    alignments: ['left', 'left', 'left'],
+    alignments: ['right', 'left', 'left'],
     rows: [
       ['H1', 'H2', 'H3'],
       ['1', '2', '3'],
@@ -120,7 +119,7 @@ test('範囲クリア・範囲揃え変更・部分切り出しが矩形範囲�
   ]);
 
   const aligned = setRangeAlignment(
-    setAlignment(base, 0, 'right'),
+    base,
     { start: { row: 0, col: 1 }, end: { row: 2, col: 2 } },
     'center',
   );

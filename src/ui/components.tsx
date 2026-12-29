@@ -76,7 +76,6 @@ export function Dialog({
   actions,
   class: className,
   busy = false,
-  labelledBy,
   initialFocus,
 }: {
   open: boolean;
@@ -87,7 +86,6 @@ export function Dialog({
   class?: string;
   /** 処理中は Escape で閉じない。 */
   busy?: boolean;
-  labelledBy?: string;
   /** 開いたときにフォーカスする要素の CSS セレクター。 */
   initialFocus?: string;
 }) {
@@ -105,7 +103,7 @@ export function Dialog({
     <dialog
       ref={ref}
       class={classes('tb-dialog', className)}
-      aria-labelledby={labelledBy ?? (title ? titleId : undefined)}
+      aria-labelledby={title ? titleId : undefined}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
@@ -142,7 +140,6 @@ export function Menu({
   class: className,
   buttonClass,
   disabled,
-  variant = 'quiet',
   placement,
 }: {
   label: string;
@@ -153,16 +150,14 @@ export function Menu({
   class?: string;
   buttonClass?: string;
   disabled?: boolean;
-  variant?: ButtonVariant;
-  placement?: 'bottom-start' | 'bottom-end';
+  placement?: 'bottom-start';
 }) {
   const id = useId();
   const anchor = useRef(`--tb-menu-${++anchors}`);
-  const panel = useRef<HTMLDivElement>(null);
   return (
     <>
       <Button
-        variant={variant}
+        variant="quiet"
         class={classes(!text && 'tb-icon-button', buttonClass)}
         icon={icon}
         aria-label={text ? undefined : label}
@@ -175,7 +170,6 @@ export function Menu({
         {text && <Icon name="chevron-down" class="tb-menu-caret" />}
       </Button>
       <div
-        ref={panel}
         id={id}
         popover="auto"
         class={classes('tb-popover', className)}
@@ -186,8 +180,7 @@ export function Menu({
           } as JSX.CSSProperties
         }
         onClick={(event) => {
-          if ((event.target as Element).closest('button:not([data-keep-open])'))
-            panel.current?.hidePopover();
+          if ((event.target as Element).closest('button')) event.currentTarget.hidePopover();
         }}
       >
         {children}
@@ -222,16 +215,14 @@ export function Field({
   hint,
   error,
   children,
-  class: className,
 }: {
   label: ComponentChildren;
   hint?: ComponentChildren;
   error?: ComponentChildren;
   children: ComponentChildren;
-  class?: string;
 }) {
   return (
-    <label class={classes('tb-field', className)}>
+    <label class="tb-field">
       <span class="tb-label">{label}</span>
       {children}
       {hint && <span class="tb-hint">{hint}</span>}
@@ -285,13 +276,11 @@ export function EmptyState({
   title,
   children,
   actions,
-  note,
 }: {
   icon: IconName;
   title: ComponentChildren;
   children?: ComponentChildren;
   actions?: ComponentChildren;
-  note?: ComponentChildren;
 }) {
   return (
     <div class="tb-empty">
@@ -301,7 +290,6 @@ export function EmptyState({
       <h2 class="tb-empty-title">{title}</h2>
       {children && <div class="tb-empty-text">{children}</div>}
       {actions && <div class="tb-empty-actions">{actions}</div>}
-      {note && <p class="tb-empty-note">{note}</p>}
     </div>
   );
 }

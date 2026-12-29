@@ -77,6 +77,27 @@ test('ローカル画像だけを blob URL で表示し、終了時に解放す�
   assert.equal(png.reads, 1);
   output.dispose();
 });
+test('画像の種類を大文字・小文字によらず拡張子から決める', async () => {
+  const types = {
+    'a.PNG': 'image/png',
+    'b.jpg': 'image/jpeg',
+    'c.JPEG': 'image/jpeg',
+    'd.gif': 'image/gif',
+    'e.webp': 'image/webp',
+  };
+  const names = Object.keys(types);
+  const files = names.map((name) => new MemoryFile(name));
+  const root = new MemoryDirectory('root', [new MemoryDirectory('仕事', files)]);
+  const source = names.map((name) => `![${name}](${name})`).join('\n\n');
+  const { container, output } = render(source, { root });
+  await output.ready;
+  const images = [...container.querySelectorAll('img')];
+  assert.deepEqual(
+    Object.fromEntries(images.map((img) => [img.alt, output.imageBlobs.get(img.src).type])),
+    types,
+  );
+  output.dispose();
+});
 test('リンクやコードを含む見出しのスラッグは表示文字だけから生成する', async () => {
   for (const mode of ['interactive', 'export']) {
     const { container, output } = render('## [API](https://example.com) `get` 概要', { mode });

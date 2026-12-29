@@ -678,7 +678,9 @@
   min-height: 280px;
   flex: 1;
 }
-.pe-panel-actions {
+.pe-panel-actions,
+.pe-image-chips,
+.pe-filter-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -688,11 +690,6 @@
 }
 
 /* 画像タブ */
-.pe-image-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .pe-image-chip-size {
   opacity: 0.75;
   font-size: 12px;
@@ -733,11 +730,6 @@
 }
 
 /* 要素を削除タブ */
-.pe-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .pe-elements {
   display: grid;
   gap: 2px;

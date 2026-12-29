@@ -1,13 +1,13 @@
 // タイマー。ラップ付きのストップウォッチと、時間になると音と表示で知らせるタイマー。
 // 時間は刻みを数えず時刻の差（Date.now()）で求め、画面が見えている間だけ毎フレーム描き直す。
 // ほかのツールに移っても、タブが裏にあっても動き続ける。計った時間・ラップ・決めた時間は保存しない（ラップはコピーできる）。
-import { batch, computed, signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { ToolDefinition } from '../../app/tool';
 import { copyText } from '../../lib/clipboard';
-import { isEditable } from '../../lib/platform';
+import { isComposingKey, isEditable } from '../../lib/platform';
 import { Button, dismissToast, Segmented, TimeDigits, toast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { usePageInput } from '../../ui/input';
@@ -216,10 +216,7 @@ function create() {
     tick();
   }
   function resetTimer() {
-    batch(() => {
-      stopRinging();
-      countdown.value = resetCountdown(countdown.value);
-    });
+    countdown.value = resetCountdown(countdown.value);
     scheduleEnd();
     tick();
   }
@@ -231,7 +228,7 @@ function create() {
   // Space：スタート・一時停止、L：ラップ、Esc：鳴っている音を止める。ボタンや入力欄にいるときはそちらに譲る。
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.defaultPrevented || isComposingKey(event)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape' && timerPhase.value === 'ringing') {
       event.preventDefault();

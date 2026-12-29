@@ -2,7 +2,7 @@
 // 表パーサー（Markdown 表・HTML テーブル・TSV・CSV・ホーム受け取り判定・ラウンドトリップ）の単体テスト。
 import { expect, test } from 'vitest';
 import { toExcelHtml, toMarkdown, toTsv } from './format';
-import type { TableData } from './model';
+import { MAX_COLS, type TableData } from './model';
 import {
   looksLikeTableText,
   parseDelimited,
@@ -51,6 +51,51 @@ test('parseMarkdownTable は見出しなし出力（空ヘッダー行）を has
   });
 });
 
+test('Markdown でコピーして貼り戻しても、セルに元からある \\ を消さない', () => {
+  const original: TableData = {
+    hasHeader: true,
+    alignments: ['left', 'left', 'left'],
+    rows: [
+      ['1つ', '2つ', '末尾'],
+      ['A\\|B', 'A\\\\|B', 'C:\\'],
+    ],
+  };
+  expect(parseMarkdownTable(toMarkdown(original))?.rows).toEqual(original.rows);
+});
+
+test('parseMarkdownTable は空のセルと足りないセルを空欄にし、列をずらさない', () => {
+  expect(
+    parseMarkdownTable('| A | B | C |\r\n| :--- | :---: | --- |\r\n| 1 |  | 3 |\r\n| 4 |\r\n'),
+  ).toEqual({
+    rows: [
+      ['A', 'B', 'C'],
+      ['1', '', '3'],
+      ['4', '', ''],
+    ],
+    alignments: ['left', 'center', 'left'],
+    hasHeader: true,
+    format: 'markdown',
+  });
+  // 空の見出しだけの表は、データ行がないので見出しを残す。
+  expect(parseMarkdownTable('|  |  |\n| --- | ---: |')).toEqual({
+    rows: [['', '']],
+    alignments: ['left', 'right'],
+    hasHeader: true,
+    format: 'markdown',
+  });
+});
+
+test('表が2つある Markdown は、strict では表とみなさず、strict でなければ先頭の表だけを読む', () => {
+  const text = '| A |\n| --- |\n| 1 |\n\n| B |\n| ---: |\n| 2 |';
+  expect(parseMarkdownTable(text)).toBeNull();
+  expect(parseMarkdownTable(text, { strict: false })).toEqual({
+    rows: [['A'], ['1']],
+    alignments: ['left'],
+    hasHeader: true,
+    format: 'markdown',
+  });
+});
+
 test('parseHtmlTable は toExcelHtml の出力（見出し・揃え・セル内改行）と結合セルを正しく読み込む', () => {
   const original: TableData = {
     hasHeader: true,
@@ -81,6 +126,19 @@ test('parseHtmlTable は toExcelHtml の出力（見出し・揃え・セル内�
   expect(merged?.hasHeader).toBe(true);
 });
 
+test('結合セルの幅・高さが 0 や数値以外なら 1 とみなし、大きすぎる値は上限に収める', () => {
+  const parsed = parseHtmlTable(
+    '<table><tr><td colspan="0">A</td><td rowspan="x">B</td><td colspan="999">C</td></tr>' +
+      '<tr><td rowspan="0">1</td><td>2</td><td rowspan="999">3</td></tr>' +
+      '<tr><td>4</td><td>5</td></tr></table>',
+  );
+  expect(parsed?.rows).toEqual([
+    ['A', 'B', 'C', ...Array.from({ length: MAX_COLS - 3 }, () => '')],
+    ['1', '2', '3'],
+    ['4', '5', ''],
+  ]);
+});
+
 test('parseDelimited はクォート内改行・"" エスケープ・UTF-8 BOM を正しく解析する', () => {
   const original: TableData = {
     hasHeader: true,
@@ -95,6 +153,11 @@ test('parseDelimited はクォート内改行・"" エスケープ・UTF-8 BOM �
   expect(parseDelimited('\uFEFF"a,b","c""d"\r\n"1\n2",3\r\n', ',')).toEqual([
     ['a,b', 'c"d'],
     ['1\n2', '3'],
+  ]);
+  // 引用符を含む入力でも、引用の外の区切りと改行で空欄を落とさない。
+  expect(parseDelimited('a,"b,\n""c""",\n,"",', ',')).toEqual([
+    ['a', 'b,\n"c"', ''],
+    ['', '', ''],
   ]);
 });
 
@@ -126,6 +189,29 @@ test('引用符のない CSV・TSV は途中と行末の空欄を残し、末尾
     ...rows,
     [''],
   ]);
+});
+
+test('ツール一覧で、引用符内だけにタブがある CSV を正しい列で受け取る', () => {
+  const text = '"左\t右",数量\nりんご,"3\t個"';
+  expect(looksLikeTableText(text)).toBe(true);
+  expect(parseTableInput({ text, pasteTarget: 'home' })).toEqual({
+    rows: [
+      ['左\t右', '数量'],
+      ['りんご', '3\t個'],
+    ],
+    format: 'csv',
+  });
+  expect(looksLikeTableText(' "a,b",c\n1,2')).toBe(false);
+  expect(parseTableInput({ text: 'A,B\tC\n"D",E\tF', pasteTarget: 'home' })?.format).toBe('tsv');
+});
+
+test('表と判別できない文章は、指定したときだけ引用符と途中の空行を残して1列にする', () => {
+  const text = '"引用"のある文\n\n次の行\n';
+  expect(parseTableInput({ text })).toBeNull();
+  expect(parseTableInput({ text, pasteTarget: 'grid' })).toEqual({
+    rows: [['"引用"のある文'], [''], ['次の行']],
+    format: 'lines',
+  });
 });
 
 test('parseTableInput はファイル名とクリップボードの優先順位で形式を自動判別する', () => {

@@ -18,17 +18,17 @@ import {
 /** File System Access API の模擬。close() まで書き込み内容を反映しない（ブラウザーの一時ファイルと同じ）。 */
 class MemoryFile implements FileHandle {
   writes = 0;
-  failWrite = false;
+  aborts = 0;
+  writeError?: Error;
   constructor(public text = '') {}
   async getFile() {
     return new File([this.text], LIBRARY_FILE) as File;
   }
   async createWritable() {
     let pending = '';
-    let aborted = false;
     const writable = {
       write: async (data: string) => {
-        if (this.failWrite) throw new DOMException('', 'QuotaExceededError');
+        if (this.writeError) throw this.writeError;
         pending += data;
       },
       close: async () => {
@@ -36,10 +36,7 @@ class MemoryFile implements FileHandle {
         this.writes += 1;
       },
       abort: async () => {
-        aborted = true;
-      },
-      get aborted() {
-        return aborted;
+        this.aborts += 1;
       },
     };
     return writable as unknown as FileSystemWritableFileStream;
@@ -132,11 +129,12 @@ describe('保存ファイルへの書き込み', () => {
     expect(file.writes).toBe(0);
   });
 
-  test('書き込みに失敗したら元の内容を残し、例外を伝える', async () => {
+  test('書き込みに失敗したら中断して元の内容を残し、同じ例外を伝える', async () => {
     const before = serializeLibrary(library(['要約']));
     const file = new MemoryFile(before);
-    file.failWrite = true;
-    await expect(changeLibrary(file, (l) => l)).rejects.toThrow();
+    file.writeError = new DOMException('', 'QuotaExceededError');
+    await expect(changeLibrary(file, emptyLibrary)).rejects.toBe(file.writeError);
+    expect(file.aborts).toBe(1);
     expect(file.text).toBe(before);
   });
 
@@ -189,6 +187,15 @@ describe('本人用サイトの保存先', () => {
     const changed = await changeLibrary(store, ({ prompts }) => library([prompts[0]!.title, '後']));
     expect(changed).toEqual(library(['更新後', '後']));
     expect(text).toBe(serializeLibrary(changed));
+  });
+
+  test('保存に失敗したら成功として扱わず、同じ例外を伝える', async () => {
+    const failure = new Error('ほかの端末で更新されています。');
+    const store = {
+      read: async () => ({ text: serializeLibrary(library(['先'])), revision: '1' }),
+      write: () => Promise.reject(failure),
+    };
+    await expect(changeLibrary(store, emptyLibrary)).rejects.toBe(failure);
   });
 
   test('空の応答・不正な形式・更新番号なしは上書きしない', async () => {

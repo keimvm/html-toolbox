@@ -4,13 +4,13 @@
 import type { PdfDocumentObject } from '@embedpdf/models';
 import { computed, signal } from '@preact/signals';
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { openTool } from '../../app/workspace';
 import { pdfEngine } from '../../engine/pdf/client';
 import { MAX_PDF_BYTES } from '../../engine/pdf/limits';
-import type { Inspection, PageElement, PageRef } from '../../engine/pdf/types';
+import type { Inspection, Operations, PageElement, PageRef } from '../../engine/pdf/types';
 import { copyText } from '../../lib/clipboard';
 import { downloadBlob, safeFileName } from '../../lib/download';
 import { isPdf, pickFiles } from '../../lib/files';
@@ -102,6 +102,42 @@ const refOf = ({ sourceId, sourceIndex, rotation }: EditorPage): PageRef => ({
 });
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'PDFを処理できませんでした。';
+
+function pageKey(page: PageRef) {
+  return `${page.sourceId}:${page.sourceIndex}:${page.rotation}`;
+}
+
+function usePdfPreview(request: Operations['render']['args'] | Operations['image']['args'] | null) {
+  const key = request && pageKey(request.page);
+  const scale = request && 'scale' in request ? request.scale : null;
+  const index = request && 'index' in request ? request.index : null;
+  // 回転を取り消して同じキーに戻っても、解放済みの URL を再び使わないよう描画ごとに結果を分ける。
+  const preview = useMemo(
+    () => signal<{ url: string } | { error: string } | null>(null),
+    [key, scale, index],
+  );
+  useEffect(() => {
+    if (!request) return;
+    let alive = true;
+    let url: string | undefined;
+    const job =
+      'scale' in request ? pdfEngine().call('render', request) : pdfEngine().call('image', request);
+    job
+      .then((blob) => {
+        if (!alive) return;
+        url = URL.createObjectURL(blob);
+        preview.value = { url };
+      })
+      .catch((error) => {
+        if (alive) preview.value = { error: errorMessage(error) };
+      });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [preview]);
+  return preview.value;
+}
 
 function PageJump({
   current,
@@ -206,6 +242,8 @@ function create() {
     void revision.value;
     return editor.pages;
   };
+  /** 元の PDF が2つ以上あるか。要素を取り除いたページも別の元 PDF として数える。 */
+  const multiSource = computed(() => new Set(pages().map((page) => page.sourceId)).size > 1);
   const base = () => baseName(filename.value) || 'PDF';
   const size = (page: EditorPage) => {
     const original = sources.get(page.sourceId)!.doc.pages[page.sourceIndex]!;
@@ -380,9 +418,8 @@ function create() {
     if (files.length) await openFiles(files);
   }
 
-  async function closeDocument({ confirm = true } = {}) {
+  async function closeDocument() {
     if (
-      confirm &&
       editor.changed &&
       !(await confirmAction(
         '保存せずに閉じますか？',
@@ -505,27 +542,28 @@ function create() {
   };
   const rotateLeft = (ids?: string[]) => rotate(-90, ids);
   const rotateRight = (ids?: string[]) => rotate(90, ids);
+  /** ページの並びや回転が元と同じでも、別の編集を取り消さない。 */
+  const undoAction = () => {
+    const removed = editor.lastEdit;
+    return {
+      label: '元に戻す',
+      run: () => {
+        if (editor.lastEdit !== removed)
+          toast('履歴が変わったため、この知らせからは元に戻せません。');
+        else if (busy.value) toast('処理中は元に戻せません。');
+        else undo();
+      },
+    };
+  };
   const removePages = (ids = targets()) => {
     const pageIndex = editor.pages.findIndex((item) => ids.includes(item.id));
     if (pageIndex < 0) return false;
     if (!edit(() => editor.remove(ids), { scroll: false })) return false;
-    const removed = JSON.stringify(editor.pages);
     toast(
       ids.length > 1
         ? `${ids.length}ページを削除しました。`
         : `${pageIndex + 1}ページ目を削除しました。`,
-      {
-        action: {
-          label: '元に戻す',
-          run: () => {
-            if (JSON.stringify(editor.pages) === removed) undo();
-            else
-              toast(
-                `削除した後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で戻してください。`,
-              );
-          },
-        },
-      },
+      { action: undoAction() },
     );
     return true;
   };
@@ -628,20 +666,9 @@ function create() {
       });
       clearPageSelectionState();
       changed({ scroll: false });
-      // 知らせを出している間にほかの編集をしたら、その編集を取り消さない。
-      const removed = JSON.stringify(editor.pages);
       toast(`${indices.length}個の要素を取り除きました。`, {
         tone: 'success',
-        action: {
-          label: '元に戻す',
-          run: () => {
-            if (JSON.stringify(editor.pages) === removed) undo();
-            else
-              toast(
-                `取り除いた後にページを変えたため、ここからは戻せません。「元に戻す」（${modKey}+Z）で1つずつ戻してください。`,
-              );
-          },
-        },
+        action: undoAction(),
       });
     });
   }
@@ -671,9 +698,7 @@ function create() {
     await task(async () => {
       const blob =
         state.format === 'PDF'
-          ? new Blob([await pdfEngine().call('export', { pages: editor.pages.map(refOf) })], {
-              type: 'application/pdf',
-            })
+          ? await exportFile()
           : await pdfEngine().call('render', {
               page: refOf(editor.selected!),
               scale: 2,
@@ -706,12 +731,9 @@ function create() {
 
   function onKeyDown(event: KeyboardEvent) {
     if (busy.value || event.isComposing || !editor.pages.length) return;
-    if (event.key === 'Escape' && inspecting.value && !event.defaultPrevented) {
-      toggleInspector(false);
-      return;
-    }
-    if (event.key === 'Escape' && picked.value.size && !event.defaultPrevented) {
-      picked.value = new Set();
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (inspecting.value) toggleInspector(false);
+      else if (picked.value.size) picked.value = new Set();
       return;
     }
     const choice =
@@ -750,11 +772,8 @@ function create() {
 
   // ── 画面 ──
 
-  function thumbnailKey(page: EditorPage) {
-    return `${page.sourceId}:${page.sourceIndex}:${page.rotation}`;
-  }
   function loadThumbnail(page: EditorPage) {
-    const key = thumbnailKey(page);
+    const key = pageKey(page);
     const cached = thumbnails.get(key);
     if (cached) return Promise.resolve(cached);
     let job = thumbnailJobs.get(key);
@@ -850,21 +869,11 @@ function create() {
 
   // Editor はページを直接書き換えるため、props が同じでも revision を読んで描き直す
   // （@preact/signals は props の変わらない部品の描き直しを省く）。
-  function Thumbnail({
-    page,
-    index,
-    total,
-    multiSource,
-  }: {
-    page: EditorPage;
-    index: number;
-    total: number;
-    multiSource: boolean;
-  }) {
+  function Thumbnail({ page, index, total }: { page: EditorPage; index: number; total: number }) {
     void revision.value;
     const ref = useRef<HTMLDivElement>(null);
-    const [url, setUrl] = useState(() => thumbnails.get(thumbnailKey(page)));
-    const key = thumbnailKey(page);
+    const key = pageKey(page);
+    const [url, setUrl] = useState(() => thumbnails.get(key));
     useEffect(() => {
       const cached = thumbnails.get(key);
       if (cached) {
@@ -982,7 +991,7 @@ function create() {
         </button>
         <div class="pe-thumb-foot">
           <span class="pe-thumb-number">{index + 1}</span>
-          {multiSource && (
+          {multiSource.value && (
             <span class="pe-thumb-source" title={source.name}>
               {baseName(source.name)}
             </span>
@@ -1014,7 +1023,6 @@ function create() {
     const list = pages();
     const index = editor.selectedIndex;
     const off = busy.value;
-    const multiSource = new Set(list.map((item) => item.sourceId)).size > 1;
     const organizing = layout.value === 'organize';
     const selectedRef = useRef<HTMLDivElement>(null);
     // 選んだページが一覧の外にあれば、一覧の中だけを動かして見せる（画面全体は動かさない）。
@@ -1064,13 +1072,7 @@ function create() {
         </div>
         <div class="pe-rail-list tb-scroll" ref={selectedRef}>
           {list.map((page, at) => (
-            <Thumbnail
-              key={page.id}
-              page={page}
-              index={at}
-              total={list.length}
-              multiSource={multiSource}
-            />
+            <Thumbnail key={page.id} page={page} index={at} total={list.length} />
           ))}
         </div>
       </nav>
@@ -1083,22 +1085,17 @@ function create() {
     total,
     width,
     highlights: pageHighlights,
-    multiSource,
   }: {
     page: EditorPage;
     index: number;
     total: number;
     width: number;
     highlights: PageHighlight[];
-    multiSource: boolean;
   }) {
     void revision.value;
     const ref = useRef<HTMLElement>(null);
     const [visible, setVisible] = useState(false);
-    const [image, setImage] = useState<{ url: string; key: string } | null>(null);
-    const [failed, setFailed] = useState(false);
     const dims = size(page);
-    const key = `${thumbnailKey(page)}@${Math.round(width)}`;
     useEffect(() => {
       const element = ref.current;
       if (!element) return;
@@ -1109,30 +1106,15 @@ function create() {
       observer.observe(element);
       return () => observer.disconnect();
     }, []);
-    useEffect(() => {
-      if (!visible) {
-        setImage(null);
-        return;
-      }
-      let alive = true;
-      let url: string | undefined;
-      setFailed(false);
-      pdfEngine()
-        .call('render', {
-          page: refOf(page),
-          scale: Math.min(4, (width / dims.width) * Math.min(devicePixelRatio, 2)),
-        })
-        .then((blob) => {
-          if (!alive) return;
-          url = URL.createObjectURL(blob);
-          setImage({ url, key });
-        })
-        .catch(() => alive && setFailed(true));
-      return () => {
-        alive = false;
-        if (url) URL.revokeObjectURL(url);
-      };
-    }, [visible, key]);
+    const preview = usePdfPreview(
+      visible
+        ? {
+            page: refOf(page),
+            scale: Math.min(4, (width / dims.width) * Math.min(devicePixelRatio, 2)),
+          }
+        : null,
+    );
+    const image = preview && 'url' in preview ? preview.url : null;
     const selected = page.id === editor.selectedId;
     const off = busy.value;
     const source = sources.get(page.sourceId)!;
@@ -1182,7 +1164,7 @@ function create() {
               {Math.round((dims.width * 25.4) / 72)} × {Math.round((dims.height * 25.4) / 72)} mm
             </span>
             {page.rotation !== 0 && <span class="pe-page-rot">{page.rotation}°</span>}
-            {multiSource && (
+            {multiSource.value && (
               <span class="pe-page-source" title={source.name}>
                 {source.name}
               </span>
@@ -1239,10 +1221,10 @@ function create() {
           }}
         >
           {image ? (
-            <img class="pe-rendered" src={image.url} alt={`${index + 1}ページ目のプレビュー`} />
+            <img class="pe-rendered" src={image} alt={`${index + 1}ページ目のプレビュー`} />
           ) : (
             <span class="pe-loading">
-              {failed ? 'ページを表示できませんでした。' : 'ページを表示しています…'}
+              {preview ? 'ページを表示できませんでした。' : 'ページを表示しています…'}
             </span>
           )}
           {image &&
@@ -1270,7 +1252,6 @@ function create() {
 
   function Stage() {
     const list = pages();
-    const multiSource = new Set(list.map((item) => item.sourceId)).size > 1;
     const ref = useRef<HTMLDivElement>(null);
     const available = stageWidth.value;
     const frame = useRef(0);
@@ -1375,7 +1356,6 @@ function create() {
               total={list.length}
               width={previewWidth(size(page).width, available, zoom.value)}
               highlights={page.id === editor.selectedId ? marks : []}
-              multiSource={multiSource}
             />
           ))}
       </div>
@@ -1689,26 +1669,10 @@ function create() {
   function ImagePanel({ elements, position }: { elements: PageElement[]; position: number }) {
     const images = elements.filter((item) => item.image);
     const element = images.find((item) => item.index === imageIndex.value) ?? images[0];
-    const [preview, setPreview] = useState<{ url: string; index: number } | string | null>(null);
     const page = editor.selected;
-    useEffect(() => {
-      if (!element || !page) return;
-      let alive = true;
-      let url: string | undefined;
-      setPreview(null);
-      pdfEngine()
-        .call('image', { page: refOf(page), index: element.index })
-        .then((blob) => {
-          if (!alive) return;
-          url = URL.createObjectURL(blob);
-          setPreview({ url, index: element.index });
-        })
-        .catch((error) => alive && setPreview(errorMessage(error)));
-      return () => {
-        alive = false;
-        if (url) URL.revokeObjectURL(url);
-      };
-    }, [element?.index, page?.id]);
+    const preview = usePdfPreview(
+      page && element ? { page: refOf(page), index: element.index } : null,
+    );
     if (!element?.image)
       return (
         <div class="pe-empty-box">
@@ -1753,8 +1717,8 @@ function create() {
           </div>
         )}
         <div class="pe-image-preview">
-          {typeof preview === 'string' ? (
-            preview
+          {preview && 'error' in preview ? (
+            preview.error
           ) : preview ? (
             <img src={preview.url} alt={`画像 ${selectedOrder}`} />
           ) : (
@@ -2170,7 +2134,6 @@ export const pdfEdit: ToolDefinition = {
       id: 'open',
       label: 'ページを編集する',
       detail: 'PDF編集：ページの整理・結合、画像や文字の抽出',
-      icon: 'pdf',
       accepts: (input) =>
         input.kind === 'files' && input.files.length > 0 && input.files.every(isPdf),
       mayAccept: (hint) => hint.count > 0 && hint.types.every((type) => type === 'application/pdf'),

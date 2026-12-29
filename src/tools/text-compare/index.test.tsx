@@ -3,7 +3,7 @@
 import { act } from 'preact/test-utils';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { ToolInstance } from '../../app/tool';
-import { mountTool } from '../../app/tool.test-support';
+import { enter, mountTool } from '../../app/tool.test-support';
 import '../../engine/diff/jsdom.test-support';
 import { textCompare } from './index';
 
@@ -26,14 +26,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const field = (side: 'before' | 'after') =>
+  host.querySelector<HTMLTextAreaElement>(`textarea[aria-labelledby="tc-${side}-title"]`)!;
+
 function setText(side: 'before' | 'after', value: string) {
-  const area = host.querySelector<HTMLTextAreaElement>(
-    `textarea[aria-labelledby="tc-${side}-title"]`,
-  )!;
-  act(() => {
-    area.value = value;
-    area.dispatchEvent(new InputEvent('input', { bubbles: true }));
-  });
+  enter(field(side), value);
 }
 
 test('貼り付けた文章は画面を移っても離脱時に確認し、入れ替えてから消すと解除する', async () => {
@@ -60,6 +57,26 @@ test('ファイルを開くだけでは確認せず、編集後は比較が始�
   expect(instance.status.value.guard).toBe(true);
   setText('before', '');
   expect(instance.status.value.guard).toBe(false);
+});
+
+test('画面を離れるとドロップを受け付けず、戻ると空いている前の欄より落とした欄を優先する', async () => {
+  const file = new File(['新版'], '新版.txt');
+  file.text = async () => '新版';
+  const dataTransfer = { types: ['Files'], items: [], files: [file], dropEffect: '' };
+  function drag(type: string) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    field('after').dispatchEvent(Object.assign(event, { dataTransfer }));
+  }
+
+  show(false);
+  drag('dragover');
+  expect(dataTransfer.dropEffect).toBe('none');
+  show(true);
+  drag('dragover');
+  expect(dataTransfer.dropEffect).toBe('copy');
+  drag('drop');
+  await vi.waitFor(() => expect(field('after').value).toBe('新版'));
+  expect(field('before').value).toBe('');
 });
 
 test('前後の文章を入力すると遅延後に比較結果が行番号付きで表示され、確認済みと一覧が動く', () => {
@@ -118,9 +135,10 @@ test('同じ行の複数の違いを別々に確認でき、再比較で本文�
   );
   expect(host.querySelectorAll('.tc-minimap-mark.is-reviewed')).toHaveLength(1);
   expect(host.querySelector('.tc-change-group.is-reviewed')).toBeNull();
+  expect(host.querySelector('.tc-change-group .is-current-row')).not.toBeNull();
   press('v');
   press('c');
-  expect(host.querySelector('.tc-change-group.is-reviewed .is-reviewed-row')).not.toBeNull();
+  expect(host.querySelector('.tc-change-group.is-reviewed .is-current-row')).not.toBeNull();
   expect(host.querySelectorAll('.tc-list-item.is-reviewed')).toHaveLength(2);
 
   setText('after', '担当は丙で、引き渡し日は金曜です。');
@@ -128,10 +146,27 @@ test('同じ行の複数の違いを別々に確認でき、再比較で本文�
     vi.advanceTimersByTime(250);
   });
   expect(host.querySelectorAll('.tc-list-item')).toHaveLength(2);
-  expect(
-    host.querySelector('.is-current, .has-current, .is-reviewed, .is-reviewed-row'),
-  ).toBeNull();
+  expect(host.querySelector('.is-current, .is-current-row, .is-reviewed')).toBeNull();
   expect(host.querySelector('progress')!.value).toBe(0);
+});
+
+test('空になった行と片側にない行を区別し、どちらのセルにも行の高さを保つ文字を入れる', () => {
+  setText('before', '甲\n共通\n');
+  setText('after', '\n共通\n追加\n');
+  act(() => {
+    vi.advanceTimersByTime(250);
+  });
+  const cells = Array.from(host.querySelectorAll('.tc-change .tc-cell'), (cell) => [
+    cell.className,
+    cell.querySelector('.tc-ln')!.textContent,
+    cell.querySelector('.tc-code')!.textContent,
+  ]);
+  expect(cells).toEqual([
+    ['tc-cell is-removed', '1', '甲'],
+    ['tc-cell is-same', '1', '\u200b'],
+    ['tc-cell is-empty', '', '\u200b'],
+    ['tc-cell is-added', '3', '追加↵'],
+  ]);
 });
 
 test('サンプルで試すと即座に集中表示（コンパクトソースバー）になり、すべてクリアで初期状態へ戻る', () => {

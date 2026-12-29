@@ -68,7 +68,6 @@ import {
   clampScale,
   defaultSettings,
   FORMAT_LABELS,
-  effective,
   MAX_QUALITY,
   MAX_SCALE,
   MIN_SCALE,
@@ -131,15 +130,16 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-/** 押している間の操作。点は画面（画像の枠の左上が原点の CSS px）、切り抜きは回転だけを当てた画像の画素で持つ。 */
+/**
+ * 押している間の操作。点は画面（画像の枠の左上が原点の CSS px）、切り抜きは回転だけを当てた画像の画素で持つ。
+ * fixed は動かさない点。新しく描く・囲むときは始点、つまみで直すときは反対の端・角にする。
+ */
 type Drag =
-  | { kind: 'draw'; id: number; start: Point; before: Edits }
+  | { kind: 'draw' | 'handle'; id: number; handle: Handle; fixed: Point; before: Edits }
   | { kind: 'move'; id: number; start: Point; origin: Mark; before: Edits }
-  | { kind: 'handle'; id: number; handle: Handle; fixed: Point; before: Edits }
   | { kind: 'text'; start: Point }
-  | { kind: 'crop-new'; start: Point; before: Edits }
-  | { kind: 'crop-move'; origin: Rect; start: Point; before: Edits }
-  | { kind: 'crop-handle'; fixed: Point; before: Edits };
+  | { kind: 'crop-resize'; fixed: Point; before: Edits }
+  | { kind: 'crop-move'; origin: Rect; start: Point; before: Edits };
 
 /** 書いている途中の文字。left・top は文字の塊の左上（画面の px）。 */
 interface Writing {
@@ -181,6 +181,20 @@ const scaleRect = ({ x, y, width, height }: Rect, by: number): Rect => ({
 
 const insideRect = ([x, y]: Point, rect: Rect) =>
   x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+
+/** 大きさを変えるつまみ。点は、置く先の要素の左上が原点の CSS px で渡す。 */
+const Handles = ({ points }: { points: [Handle, Point][] }) => (
+  <>
+    {points.map(([handle, [x, y]]) => (
+      <span
+        key={handle}
+        class="ic-handle"
+        data-handle={handle}
+        style={{ left: `${x}px`, top: `${y}px` }}
+      />
+    ))}
+  </>
+);
 
 export function createEditor(store: Items, { onSave }: { onSave: (item: Item) => void }) {
   const current = signal<Item | null>(null);
@@ -333,10 +347,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const key = JSON.stringify([item.id, item.edits.rotation, crop, pixels]);
     if (key === baseKey) return;
     baseKey = key;
-    show(
-      canvas,
-      drawEdited(bitmap, { rotation: item.edits.rotation, crop, marks: [] }, pixels, null),
-    );
+    show(canvas, drawEdited(bitmap, { rotation: item.edits.rotation, crop, marks: [] }, pixels));
   }
 
   /** 編集の画面で見えている範囲（画像の枠の左上が原点の CSS px）。見えていなければ null。 */
@@ -447,10 +458,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const source = sourceSize();
     if (!item || !source) return null;
     if (item.result) return { width: item.result.width, height: item.result.height };
-    return scaleSize(
-      editedSize(source, item.edits),
-      effective(store.settings.value, item.overrides).scale,
-    );
+    return scaleSize(editedSize(source, item.edits), item.settings.scale);
   }
 
   function clearAfter() {
@@ -479,7 +487,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     }
     if (!beforeDrawn) {
       beforeDrawn = true;
-      show(before, drawEdited(bitmap, noEdits(), fitPixels(source, MAX_VIEW_PIXELS), null));
+      show(before, drawEdited(bitmap, noEdits(), fitPixels(source, MAX_VIEW_PIXELS)));
     }
     const edited = editedSize(source, item.edits);
     for (const [view, scroller, shownSize, fullSize] of [
@@ -743,10 +751,12 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
   function startCrop(point: Point, handle: Handle | undefined, before: Edits) {
     const at: Point = [point[0] / scale, point[1] / scale];
     const rect = cropRect();
-    if (handle && rect) drag = { kind: 'crop-handle', fixed: oppositeCorner(rect, handle), before };
-    else if (rect && insideRect(at, rect))
+    if (rect && !handle && insideRect(at, rect))
       drag = { kind: 'crop-move', origin: rect, start: at, before };
-    else drag = { kind: 'crop-new', start: at, before };
+    else {
+      const fixed = rect && handle ? oppositeCorner(rect, handle) : at;
+      drag = { kind: 'crop-resize', fixed, before };
+    }
   }
 
   function dragCrop(state: Drag, point: Point, square: boolean) {
@@ -754,9 +764,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     const item = current.value;
     if (!source || !item) return;
     const at: Point = [point[0] / scale, point[1] / scale];
-    if (state.kind === 'crop-new')
-      setCrop(between(state.start, square ? squarePoint(state.start, at) : at));
-    else if (state.kind === 'crop-handle')
+    if (state.kind === 'crop-resize')
       setCrop(between(state.fixed, square ? squarePoint(state.fixed, at) : at));
     else if (state.kind === 'crop-move')
       setCrop(
@@ -876,7 +884,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       // 置いたまま、離すまで動かして位置を決められる。
       selected.value = mark.id;
       drag = { kind: 'move', id: mark.id, start: point, origin: mark, before };
-    } else drag = { kind: 'draw', id: mark.id, start: point, before };
+    } else drag = { kind: 'draw', id: mark.id, handle: 'to', fixed: point, before };
     renderMarks();
   }
 
@@ -906,22 +914,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     }
     const mark = 'id' in state ? markById(state.id) : undefined;
     switch (state.kind) {
-      case 'draw':
-        if (mark?.kind === 'arrow')
-          draft = {
-            ...mark,
-            to: view.fromView(event.shiftKey ? snapAngle(state.start, point) : point),
-          };
-        else if (mark && mark.kind !== 'text' && mark.kind !== 'number')
-          draft = {
-            ...mark,
-            rect: between(
-              view.fromView(state.start),
-              view.fromView(event.shiftKey ? squarePoint(state.start, point) : point),
-            ),
-          };
-        renderMarks();
-        return;
       case 'move': {
         if (!mark) return;
         // 開始位置からの移動量を使い、黒塗りの丸めによる誤差をイベントごとに積み重ねない。
@@ -930,6 +922,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         renderMarks();
         return;
       }
+      case 'draw':
       case 'handle':
         if (mark?.kind === 'arrow') {
           const end = view.fromView(event.shiftKey ? snapAngle(state.fixed, point) : point);
@@ -1570,16 +1563,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
           <span class="ic-box-label" ref={label}>
             {crop.width} × {crop.height} px・{formatRatio(crop)}
           </span>
-          {rectHandles({ x: 0, y: 0, width: rect.width, height: rect.height }).map(
-            ([handle, [x, y]]) => (
-              <span
-                key={handle}
-                class="ic-handle"
-                data-handle={handle}
-                style={{ left: `${x}px`, top: `${y}px` }}
-              />
-            ),
-          )}
+          <Handles points={rectHandles({ x: 0, y: 0, width: rect.width, height: rect.height })} />
         </div>
       );
     }
@@ -1597,14 +1581,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
         ) : (
           placed.kind !== 'arrow' && <span class="ic-selection" style={boxStyle(placed.rect)} />
         )}
-        {handlesOf(placed).map(([handle, [x, y]]) => (
-          <span
-            key={handle}
-            class="ic-handle"
-            data-handle={handle}
-            style={{ left: `${x}px`, top: `${y}px` }}
-          />
-        ))}
+        <Handles points={handlesOf(placed)} />
       </>
     );
   }
@@ -1688,6 +1665,10 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
           ref={(element) => {
             el.stage = element;
           }}
+          // 表示の移動は、始めた欄がポインターを捕捉する。続きと終わりは、どの欄の分もここで受ける。
+          onPointerMove={onPanMove}
+          onPointerUp={onPanEnd}
+          onPointerCancel={onPanEnd}
         >
           {waiting && <span class="tb-spinner ic-stage-spinner" />}
           {failed && item && (
@@ -1705,9 +1686,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             onScroll={paintLayers}
             onWheel={onViewWheel}
             onPointerDownCapture={onViewPointerDown}
-            onPointerMove={onPanMove}
-            onPointerUp={onPanEnd}
-            onPointerCancel={onPanEnd}
             // 中ボタンを押したときの自動スクロールを出さない。
             onMouseDown={(event) => event.button === 1 && event.preventDefault()}
           >
@@ -1771,9 +1749,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 }}
                 onScroll={onCompareScroll}
                 onPointerDown={onComparePointerDown}
-                onPointerMove={onPanMove}
-                onPointerUp={onPanEnd}
-                onPointerCancel={onPanEnd}
               >
                 <canvas
                   class="ic-compare-view"
@@ -1803,9 +1778,6 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 }}
                 onScroll={onCompareScroll}
                 onPointerDown={onComparePointerDown}
-                onPointerMove={onPanMove}
-                onPointerUp={onPanEnd}
-                onPointerCancel={onPanEnd}
               >
                 <img
                   class="ic-compare-view"
@@ -1886,7 +1858,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
     void store.revision.value;
     const item = current.value;
     if (!item) return null;
-    const settings = effective(store.settings.value, item.overrides);
+    const settings = item.settings;
     const png = settings.format === 'png';
     const scalePercent = scaleDraft.value ?? settings.scale;
     const quality = qualityDraft.value ?? settings.quality;
@@ -1905,15 +1877,10 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
       scalePercent !== initial.scale ||
       quality !== initial.quality;
     const dimensions = item.size && scaleSize(editedSize(item.size, item.edits), scalePercent);
-    const updateItem = (update: (target: Item) => void) => {
-      update(item);
-      store.schedule(item);
-    };
     const commitScale = (value: number) => {
       clearTimeout(scaleTimer);
       scaleDraft.value = null;
-      if (value === settings.scale) return;
-      updateItem((target) => (target.overrides.scale = value));
+      if (value !== item.settings.scale) store.changeSettings(item, { scale: value });
     };
     return (
       <section class="ic-section ic-settings" aria-label="出力設定">
@@ -1927,7 +1894,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             title="この画像の形式・サイズ・画質を初期値に戻す"
             onClick={() => {
               clearSettingsDrafts();
-              updateItem((target) => (target.overrides = initial));
+              store.changeSettings(item, initial);
             }}
           >
             リセット
@@ -1939,7 +1906,7 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
             <Segmented<FormatChoice>
               label="形式"
               value={settings.format}
-              onChange={(format) => updateItem((target) => (target.overrides.format = format))}
+              onChange={(format) => store.changeSettings(item, { format })}
               options={[
                 { value: 'auto', label: '自動', title: '容量を比べて PNG または JPEG を選択' },
                 { value: 'jpeg', label: 'JPEG', title: '写真向き' },
@@ -2011,14 +1978,14 @@ export function createEditor(store: Items, { onSave }: { onSave: (item: Item) =>
                 clearTimeout(qualityTimer);
                 qualityTimer = window.setTimeout(() => {
                   qualityDraft.value = null;
-                  updateItem((target) => (target.overrides.quality = value));
+                  store.changeSettings(item, { quality: value });
                 }, 200);
               }}
               onChange={(event) => {
                 const value = Number((event.target as HTMLInputElement).value);
                 clearTimeout(qualityTimer);
                 qualityDraft.value = null;
-                updateItem((target) => (target.overrides.quality = value));
+                store.changeSettings(item, { quality: value });
               }}
             />
             <p class="tb-hint">{formatHint[settings.format]}</p>

@@ -60,6 +60,7 @@ export const LIBRARY_LOCK = 'toolbox-prompt-library';
  * 書き込む直前に保存ファイルを読み直し、変更を当てて書き込む。
  * ほかのタブでの変更を消さないよう、画面に持っている一覧ではなくファイルの最新の内容に当てる。
  * 読み直してから書き終えるまでは Web Locks でほかのタブの書き込みを待たせ、間に入った変更を上書きしない。
+ * 既に反映済みなら change は読み取った一覧をそのまま返し、再度の書き込みを省く。
  */
 export async function changeLibrary(
   file: LibraryStore,
@@ -69,11 +70,12 @@ export async function changeLibrary(
     if ('read' in file) {
       const { library, revision } = await readSite(file);
       const next = change(library);
-      await file.write(serializeLibrary(next), revision);
+      if (next !== library) await file.write(serializeLibrary(next), revision);
       return next;
     }
-    const next = change(await readLibrary(file));
-    await writeLibrary(file, next);
+    const library = await readLibrary(file);
+    const next = change(library);
+    if (next !== library) await writeLibrary(file, next);
     return next;
   };
   // jsdom の navigator は Web Locks を持たない。対象の Chrome・Edge は file:// でも使える。

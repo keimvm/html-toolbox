@@ -3,13 +3,11 @@
 import MarkdownIt from 'markdown-it';
 import { MAX_COLS, MAX_ROWS, normalizeNewlines, type Align } from './model';
 
-export type InputFormat = 'html' | 'markdown' | 'tsv' | 'csv' | 'lines';
-
 export interface ParsedTable {
   rows: string[][];
   alignments?: Align[];
   hasHeader?: boolean;
-  format: InputFormat;
+  format: 'html' | 'markdown' | 'tsv' | 'csv' | 'lines';
 }
 
 const markdownParser = new MarkdownIt({ html: false, linkify: false, typographer: false });
@@ -22,10 +20,6 @@ function parseAlignValue(raw: string | null | undefined): Align | undefined {
   return undefined;
 }
 
-function unescapeMarkdownCell(content: string): string {
-  return content.replace(/<br\s*\/?>/giu, '\n').replace(/\\\|/gu, '|');
-}
-
 /**
  * markdown-it の GFM テーブルパーサーで Markdown 表を解析する。
  * strict=true のときはテキスト全体が1つの表だけで構成されている場合のみ返す。
@@ -36,84 +30,29 @@ export function parseMarkdownTable(
 ): ParsedTable | null {
   // 見出しの縦棒と区切り行のハイフンがなければ、全文の Markdown 解析は不要。
   if (!text.includes('|') || !text.includes('-')) return null;
-  const normalized = normalizeNewlines(stripBom(text)).trim();
-  if (!normalized) return null;
+  const tokens = markdownParser.parse(stripBom(text).trim(), {});
+  const start = tokens.findIndex((token) => token.type === 'table_open');
+  const end = tokens.findIndex((token) => token.type === 'table_close');
+  if (start < 0 || (strict && (start !== 0 || end !== tokens.length - 1))) return null;
 
-  const tokens = markdownParser.parse(normalized, {});
-  const startIndex = tokens.findIndex((token) => token.type === 'table_open');
-  if (startIndex < 0) return null;
-
-  let endIndex = -1;
-  let depth = 0;
-  for (let i = startIndex; i < tokens.length; i += 1) {
-    const type = tokens[i]!.type;
-    if (type === 'table_open') depth += 1;
-    else if (type === 'table_close') {
-      depth -= 1;
-      if (depth === 0) {
-        endIndex = i;
-        break;
-      }
-    }
-  }
-  if (endIndex < 0) return null;
-  if (strict && (startIndex !== 0 || endIndex !== tokens.length - 1)) return null;
-
-  const headRows: string[][] = [];
-  const bodyRows: string[][] = [];
+  // markdown-it の表は入れ子にならず、見出しは先頭の1行だけ。空のセルにも inline が1つ入る。
+  const rows: string[][] = [];
   const alignments: Align[] = [];
-  let inHead = false;
-  let currentRow: string[] | null = null;
-  let currentCell = '';
-  let colIndex = 0;
-
-  for (let i = startIndex + 1; i < endIndex; i += 1) {
-    const token = tokens[i]!;
-    if (token.type === 'thead_open') inHead = true;
-    else if (token.type === 'thead_close') inHead = false;
-    else if (token.type === 'tr_open') {
-      currentRow = [];
-      colIndex = 0;
-    } else if (token.type === 'tr_close') {
-      if (currentRow) {
-        if (inHead) headRows.push(currentRow);
-        else bodyRows.push(currentRow);
-      }
-      currentRow = null;
-    } else if (token.type === 'th_open' || token.type === 'td_open') {
-      currentCell = '';
-      if (alignments[colIndex] === undefined) {
-        const style = token.attrGet('style');
-        const matched = style?.match(/text-align\s*:\s*(left|center|right)/iu)?.[1];
-        alignments[colIndex] = parseAlignValue(matched) ?? 'left';
-      }
+  for (const token of tokens.slice(start, end)) {
+    if (token.type === 'tr_open') {
+      rows.push([]);
+    } else if (token.type === 'th_open') {
+      const align = token.attrGet('style')?.replace('text-align:', '');
+      alignments.push(parseAlignValue(align) ?? 'left');
     } else if (token.type === 'inline') {
-      currentCell += unescapeMarkdownCell(token.content);
-    } else if (token.type === 'th_close' || token.type === 'td_close') {
-      currentRow?.push(currentCell);
-      colIndex += 1;
+      // \| は markdown-it が | に戻している。もう一度外すと、セルに元からある \ まで消える。
+      rows.at(-1)!.push(token.content.replace(/<br\s*\/?>/giu, '\n'));
     }
   }
-
-  const allRows = [...headRows, ...bodyRows];
-  if (!allRows.length) return null;
 
   // 見出しなし出力（空のヘッダー行）だった場合は空行を省いて hasHeader=false として復元する。
-  if (headRows.length === 1 && bodyRows.length > 0 && headRows[0]!.every((cell) => cell === '')) {
-    return {
-      rows: bodyRows,
-      alignments: alignments.length ? alignments : undefined,
-      hasHeader: false,
-      format: 'markdown',
-    };
-  }
-
-  return {
-    rows: allRows,
-    alignments: alignments.length ? alignments : undefined,
-    hasHeader: headRows.length > 0,
-    format: 'markdown',
-  };
+  const hasHeader = rows.length === 1 || rows[0]!.some((cell) => cell !== '');
+  return { rows: hasHeader ? rows : rows.slice(1), alignments, hasHeader, format: 'markdown' };
 }
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE']);
@@ -156,6 +95,12 @@ function extractHtmlCellText(cell: Element): string {
   if (combined === '\u00A0') return '';
   // HTML ソース由来の先頭・末尾の改行のみ取り除き、内部のセル内改行は保つ。
   return combined.replace(/^\n+|\n+$/gu, '');
+}
+
+/** 結合セルの幅・高さを、表の残りの枠に収めて読む。数値でない値や 0 以下は 1 とみなす。 */
+function readSpan(cell: Element, name: 'colspan' | 'rowspan', available: number): number {
+  const span = Number.parseInt(cell.getAttribute(name) ?? '', 10) || 1;
+  return Math.min(available, Math.max(1, span));
 }
 
 /** ブラウザー標準の DOMParser で HTML テーブルを解析する。 */
@@ -207,16 +152,8 @@ export function parseHtmlTable(html: string): ParsedTable | null {
         alignments[col] = parseAlignValue(styleAlign || attrAlign);
       }
 
-      const rawColSpan = Number.parseInt(cell.getAttribute('colspan') ?? '1', 10);
-      const rawRowSpan = Number.parseInt(cell.getAttribute('rowspan') ?? '1', 10);
-      const colSpan = Math.min(
-        MAX_COLS - col,
-        Math.max(1, Number.isNaN(rawColSpan) ? 1 : rawColSpan),
-      );
-      const rowSpan = Math.min(
-        MAX_ROWS - r,
-        Math.max(1, Number.isNaN(rawRowSpan) ? 1 : rawRowSpan),
-      );
+      const colSpan = readSpan(cell, 'colspan', MAX_COLS - col);
+      const rowSpan = readSpan(cell, 'rowspan', MAX_ROWS - r);
       for (let dr = 0; dr < rowSpan; dr += 1) {
         for (let dc = 0; dc < colSpan; dc += 1) {
           if (dr === 0 && dc === 0) continue;
@@ -250,12 +187,19 @@ export function parseHtmlTable(html: string): ParsedTable | null {
 }
 
 /** RFC 4180 準拠で TSV または CSV を2次元配列へ解析する（クォート内改行・"" エスケープ対応）。 */
-export function parseDelimited(text: string, delimiter: '\t' | ','): string[][] {
+export function parseDelimited(
+  text: string,
+  delimiter: '\t' | ',',
+  { rejectBareTabs = false } = {},
+): string[][] {
   let source = normalizeNewlines(stripBom(text));
   // 末尾の1個だけの改行は行末終端とみなして除く（空行の増加を防ぐ）。
   if (source.endsWith('\n')) source = source.slice(0, -1);
   if (source === '') return [];
-  if (!source.includes('"')) return source.split('\n').map((line) => line.split(delimiter));
+  if (!source.includes('"')) {
+    if (rejectBareTabs && source.includes('\t')) return [];
+    return source.split('\n').map((line) => line.split(delimiter));
+  }
 
   const rows: string[][] = [];
   let row: string[] = [];
@@ -279,23 +223,20 @@ export function parseDelimited(text: string, delimiter: '\t' | ','): string[][] 
       continue;
     }
 
+    if (rejectBareTabs && ch === '\t') return [];
     if (atCellStart && ch === '"') {
       inQuotes = true;
       atCellStart = false;
       continue;
     }
-    if (ch === delimiter) {
+    if (ch === delimiter || ch === '\n') {
       row.push(cell);
       cell = '';
       atCellStart = true;
-      continue;
-    }
-    if (ch === '\n') {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-      atCellStart = true;
+      if (ch === '\n') {
+        rows.push(row);
+        row = [];
+      }
       continue;
     }
     cell += ch;
@@ -307,9 +248,16 @@ export function parseDelimited(text: string, delimiter: '\t' | ','): string[][] 
   return rows;
 }
 
-function csvRows(text: string): string[][] | null {
+function csvRows(text: string, fromHome: boolean): string[][] | null {
   if (!text.includes(',')) return null;
-  const rows = parseDelimited(text, ',');
+  if (fromHome) {
+    // 先頭・末尾のセルに含まれる空白や、引用符内の改行は残す。
+    const lines = normalizeNewlines(text).split('\n');
+    const first = lines.findIndex((line) => line.trim());
+    const last = lines.findLastIndex((line) => line.trim());
+    text = lines.slice(first, last + 1).join('\n');
+  }
+  const rows = parseDelimited(text, ',', { rejectBareTabs: true });
   if (rows.length < 2) return null;
   const firstCols = rows[0]!.length;
   if (firstCols < 2) return null;
@@ -318,28 +266,22 @@ function csvRows(text: string): string[][] | null {
 
 /** ホームでの貼り付け時に「表として開く」を候補に出すべきか判定する。 */
 export function looksLikeTableText(text: string): boolean {
-  const trimmed = stripBom(text).trim();
-  if (!trimmed) return false;
-  if (parseMarkdownTable(trimmed, { strict: true })) return true;
-  if (trimmed.includes('\t')) {
-    if (!trimmed.includes('"')) return true;
-    const rows = parseDelimited(trimmed, '\t');
-    if (rows.some((row) => row.length >= 2)) return true;
-  }
-  return csvRows(trimmed) !== null;
+  // 引用符のない TSV は、候補の表示だけなら全セルを作らずに済む。
+  if (!text.includes('"') && text.trim().includes('\t')) return true;
+  return parseTableInput({ text, pasteTarget: 'home' }) !== null;
 }
 
-export interface ParseInputOptions {
+interface ParseInputOptions {
   html?: string;
   text?: string;
   fileName?: string;
-  /** 表形式と判別できないテキストも改行区切りの1列データとして取り込むか。 */
-  allowPlainLines?: boolean;
+  /** ツール一覧では表だけを受け取り、グリッドでは通常の文章も1列にする。セル内は指定しない。 */
+  pasteTarget?: 'home' | 'grid';
 }
 
 /** クリップボード・ファイルの中身から形式を判別して表データを抽出する。 */
 export function parseTableInput(options: ParseInputOptions): ParsedTable | null {
-  const { html = '', text = '', fileName = '', allowPlainLines = false } = options;
+  const { html = '', text = '', fileName = '', pasteTarget } = options;
 
   // ファイル名があるときは拡張子に合わせて優先形式を決める。
   if (fileName) {
@@ -363,26 +305,28 @@ export function parseTableInput(options: ParseInputOptions): ParsedTable | null 
   }
 
   const normalized = stripBom(text);
-  if (!normalized.trim()) return null;
+  const trimmed = normalized.trim();
+  if (!trimmed) return null;
 
   const fromMarkdown = parseMarkdownTable(normalized, { strict: !fileName });
   if (fromMarkdown) return fromMarkdown;
 
-  if (normalized.includes('\t')) {
+  const fromHome = pasteTarget === 'home';
+  const hasTab = (fromHome ? trimmed : normalized).includes('\t');
+  // CSV の2列目以降にある引用符を解釈するには、カンマで区切って読む必要がある。
+  // 引用の外にタブがあれば、従来どおり TSV を優先する。
+  if (!hasTab || (fromHome && normalized.includes('"'))) {
+    const csv = csvRows(normalized, fromHome);
+    if (csv) return { rows: csv, format: 'csv' };
+  }
+  if (hasTab) {
     const rows = parseDelimited(normalized, '\t');
-    if (rows.length) return { rows, format: 'tsv' };
+    // ツール一覧では、引用符の中にしかないタブを列の区切りとみなさない。
+    if (!fromHome || rows.some((row) => row.length > 1)) return { rows, format: 'tsv' };
   }
 
-  const csv = csvRows(normalized);
-  if (csv) return { rows: csv, format: 'csv' };
+  if (pasteTarget !== 'grid') return null;
 
-  if (allowPlainLines) {
-    const lines = normalizeNewlines(normalized)
-      .replace(/\n$/u, '')
-      .split('\n')
-      .map((line) => [line]);
-    if (lines.length) return { rows: lines, format: 'lines' };
-  }
-
-  return null;
+  const lines = normalizeNewlines(normalized).replace(/\n$/u, '').split('\n');
+  return { rows: lines.map((line) => [line]), format: 'lines' };
 }

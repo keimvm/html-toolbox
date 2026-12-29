@@ -1,86 +1,61 @@
-// @vitest-environment jsdom
-// クリップボードへの書き込み（HTML とプレーンテキストの両立、およびフォールバック）を確かめる。
 import { afterEach, expect, test, vi } from 'vitest';
 import { copyHtml, copyText } from './clipboard';
 
-const originalClipboard = navigator.clipboard;
-const originalClipboardItem = globalThis.ClipboardItem;
+class MockClipboardItem {
+  constructor(readonly data: Record<string, Blob>) {}
+}
 
-afterEach(() => {
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: originalClipboard,
-  });
-  Object.defineProperty(globalThis, 'ClipboardItem', {
-    configurable: true,
-    value: originalClipboardItem,
-  });
-  vi.restoreAllMocks();
-});
+function mockClipboard() {
+  const write = vi.fn<(items: MockClipboardItem[]) => Promise<void>>().mockResolvedValue(undefined);
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { write, writeText } });
+  vi.stubGlobal('ClipboardItem', MockClipboardItem);
+  return { write, writeText };
+}
 
-const readBlob = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsText(blob);
-  });
+afterEach(() => vi.unstubAllGlobals());
 
-test('copyHtml は text/html と text/plain の両方を含む ClipboardItem を書き込む', async () => {
-  const write = vi.fn().mockResolvedValue(undefined);
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  const items: Record<string, Blob>[] = [];
-  class MockClipboardItem {
-    data: Record<string, Blob>;
-    constructor(data: Record<string, Blob>) {
-      this.data = data;
-      items.push(data);
-    }
-  }
-  Object.defineProperty(globalThis, 'ClipboardItem', {
-    configurable: true,
-    value: MockClipboardItem,
-  });
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { write, writeText },
-  });
-
-  const ok = await copyHtml('<table><tr><td>A</td></tr></table>', 'A');
-  expect(ok).toBe(true);
-  expect(write).toHaveBeenCalledTimes(1);
+test('copyHtml は1件の中に HTML とプレーンテキストを一緒に書き込む', async () => {
+  const { write, writeText } = mockClipboard();
+  const html = '<table><tr><td>名前</td></tr></table>';
+  expect(await copyHtml(html, '名前')).toBe(true);
   expect(writeText).not.toHaveBeenCalled();
-  expect(Object.keys(items[0]!)).toEqual(['text/html', 'text/plain']);
-  expect(await readBlob(items[0]!['text/html']!)).toBe('<table><tr><td>A</td></tr></table>');
-  expect(await readBlob(items[0]!['text/plain']!)).toBe('A');
+  expect(write).toHaveBeenCalledOnce();
+  const [items] = write.mock.calls[0]!;
+  expect(items).toEqual([expect.any(MockClipboardItem)]);
+  const { data } = items[0]!;
+  expect(Object.keys(data).sort()).toEqual(['text/html', 'text/plain']);
+  expect(data['text/html']!.type).toBe('text/html');
+  expect(await data['text/html']!.text()).toBe(html);
+  expect(data['text/plain']!.type).toBe('text/plain');
+  expect(await data['text/plain']!.text()).toBe('名前');
 });
 
-test('copyHtml は ClipboardItem.write が失敗したときプレーンテキストへフォールバックする', async () => {
-  const write = vi.fn().mockRejectedValue(new Error('denied'));
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  class MockClipboardItem {
-    constructor(public data: Record<string, Blob>) {}
-  }
-  Object.defineProperty(globalThis, 'ClipboardItem', {
-    configurable: true,
-    value: MockClipboardItem,
-  });
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { write, writeText },
-  });
-
-  const ok = await copyHtml('<table></table>', 'A\tB');
-  expect(ok).toBe(true);
-  expect(write).toHaveBeenCalledTimes(1);
+test('HTML の書き込みを拒否されたらプレーンテキストを書き込む', async () => {
+  const { write, writeText } = mockClipboard();
+  write.mockRejectedValue(new Error('denied'));
+  expect(await copyHtml('<table></table>', 'A\tB')).toBe(true);
+  expect(write).toHaveBeenCalledOnce();
   expect(writeText).toHaveBeenCalledWith('A\tB');
 });
 
-test('copyText は書き込みに失敗したとき false を返す', async () => {
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
-  });
+test('ClipboardItem が使えない環境でもプレーンテキストを書き込む', async () => {
+  const { writeText } = mockClipboard();
+  vi.stubGlobal('ClipboardItem', undefined);
+  expect(await copyHtml('<b>本文</b>', '本文')).toBe(true);
+  expect(writeText).toHaveBeenCalledWith('本文');
+});
 
+test('HTML とプレーンテキストの両方の書き込みに失敗したら false を返す', async () => {
+  const { write, writeText } = mockClipboard();
+  write.mockRejectedValue(new Error('denied'));
+  writeText.mockRejectedValue(new Error('denied'));
+  expect(await copyHtml('<b>本文</b>', '本文')).toBe(false);
+  expect(writeText).toHaveBeenCalledWith('本文');
+});
+
+test('copyText は書き込みに失敗したとき false を返す', async () => {
+  const { writeText } = mockClipboard();
+  writeText.mockRejectedValue(new Error('denied'));
   expect(await copyText('hello')).toBe(false);
 });

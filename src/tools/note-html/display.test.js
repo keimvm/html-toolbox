@@ -7,7 +7,7 @@ import {
   setup,
   MemoryDirectory,
   MemoryFile,
-  MemoryLayoutStore,
+  MemoryRecordStore,
   tick,
 } from './helpers.test-support.js';
 
@@ -65,7 +65,7 @@ test('本文・ソースでサイズを変更しても文書・履歴・未保�
 });
 
 test('遅い設定の読み出しで操作を巻き戻さず、連続変更を順番に記録する', async () => {
-  const store = new MemoryLayoutStore({ version: 1, fontSize: 14 });
+  const store = new MemoryRecordStore({ version: 1, fontSize: 14 });
   let load;
   store.loadGate = new Promise((resolve) => {
     load = resolve;
@@ -102,7 +102,7 @@ test('壊れた記録と保存障害でも標準表示・サイズ変更を利�
     uiFont: 'Meiryo',
     uiScale: 100,
   });
-  const store = new MemoryLayoutStore({ version: 1, fontSize: 999 });
+  const store = new MemoryRecordStore({ version: 1, fontSize: 999 });
   const context = await setup(null, { autoOpen: false, displayStore: store });
   assert.equal(context.$('font-size').value, '16');
   assert.match(context.$('notice-text').textContent, /表示設定を記憶できません/);
@@ -117,7 +117,7 @@ test('壊れた記録と保存障害でも標準表示・サイズ変更を利�
 });
 
 test('終了後に戻った文字サイズの記録を画面へ反映しない', async () => {
-  const store = new MemoryLayoutStore({ version: 1, fontSize: 24 });
+  const store = new MemoryRecordStore({ version: 1, fontSize: 24 });
   let release;
   store.loadGate = new Promise((resolve) => {
     release = resolve;
@@ -131,7 +131,7 @@ test('終了後に戻った文字サイズの記録を画面へ反映しない',
 
 test('設定でUIフォントとUIフォントサイズを指定・解除し、旧サイズ設定を移行して本文と履歴を維持する', async () => {
   const context = await setup(new MemoryDirectory('root', [new MemoryFile('note.md', '本文')]), {
-    displayStore: new MemoryLayoutStore({ version: 1, fontSize: 20 }),
+    displayStore: new MemoryRecordStore({ version: 1, fontSize: 20 }),
   });
   const { app, $, window, displayStore } = context;
   await app.openNote('note.md');
@@ -181,7 +181,7 @@ test('設定ダイアログのキャンセルで不正なUIフォントを戻し
   const context = await setup(null, {
     autoOpen: false,
     isActive: () => active,
-    displayStore: new MemoryLayoutStore({
+    displayStore: new MemoryRecordStore({
       version: 3,
       fontSize: 16,
       uiFont: 'Hiragino Sans',

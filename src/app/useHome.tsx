@@ -1,7 +1,6 @@
 // ホームの働き。選択・ドロップ・貼り付けで受け取ったものを対応するツールで開き、
 // ドラッグ中はどのツールが受け取れるかを知らせる。見た目（Home.tsx）はここの値を並べるだけにする。
 import { useSignal } from '@preact/signals';
-import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { canUseFolders, errorName, hasFiles, pickFiles } from '../lib/files';
 import { isEditable } from '../lib/platform';
@@ -12,28 +11,8 @@ import { useCards } from './cards-state';
 import { toolStyle } from './colors';
 import { deliver, mayAccept } from './deliver';
 import { toolById } from './registry';
-import type { DragHint, Incoming, ToolDefinition, ToolStatus } from './tool';
-import { instances, openTool, routeRendered } from './workspace';
-
-export interface HomeItem {
-  id: string;
-  tool: ToolDefinition;
-  /** 作業中の様子（summary・unsaved）。開いていなければ undefined。 */
-  status: ToolStatus | undefined;
-  /** ドラッグ中に、このツールが受け取れるか。ドラッグしていなければ null。 */
-  accepts: boolean | null;
-  /** ツールを置く要素（li など）に付ける。data-tool・data-accept・data-over と --tool（ツールの色）。 */
-  cell: {
-    'data-tool': string;
-    'data-accept'?: 'yes' | 'no';
-    'data-over'?: '';
-    style: JSX.CSSProperties;
-  };
-  /** ツールを開くリンク（a）に付ける。 */
-  link: { href: string; onClick: (event: MouseEvent) => void };
-  /** アイコンの img に付ける style。ツールの見出しへ移る動きの名前。 */
-  iconStyle: JSX.CSSProperties;
-}
+import type { DragHint, Incoming } from './tool';
+import { instances, openTool } from './workspace';
 
 export function useHome(active: boolean) {
   const cards = useCards();
@@ -41,16 +20,10 @@ export function useHome(active: boolean) {
   const receiving = active && !settingsOpen.value;
   const hint = useSignal<DragHint | null>(null);
   const over = useSignal<string | null>(null);
-  useEffect(() => {
-    if (active) routeRendered();
-  }, [active]);
 
   const zone = useDropZone<HTMLDivElement>({
     enabled: () => receiving,
-    label: () => null,
     onDrop: (dropped, event) => {
-      hint.value = null;
-      over.value = null;
       const target = (event.target as Element | null)?.closest<HTMLElement>('[data-tool]')?.dataset
         .tool;
       let input: Incoming | null = null;
@@ -137,12 +110,14 @@ export function useHome(active: boolean) {
   const { order, hidden } = cards.arranged.value;
   const items = order
     .filter((id) => !hidden.has(id))
-    .map((id): HomeItem => {
+    .map((id) => {
       const tool = toolById(id)!;
+      // ドラッグしていないときは、受け取れない場合と区別する。
       const accepts = hint.value ? mayAccept(tool, hint.value) : null;
       return {
         id,
         tool,
+        // ホームが隠れている間はツールの状態を購読しない。
         status: active ? instances.value.get(id)?.status.value : undefined,
         accepts,
         cell: {
@@ -158,7 +133,8 @@ export function useHome(active: boolean) {
             openTool(id);
           },
         },
-        iconStyle: { viewTransitionName: active ? `tool-${id}` : undefined } as JSX.CSSProperties,
+        // ツールの見出しと同じ名前で、画面を移るときにアイコンをつなぐ。
+        iconStyle: { viewTransitionName: active ? `tool-${id}` : undefined },
       };
     });
 

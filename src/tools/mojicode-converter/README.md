@@ -49,7 +49,7 @@
 | `fonts.ts` | フォントの一覧（Local Font Access API）と `font-family` の値 |
 | `preview-image.ts` | 字形プレビューの PNG 画像の作成 |
 | `index.tsx`・`style.css` | ツールの定義（受け取れるもの・状態）と画面 |
-| `index.test.tsx` | 欄の連動、入力エラーとコピー、入力のクリアと表示設定の保持 |
+| `index.test.tsx` | 欄の連動、入力エラーとコピー、入力のクリアと表示設定の保持、フォントの一覧の取得と失敗時の案内 |
 | `codec.test.ts`・`sjis.test.ts`・`cp932.test-support.ts` | 各欄の読み書きと、CP932 の全件の突き合わせ |
 | `fixtures/` | テスト用の Microsoft の CP932 対応表（配布物に入れない）。入手元は [fixtures/README.md](fixtures/README.md) |
 

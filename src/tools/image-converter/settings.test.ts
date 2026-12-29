@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { preferPng } from './fit';
 import { baseName, formatBytes } from '../../lib/format';
-import { clampScale, defaultSettings, effective } from './settings';
+import { clampScale, defaultSettings } from './settings';
 
 test('大きさの倍率は 1〜100 の整数に収め、不正な値は 100 にする', () => {
   expect(clampScale(100)).toBe(100);
@@ -17,20 +17,6 @@ test('最初の設定は、形式を自動・サイズ 100%・画質 100% にす
     format: 'auto',
     scale: 100,
     quality: 100,
-  });
-});
-
-test('画像ごとに変えた設定が基準設定を上書きする', () => {
-  const global = {
-    format: 'auto' as const,
-    scale: 100,
-    quality: 100,
-  };
-  expect(effective(global, {})).toEqual(global);
-  expect(effective(global, { format: 'png', scale: 50, quality: 70 })).toEqual({
-    format: 'png',
-    scale: 50,
-    quality: 70,
   });
 });
 

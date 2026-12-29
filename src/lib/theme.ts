@@ -51,10 +51,8 @@ export function toggleTheme() {
 
 /** 連携時は「自動」も含めてサイトの決めた色を使い、単独時の「自動」は CSS に任せる。 */
 const applied = siteShell ? theme : themeChoice;
-export function applyTheme(root = document.documentElement) {
-  const value = applied.value;
+applied.subscribe((value) => {
+  const root = document.documentElement;
   if (value) root.dataset.tbTheme = value;
   else delete root.dataset.tbTheme;
-}
-
-applied.subscribe(() => applyTheme());
+});

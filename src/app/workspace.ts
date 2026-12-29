@@ -10,11 +10,6 @@ import type { Incoming, ToolDefinition, ToolInstance } from './tool';
 
 export type Route = { kind: 'home' } | { kind: 'tool'; id: string };
 
-function parseRoute(hash: string): Route {
-  const id = /^#\/([\w-]+)$/.exec(hash)?.[1];
-  return id && toolById(id) ? { kind: 'tool', id } : { kind: 'home' };
-}
-
 export const route = signal<Route>({ kind: 'home' });
 export const instances = signal<ReadonlyMap<string, ToolInstance>>(new Map());
 
@@ -29,16 +24,16 @@ function show(next: Route) {
   const update = () => {
     route.value = next;
   };
-  const transition = (
-    document as Document & { startViewTransition?: (callback: () => Promise<void>) => unknown }
-  ).startViewTransition;
-  if (!transition || prefersReducedMotion.matches || document.visibilityState !== 'visible') {
+  if (
+    typeof document.startViewTransition !== 'function' ||
+    prefersReducedMotion.matches ||
+    document.visibilityState !== 'visible'
+  ) {
     update();
     return;
   }
   // ホームのタイルのアイコンが、ツールの見出しのアイコンへ移るように見せる（View Transitions API）。
-  transition.call(
-    document,
+  document.startViewTransition(
     () =>
       new Promise<void>((resolve) => {
         rendered = resolve;
@@ -48,12 +43,16 @@ function show(next: Route) {
   );
 }
 
-// 戻る・進む・アドレス欄で、まだ開いていないツールへ移ったときも、そのツールを用意してから見せる。
-addEventListener('hashchange', () => {
-  const next = parseRoute(location.hash);
-  if (next.kind === 'tool') instance(toolById(next.id)!);
-  show(next);
-});
+// URL を直接開いたときも、戻る・進むで移ったときも、表示前にツールを用意する。
+function prepareRoute(): Route {
+  const id = /^#\/([\w-]+)$/.exec(location.hash)?.[1];
+  const tool = id && toolById(id);
+  if (!tool) return { kind: 'home' };
+  instance(tool);
+  return { kind: 'tool', id: tool.id };
+}
+
+addEventListener('hashchange', () => show(prepareRoute()));
 
 function instance(tool: ToolDefinition) {
   let created = instances.value.get(tool.id);
@@ -102,9 +101,7 @@ export const statuses = computed(() =>
 /** 画面を閉じる前に確かめる理由があるか。 */
 export const guarded = computed(() => statuses.value.some(({ status }) => status?.guard));
 
-/** 起動時に呼ぶ。ツールの URL を直接開いたときは、そのツールを用意する。 */
+/** 初回は画面切り替えの動きを付けない。 */
 export function startWorkspace() {
-  route.value = parseRoute(location.hash);
-  const current = route.value;
-  if (current.kind === 'tool') instance(toolById(current.id)!);
+  route.value = prepareRoute();
 }

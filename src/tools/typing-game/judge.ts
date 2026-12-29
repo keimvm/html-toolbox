@@ -3,15 +3,10 @@
 // 改行・空白を除き、NFKC で全角・半角をそろえてから文字単位の差分（共通部品 src/engine/diff の Rust の WebAssembly）を取り、
 // 結果は打ったままの文字（正規化前）に戻して示す。
 import { diffChars, loadDiff, type Run } from '../../engine/diff';
+import { graphemes } from '../../lib/graphemes';
 
-const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 const BLANK = /^\s+$/u;
 const SPACE = /\s/u;
-
-/** 画面で1文字として扱う単位（書記素）に分ける。「𠮷」や濁点つきの半角カナも1文字になる。 */
-export function graphemes(text: string): string[] {
-  return Array.from(segmenter.segment(text), (part) => part.segment);
-}
 
 /** 改行・空白（全角・半角・タブ）だけの文字。数えず、判定もしない。 */
 export function isBlank(grapheme: string): boolean {

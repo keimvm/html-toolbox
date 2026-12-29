@@ -81,7 +81,7 @@ flowchart TD
 
 ビルド設定は [vite.config.ts](../vite.config.ts)・[vite/toolbox.ts](../vite/toolbox.ts)・[vite/rust.ts](../vite/rust.ts) で実現し、[tests/dist/distribution.test.ts](../tests/dist/distribution.test.ts) と [scripts/toolbox.mjs](../scripts/toolbox.mjs)（`assertDistribution`）で配布物の構造を検証する。
 
-- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-…">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
+- **本体スクリプトと重いデータの分離**：`vite-plugin-singlefile` で JS・CSS・画像を `dist/index.html` へ統合する。本体は通常の `<script>`（IIFE）として `</body>` 直前に配置し、PDFium WASM は gzip（level 9）＋ Base64 にして、本体より後の `<script type="application/octet-stream" id="tb-payload-pdfium">` へ置く。初回 PDF 利用時に `DOMContentLoaded` 完了を待ってから Worker へ渡し、Worker 内で標準の `DecompressionStream` で展開する。
   - **配布サイズと起動時間の実測**：
     - 9 ツール・PDF 用の日本語フォント削除後、画面用の書体を入れる前の配布 HTML は約 4.48 MB（2026-12-12 確認。内訳は PDFium WASM 約 2.84 MB、本体 JS 約 1.29 MB［うち Worker 約 0.33 MB］、CSS・圧縮済みライセンス文ほか）。ライセンス文も同日に gzip＋Base64 化し、約 159 KB から約 36 KB へ削減した。
     - 起動時間の実測は 2026-10-18（6 ツール・配布 HTML 約 9.2 MB 時点、macOS・ヘッドレス Chrome 155・`file://`・ネット遮断）で、画面準備 約 10ms、読み込み完了 約 40ms、PDFium 起動 約 45ms。現行構成での再計測は未実施。

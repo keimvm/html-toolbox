@@ -4,7 +4,7 @@ import type { TableData } from './model';
 /** 取り消せる回数。 */
 const LIMIT = 100;
 
-export interface History {
+interface History {
   past: TableData[];
   future: TableData[];
 }

@@ -4,25 +4,13 @@ import { createRecordStore } from '../../lib/idb';
 
 const DATABASE = 'local-notes-session';
 const STORE = 'sessions';
-export const SESSION_KEY = 'toolbox#session';
-export const LAYOUT_KEY = 'toolbox#layout';
-export const DISPLAY_KEY = 'toolbox#display';
 
-export function createSessionStore(window, { timeoutMs = 3000 } = {}) {
-  return createStore(window, SESSION_KEY, timeoutMs);
-}
+const storeFor = (key) => (window) =>
+  createRecordStore(window, { database: DATABASE, store: STORE, key });
+export const createSessionStore = storeFor('toolbox#session');
+export const createLayoutStore = storeFor('toolbox#layout');
+export const createDisplayStore = storeFor('toolbox#display');
 
-export function createLayoutStore(window, { timeoutMs = 3000 } = {}) {
-  return createStore(window, LAYOUT_KEY, timeoutMs);
-}
-
-export function createDisplayStore(window, { timeoutMs = 3000 } = {}) {
-  return createStore(window, DISPLAY_KEY, timeoutMs);
-}
-
-function createStore(window, key, timeoutMs) {
-  return createRecordStore(window, { database: DATABASE, store: STORE, key, timeoutMs });
-}
 function validPath(path) {
   return (
     typeof path === 'string' &&

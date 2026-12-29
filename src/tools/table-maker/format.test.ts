@@ -90,6 +90,14 @@ test('toExcelHtml は見出しの thead/th・列揃え・HTML エスケープ・
   expect(clip.html).toContain('<table>');
 });
 
+test('見出しだけの表では、Markdown は区切り行まで、Excel 向け HTML は空の tbody を付けずに出力する', () => {
+  const table: TableData = { hasHeader: true, alignments: ['right'], rows: [['件数']] };
+  expect(toMarkdown(table)).toBe('| 件数 |\n| ---: |');
+  expect(toExcelHtml(table)).toBe(
+    '<meta charset="utf-8"><table><thead><tr><th style="text-align:right">件数</th></tr></thead></table>',
+  );
+});
+
 test('Excel 向けの形式では、数式として読まれるセルを文字列にし、数値はそのまま渡す', () => {
   const table: TableData = {
     hasHeader: false,

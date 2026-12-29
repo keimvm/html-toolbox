@@ -2,7 +2,7 @@
 import { hexByte, type Result } from './result';
 
 /** 2バイト文字の1バイト目。 */
-export function isLeadByte(byte: number): boolean {
+function isLeadByte(byte: number): boolean {
   return (byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc);
 }
 
@@ -22,16 +22,12 @@ function singleByte(byte: number): number | undefined {
   return undefined;
 }
 
-export function formatShiftJisCode(code: number): string {
-  return code > 0xff ? `${hexByte(code >> 8)} ${hexByte(code & 0xff)}` : hexByte(code);
-}
-
 export class ShiftJisTable {
   readonly #forward = new Map<number, number>();
-  readonly #codes = new Map<number, number[]>();
+  /** 文字 → 代表のコード。 */
+  readonly #representative = new Map<number, number>();
 
-  /** decoder は既定でブラウザー標準の Shift_JIS。テストでは同じ役割の decoder を渡せる。 */
-  constructor(decoder: TextDecoder = new TextDecoder('shift_jis')) {
+  constructor() {
     for (let byte = 0; byte <= 0xff; byte++) {
       const codePoint = singleByte(byte);
       if (codePoint !== undefined) this.#add(byte, codePoint);
@@ -47,7 +43,7 @@ export class ShiftJisTable {
         bytes.push(lead, trail, 0x0a);
       }
     }
-    const parts = decoder.decode(Uint8Array.from(bytes)).split('\n');
+    const parts = new TextDecoder('shift_jis').decode(Uint8Array.from(bytes)).split('\n');
     if (parts.length !== codes.length + 1) {
       throw new Error('Shift_JIS の対応表を作れませんでした。');
     }
@@ -59,11 +55,12 @@ export class ShiftJisTable {
     });
   }
 
+  /** コードの小さい順に呼ぶ。代表は Windows と同じく、NEC選定IBM拡張文字を除いて最初に来たコードにする。 */
   #add(code: number, codePoint: number) {
     this.#forward.set(code, codePoint);
-    const codes = this.#codes.get(codePoint);
-    if (codes) codes.push(code);
-    else this.#codes.set(codePoint, [code]);
+    if (!isNecSelectedIbm(code) && !this.#representative.has(codePoint)) {
+      this.#representative.set(codePoint, code);
+    }
   }
 
   /** コード（1バイトは 0x00〜0xFF、2バイトは 0x8140 など）の文字。 */
@@ -71,14 +68,9 @@ export class ShiftJisTable {
     return this.#forward.get(code);
   }
 
-  /** 文字 → コード。同じ文字に複数のコードがあれば、Windows と同じくNEC選定IBM拡張文字を除いた最初のコード。 */
+  /** 文字 → コード。同じ文字に複数のコードがあれば代表のコード。 */
   encode(codePoint: number): number | undefined {
-    return this.codesOf(codePoint).find((code) => !isNecSelectedIbm(code));
-  }
-
-  /** その文字を表す全てのコード（小さい順）。 */
-  codesOf(codePoint: number): readonly number[] {
-    return this.#codes.get(codePoint) ?? [];
+    return this.#representative.get(codePoint);
   }
 
   /** 文字として読めるコードの一覧（小さい順）。 */

@@ -8,14 +8,10 @@
 // - 開発サーバーでは、同じ仮想モジュールがファイルの URL と依存関係のライセンスを返す。
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { CRATES } from './rust.ts';
-
-/** HTML の末尾に置くバイナリ。名前は src/env.d.ts の PayloadName と合わせる。 */
-const PAYLOADS = {
-  pdfium: ['@embedpdf/pdfium', 'dist/pdfium.wasm'],
-} as const;
 
 /**
  * 配布物に入れる CSP。外部への通信と、外部のスクリプト・スタイル・フォントの読み込みをすべて禁止する。
@@ -38,11 +34,12 @@ const PAYLOAD_MODULE = 'virtual:toolbox/payload';
 const LICENSE_MODULE = 'virtual:toolbox/licenses';
 const resolved = (id: string) => `\0${id}`;
 
-function packageDir(root: string, name: string) {
-  const dir = join(root, 'node_modules', ...name.split('/'));
-  if (!existsSync(join(dir, 'package.json')))
-    throw new Error(`${name} が見つかりません。pnpm install を実行してください。`);
-  return dir;
+/** HTML の末尾に置く PDFium の WebAssembly のファイル。 */
+function pdfiumWasm(root: string) {
+  const file = join(root, 'node_modules/@embedpdf/pdfium/dist/pdfium.wasm');
+  if (!existsSync(file))
+    throw new Error('@embedpdf/pdfium が見つかりません。pnpm install を実行してください。');
+  return file;
 }
 
 /** モジュールのパスから、それを含むパッケージのフォルダと名前・版を求める。 */
@@ -165,7 +162,12 @@ function dependencyPackages(root: string) {
 /** 埋め込むデータの形。Base64 は script 要素の中身に `</script` や `<!--` を作らず、文字参照も気にしなくてよい。 */
 const gzipBase64 = (data: string | Buffer) => gzipSync(data, { level: 9 }).toString('base64');
 
-export function toolbox({ root }: { root: string }): Plugin[] {
+/**
+ * app は本体のビルドと開発サーバーに、worker は Worker の別ビルドに使う。
+ * Vite は本体のモジュールを読み込む間に Worker をビルドし終えるため、
+ * app が HTML をまとめるときには worker の分も集まっている。
+ */
+export function toolbox({ root }: { root: string }): { app: Plugin; worker: Plugin } {
   let command: 'build' | 'serve' = 'serve';
   /** 本体と Worker の両方の、配布物に入ったパッケージ。 */
   const bundled = new Map<string, string>();
@@ -180,15 +182,15 @@ export function toolbox({ root }: { root: string }): Plugin[] {
     }
   };
 
-  const shared: Plugin = {
-    name: 'toolbox:collect-licenses',
+  const worker: Plugin = {
+    name: 'toolbox:collect-worker-licenses',
     apply: 'build',
     generateBundle() {
       collect(this.getModuleIds());
     },
   };
 
-  const main: Plugin = {
+  const app: Plugin = {
     name: 'toolbox:single-file',
     enforce: 'post',
     configResolved(config) {
@@ -201,20 +203,14 @@ export function toolbox({ root }: { root: string }): Plugin[] {
     load(id) {
       if (id === resolved(PAYLOAD_MODULE)) {
         if (command === 'build')
-          return `export function payloadSource(name) {
-  const element = document.getElementById('tb-payload-' + name);
+          return `export function pdfiumSource() {
+  const element = document.getElementById('tb-payload-pdfium');
   if (!element) throw new Error('PDFの処理に必要なデータが見つかりません。配布された HTML を開き直してください。');
   return { kind: 'gzip-base64', text: element.textContent };
 }`;
-        const urls = Object.fromEntries(
-          Object.entries(PAYLOADS).map(([name, [pkg, file]]) => [
-            name,
-            `/@fs${join(packageDir(root, pkg), file)}`,
-          ]),
-        );
-        return `const urls = ${JSON.stringify(urls)};
-export function payloadSource(name) {
-  return { kind: 'url', url: new URL(urls[name], location.href).href };
+        const url = JSON.stringify(`/@fs${pathToFileURL(pdfiumWasm(root)).pathname}`);
+        return `export function pdfiumSource() {
+  return { kind: 'url', url: new URL(${url}, location.href).href };
 }`;
       }
       if (id === resolved(LICENSE_MODULE)) {
@@ -243,13 +239,10 @@ export function payloadSource(name) {
       if (rest.length)
         this.error(`HTML に埋め込まれなかったファイルがあります: ${rest.join(', ')}`);
 
-      // 埋め込んだバイナリのパッケージもライセンスに含める。
-      const payloads = Object.entries(PAYLOADS).map(([name, [pkg, file]]) => {
-        const dir = packageDir(root, pkg);
-        const info = packageOf(join(dir, 'package.json'))!;
-        bundled.set(info.id, info.dir);
-        return `<script type="application/octet-stream" id="tb-payload-${name}" data-encoding="gzip-base64">${gzipBase64(readFileSync(join(dir, file)))}</script>`;
-      });
+      // 埋め込む PDFium のパッケージもライセンスに含める。
+      const wasm = pdfiumWasm(root);
+      collect([wasm]);
+      const pdfium = `<script type="application/octet-stream" id="tb-payload-pdfium" data-encoding="gzip-base64">${gzipBase64(readFileSync(wasm))}</script>`;
       const licenses = `<script type="application/octet-stream" id="tb-licenses" data-encoding="gzip-base64">${gzipBase64(renderLicenses(root, bundled, crates))}</script>`;
 
       let source = html.source;
@@ -267,7 +260,7 @@ export function payloadSource(name) {
         source.slice(0, end) +
         `<script>${code}</script>\n` +
         '<span hidden id="site-app-ready"></span>\n' +
-        payloads.join('\n') +
+        pdfium +
         '\n' +
         licenses +
         '\n' +
@@ -279,7 +272,7 @@ export function payloadSource(name) {
       html.source = source;
     },
   };
-  return [shared, main];
+  return { app, worker };
 }
 
 /**
@@ -298,11 +291,4 @@ export function dropPdfiumUrl(): Plugin {
       return { code: code.replaceAll(pattern, "'pdfium.wasm'"), map: null };
     },
   };
-}
-
-/** Worker の別ビルドでもライセンスを集めるための、同じ収集処理。 */
-export function workerLicenseCollector(plugins: Plugin[]): Plugin {
-  const collector = plugins.find((plugin) => plugin.name === 'toolbox:collect-licenses');
-  if (!collector) throw new Error('ライセンスの収集処理が見つかりません。');
-  return collector;
 }

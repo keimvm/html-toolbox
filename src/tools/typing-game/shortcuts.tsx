@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { isMac } from '../../lib/platform';
+import { isComposingKey, isMac } from '../../lib/platform';
 import { storedSignal } from '../../lib/storage';
 import { Button, Dialog, Field } from '../../ui/components';
 
@@ -95,12 +95,7 @@ export function ShortcutSettings() {
                 readOnly
                 value={shortcutLabel(shortcut.value)}
                 onKeyDown={(event) => {
-                  if (
-                    event.isComposing ||
-                    event.keyCode === 229 ||
-                    ['Tab', 'Escape'].includes(event.key)
-                  )
-                    return;
+                  if (isComposingKey(event) || ['Tab', 'Escape'].includes(event.key)) return;
                   event.preventDefault();
                   if (event.repeat || ['Control', 'Alt', 'Shift', 'Meta'].includes(event.key))
                     return;

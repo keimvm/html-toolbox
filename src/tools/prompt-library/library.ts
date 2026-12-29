@@ -1,11 +1,5 @@
 import { emptyLibrary, inspectLibrary, type Library, type Prompt } from './format.mjs';
-export {
-  emptyLibrary,
-  LIBRARY_FORMAT,
-  LIBRARY_VERSION,
-  type Library,
-  type Prompt,
-} from './format.mjs';
+export { emptyLibrary, type Library, type Prompt } from './format.mjs';
 
 /** 保存ファイルの名前。選んだフォルダの直下に置く。 */
 export const LIBRARY_FILE = 'prompt-library.json';
@@ -161,11 +155,16 @@ export function sortByTitle(library: Library): Library {
   return { ...library, prompts: sortPrompts(library.prompts) };
 }
 
-const sameContent = (a: Prompt, b: Prompt) =>
+/**
+ * 編集画面で入れる項目がすべて同じか。表示・非表示は比べない。
+ * 外部の JSON は改行を含むタグや空のタグも持てるため、タグは連結せず1つずつ比べる。
+ */
+export const sameContent = (a: PromptInput, b: PromptInput) =>
   a.title === b.title &&
   a.summary === b.summary &&
   a.body === b.body &&
-  a.tags.join('\n') === b.tags.join('\n');
+  a.tags.length === b.tags.length &&
+  a.tags.every((tag, index) => tag === b.tags[index]);
 
 /**
  * 読み込んだプロンプトを末尾に足す。同じ内容（タイトル・概要・本文・タグ）がすでにあるものは足さない。

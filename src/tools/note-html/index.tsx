@@ -1,6 +1,4 @@
 // ローカルノート。PC のフォルダにある Markdown を閲覧・編集し、元のファイルに保存する。
-// 振る舞い（app.js・rich-editor.js など）は旧 note-html からテストごと移した。画面の骨組み（markup.js）を toolbox の枠の中に置き、
-// Preact には一度だけ描かせて、以後の書き換えは app.js に任せる。
 import 'prosemirror-view/style/prosemirror.css';
 import 'prosemirror-gapcursor/style/gapcursor.css';
 import 'prosemirror-tables/style/tables.css';
@@ -149,7 +147,6 @@ export const noteHtml: ToolDefinition = {
       id: 'open-folder',
       label: 'ノートとして開く',
       detail: 'ローカルノート：このフォルダの Markdown を閲覧・編集する',
-      icon: 'file-text',
       accepts: (input) => input.kind === 'folder' && canUseFolders(),
       // フォルダはドラッグ中に種類（MIME）が空になる。
       mayAccept: (hint) => hint.count === 1 && hint.types[0] === '' && canUseFolders(),
