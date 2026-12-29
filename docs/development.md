@@ -7,9 +7,9 @@
 | 場所 | 役割 |
 | --- | --- |
 | `index.html`・`src/main.tsx` | アプリの入口（配色反映、ツール登録、描画開始） |
-| `src/app/` | アプリ枠（ホーム、`ToolFrame`、画面遷移、受け渡し、`ToolDefinition` 型） |
+| `src/app/` | アプリ枠（ツール一覧、`ToolFrame`、画面遷移、受け渡し、`ToolDefinition` 型） |
 | `src/tools/<id>/` | 各ツール本体（`index.tsx`、処理、テスト、文書、`icon.png`） |
-| `src/tools/index.ts` | 配布対象のツール一覧（この順にホームへ並ぶ） |
+| `src/tools/index.ts` | 配布対象のツールとツール一覧の初期表示順 |
 | `src/ui/` | 共通 CSS・UI 部品・アイコン・ドロップ監視 |
 | `src/lib/` | 共通処理（ファイル・ダウンロード・クリップボード・IndexedDB・`localStorage`・配色・OS 差・表示整形・HTML 末尾の埋め込みデータの展開） |
 | `src/engine/pdf/`・`diff/` | 共有エンジン（PDFium Worker、Rust 製差分 WASM） |
@@ -64,15 +64,15 @@ pnpm dev
 | 項目 | 内容 |
 | --- | --- |
 | `id` | URL（`#/<id>`）と並び順記録のキー。英数字と `-` のみ |
-| `name`・`description`・`icon` | ホームのカードとヘッダーの表示情報（`icon.png` は 128×128） |
+| `name`・`description`・`icon` | ツール一覧のカードとヘッダーの表示情報（`icon.png` は 128×128） |
 | `colors` | アイコンに合わせた枠と矢印の色をライト、ダークの順で指定 |
 | `intents` | 受け取れる入力（`Incoming`：ファイル・フォルダ・文章）。`accepts` で確定判定、`mayAccept` でドラッグ中の事前判定を返す |
 | `create()` | 初回表示時に一度だけ呼ばれ、`View`・`status`・`receive(intent, input)` を返す |
 
 - **非表示時の制御（`View`）**：一度開いたツールは破棄せず隠して保持します。`active` が `false` の間はキー操作・貼り付け・ドロップに反応せず、モーダルの `dialog` も閉じます。画面は `ToolFrame` で包みます。
-- **状態（`status`）**：`title`（タブ題名）、`ongoing`（他画面でもタブ題名の先頭に出す進行表示）、`summary`（ホームのタイルと切替メニュー）、`unsaved`（未保存印）、`guard`（離脱確認）。
+- **状態（`status`）**：`title`（タブ題名）、`ongoing`（他画面でもタブ題名の先頭に出す進行表示）、`summary`（ツール一覧のタイルと切替メニュー）、`unsaved`（未保存印）、`guard`（離脱確認）。
 - **受け取り（`receive`）**：`openTool(id, { intent, input })`（`src/app/workspace.ts`）から呼ばれます。ツール側で把握できる失敗はツールの言葉で知らせ、未捕捉の例外は `openTool` がツール名付きで通知します。
-- **ツールの枠（`ToolFrame`）**：左上にはホームに戻れるツール切り替えメニューと配色切り替え、右下には版番号を置きます。`center` にファイル名等、`actions` にツール固有操作を置きます。
+- **ツールの枠（`ToolFrame`）**：左上には「ツール一覧」に戻れるツール切り替えメニューと配色切り替えを置きます。配布版では右下に版番号を表示します。`center` にファイル名等、`actions` にツール固有操作を置きます。
 - **循環禁止**：`src/app/` から `src/tools/` を import せず、`src/app/registry.ts` の `allTools()`・`toolById()` を使います（モジュール読込時には参照しない）。
 
 ### 共通部品
@@ -90,7 +90,8 @@ pnpm dev
 | `src/lib/download.ts` | `downloadBlob(blob, ファイル名, { signal })`（60 秒後または中断で解放）、`safeFileName()` |
 | `src/lib/format.ts` | `formatBytes()`・`baseName()`・`number()` |
 | `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`（1 キー 1 レコード。停止・ブロック時は待ち続けず拒否） |
-| `src/lib/storage.ts`・`theme.ts` | 書込不可時フォールバック付き `localStorage` 操作と配色切替（`toolbox-theme`） |
+| `src/lib/storage.ts`・`theme.ts` | 書込不可時フォールバック付き `localStorage` 操作と配色切替（単独時は `toolbox-theme`、連携時はサイトの配色） |
+| `src/lib/site-shell.ts`・`site-prompts.ts` | 本人用サイトの表示・配色とプロンプト集の保存先を別々に受け取る。[サイトとの役割分担](system-design.md#本人用サイトとの役割分担) |
 | `src/lib/payload.ts` | `decodePayload()`（HTML 末尾の gzip＋Base64 データを `DecompressionStream` で展開。PDFium WASM とライセンス文で共用） |
 | `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF）、`limits.ts`（`MAX_PDF_BYTES`・`MAX_RENDER_PIXELS`・`renderPixels()`） |
 | `src/engine/diff/` | `loadDiff()`、`diffChars()`・`diffTokens()`・`diffCodes()`（最小編集数、`timeout` 超過で `undefined`） |
@@ -171,8 +172,8 @@ node scripts/toolbox.mjs deploy <版>
 
 1. `src/tools/<id>/` を作る（`id` は英数字と `-` のみ）。
 2. `index.tsx` に [ツールの定義](#ツールの定義) を書き、`icon.png` を置く（`ToolFrame`・`--tb-*`・[共通部品](#共通部品) を使う）。
-   - **アイコン仕様**：128×128 の PNG（8 bit、背景透過）。ツールの用途が分かる形に、ツールごとの色と濃淡を付けます。ホーム、ヘッダー、切り替えメニュー、ブラウザーのタブで同じ画像を使うので、小さくしても輪郭が判別できる図柄にします。SVG を 512×512 で描画して `magick`（Lanczos）や macOS 標準 `sips -Z 128` 等で縮小し、新しい npm 依存は増やさない。
-3. ホームからのドロップ・貼り付けを受け取るなら `intents`（`accepts`・`mayAccept`）を書く。
+   - **アイコン仕様**：128×128 の PNG（8 bit、背景透過）。ツールの用途が分かる形に、ツールごとの色と濃淡を付けます。ツール一覧、ヘッダー、切り替えメニュー、ブラウザーのタブで同じ画像を使うので、小さくしても輪郭が判別できる図柄にします。SVG を 512×512 で描画して `magick`（Lanczos）や macOS 標準 `sips -Z 128` 等で縮小し、新しい npm 依存は増やさない。
+3. ツール一覧からのドロップ・貼り付けを受け取るなら `intents`（`accepts`・`mayAccept`）を書く。
 4. `src/tools/index.ts` に追加する。新規依存を加える場合は直下 `package.json` で版を固定し、採用理由を [system-design.md](system-design.md#技術選定) に残す。
 5. テスト（`*.test.ts` / `.tsx` / `.js`）とツールの README・AGENTS.md・`docs/` を置き、直下 [README.md](../README.md) に紹介を足す。CI・リリース設定へのツール名追記は不要です。
 

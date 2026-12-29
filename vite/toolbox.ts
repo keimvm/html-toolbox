@@ -266,6 +266,7 @@ export function payloadSource(name) {
       source =
         source.slice(0, end) +
         `<script>${code}</script>\n` +
+        '<span hidden id="site-app-ready"></span>\n' +
         payloads.join('\n') +
         '\n' +
         licenses +

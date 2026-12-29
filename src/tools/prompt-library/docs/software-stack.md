@@ -11,6 +11,8 @@
 
 HTTPS でサイト側から `SitePromptStore` を受け取った場合、フォルダの記録は読まず、起動時に `read()` で一覧を取得する。`changeLibrary()` は直前に読み直し、その更新番号を `write()` に渡す。通信処理と更新番号の照合はサイトが担う。読み込めない場合は再試行を案内する。サイト側の設定がない場合は従来のフォルダ保存を使う。
 
+保存形式は [format.mjs](../format.mjs) に集める。Web 保存先でもこのファイルをそのまま使い、初期状態を `emptyLibrary()` で作り、書き込む JSON を解析した値を `validLibrary(value)` で検査する。版2の必須項目と型、空でない一意の `id` を確認する。版1を変換するのはアプリの読み込み時に限る。保存先や通信処理はこのファイルに持たせない。
+
 ## 採用する技術と共通部品
 
 実行時の追加ライブラリは使わず、TypeScript・Preact・`@preact/signals` とブラウザー標準機能・toolbox 共通部品で構成する。
@@ -32,7 +34,8 @@ HTTPS でサイト側から `SitePromptStore` を受け取った場合、フォ�
 
 | ファイル | 役割 |
 | --- | --- |
-| `library.ts` | 保存形式（版2の検査・書き出し・版1読み込み）、タグ分割、AND 絞り込み、追加・編集・削除、並び替え・表示切替、インポートのマージ／置換、出力ファイル名生成 |
+| `format.mjs`・`format.d.mts` | 保存形式の検査、空の一覧、型定義 |
+| `library.ts` | 検査結果に応じたエラー表示、書き出し・版1読み込み、タグ分割、AND 絞り込み、追加・編集・削除、並び替え・表示切替、インポートのマージ／置換、出力ファイル名生成 |
 | `storage.ts` | `openLibraryFile()`・`readLibrary()`・`writeLibrary()`・`changeLibrary()`（`LIBRARY_LOCK` による排他＋直前読み直し） |
 | `folder-memory.ts` | `createFolderMemory()`・`readFolderRecord()`（IndexedDB でのフォルダハンドル記憶と妥当性検査） |
 | `index.tsx`・`style.css` | `ToolDefinition`（`intents`: `new-from-text`・`use-folder`）と画面・状態管理 |
@@ -77,7 +80,7 @@ HTTPS でサイト側から `SitePromptStore` を受け取った場合、フォ�
 ### 許可とフォルダ記憶
 
 - 起動時に IndexedDB（`toolbox-prompt-library`／`folders`／`library-folder`）から前回の `FileSystemDirectoryHandle` を読み込み、`queryPermission({ mode: 'readwrite' })` が `granted` なら自動で開く。未許可なら開始画面に「前回のフォルダ「フォルダ名」を開く」を出し、押下時に `requestPermission()` を呼ぶ。
-- ホームまたは開始画面にドロップされたフォルダ（`use-folder`）は、書き込み許可がない場合「「フォルダ名」を保存先にする」ボタンから許可を求める。
+- ツール一覧または開始画面にドロップされたフォルダ（`use-folder`）は、書き込み許可がない場合「「フォルダ名」を保存先にする」ボタンから許可を求める。
 - ローカルノートと同じ `src/lib/idb.ts`（`createRecordStore()`）を共有しつつ、DB 名・レコード検証・許可再要求は各ツールの仕様に合わせて分離している。
 
 ### 画面構成と操作

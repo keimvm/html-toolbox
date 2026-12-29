@@ -1,27 +1,14 @@
+import { emptyLibrary, inspectLibrary, type Library, type Prompt } from './format.mjs';
+export {
+  emptyLibrary,
+  LIBRARY_FORMAT,
+  LIBRARY_VERSION,
+  type Library,
+  type Prompt,
+} from './format.mjs';
+
 /** 保存ファイルの名前。選んだフォルダの直下に置く。 */
 export const LIBRARY_FILE = 'prompt-library.json';
-/** 保存ファイルの形式の名前と版。形を変えるときは版を上げ、読み込みで区別する。 */
-export const LIBRARY_FORMAT = 'toolbox-prompt-library';
-export const LIBRARY_VERSION = 2;
-
-export interface Prompt {
-  /** 追加時に決め、以後変えない。編集・削除の対象を保存ファイルの中で探すのに使う。 */
-  id: string;
-  title: string;
-  /** 一覧のカードに出す概要。空なら本文の先頭を出す。 */
-  summary: string;
-  body: string;
-  tags: string[];
-  /** 一覧に出さない。並び替え・表示の画面でだけ出す。 */
-  hidden: boolean;
-}
-
-export interface Library {
-  format: typeof LIBRARY_FORMAT;
-  version: typeof LIBRARY_VERSION;
-  prompts: Prompt[];
-}
-
 /** 編集画面で入れる項目。表示・非表示は並び替え・表示の画面で切り替える。 */
 export type PromptInput = Pick<Prompt, 'title' | 'summary' | 'body' | 'tags'>;
 
@@ -29,13 +16,6 @@ export type PromptInput = Pick<Prompt, 'title' | 'summary' | 'body' | 'tags'>;
 export class LibraryFormatError extends Error {
   override name = 'LibraryFormatError';
 }
-
-export function emptyLibrary(): Library {
-  return { format: LIBRARY_FORMAT, version: LIBRARY_VERSION, prompts: [] };
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * 保存ファイルの中身を検査して読む。読めない場合は上書きしないよう、推測で直さず例外にする。
@@ -50,52 +30,37 @@ export function parseLibrary(text: string): Library {
   } catch {
     throw new LibraryFormatError('JSON として読めません。');
   }
-  if (!isRecord(value) || value.format !== LIBRARY_FORMAT) {
-    throw new LibraryFormatError('プロンプト集の保存ファイルではありません。');
+  const result = inspectLibrary(value, true);
+  switch (result.error) {
+    case 'format':
+      throw new LibraryFormatError('プロンプト集の保存ファイルではありません。');
+    case 'future':
+      throw new LibraryFormatError(
+        '新しい版のツールで保存された形式です。新しい版の toolbox で開いてください。',
+      );
+    case 'invalid':
+      throw new LibraryFormatError('形式が正しくありません。');
+    case 'prompt':
+      throw new LibraryFormatError(`${result.index + 1}件目のプロンプトの形式が正しくありません。`);
+    case 'duplicate':
+      throw new LibraryFormatError(`${result.index + 1}件目のプロンプトの id が重複しています。`);
   }
-  if (typeof value.version !== 'number' || value.version > LIBRARY_VERSION) {
-    throw new LibraryFormatError(
-      '新しい版のツールで保存された形式です。新しい版の toolbox で開いてください。',
-    );
-  }
-  const version = value.version;
-  if ((version !== 1 && version !== LIBRARY_VERSION) || !Array.isArray(value.prompts)) {
-    throw new LibraryFormatError('形式が正しくありません。');
-  }
-  const ids = new Set<string>();
-  const prompts = value.prompts.map((item: unknown, index): Prompt => {
-    const where = `${index + 1}件目のプロンプト`;
-    if (
-      !isRecord(item) ||
-      typeof item.id !== 'string' ||
-      item.id === '' ||
-      typeof item.title !== 'string' ||
-      typeof item.body !== 'string' ||
-      !Array.isArray(item.tags) ||
-      !item.tags.every((tag) => typeof tag === 'string') ||
-      (version === LIBRARY_VERSION &&
-        (typeof item.summary !== 'string' || typeof item.hidden !== 'boolean'))
-    ) {
-      throw new LibraryFormatError(`${where}の形式が正しくありません。`);
-    }
-    if (ids.has(item.id)) {
-      throw new LibraryFormatError(`${where}の id が重複しています。`);
-    }
-    ids.add(item.id);
-    return {
-      id: item.id,
-      title: item.title,
-      summary: version === 1 ? '' : (item.summary as string),
-      body: item.body,
-      tags: item.tags as string[],
-      hidden: version === 1 ? false : (item.hidden as boolean),
-    };
-  });
+  const library = result.value;
+  // 版1は一覧をタイトル順に出していたため、その順を並び順として引き継ぐ。
+  const prompts =
+    library.version === 1
+      ? sortPrompts(library.prompts.map((item) => ({ ...item, summary: '', hidden: false })))
+      : library.prompts;
   return {
-    format: LIBRARY_FORMAT,
-    version: LIBRARY_VERSION,
-    // 版1は一覧をタイトル順に出していたため、その順を並び順として引き継ぐ。
-    prompts: version === 1 ? sortPrompts(prompts) : prompts,
+    ...emptyLibrary(),
+    prompts: prompts.map(({ id, title, summary, body, tags, hidden }) => ({
+      id,
+      title,
+      summary,
+      body,
+      tags,
+      hidden,
+    })),
   };
 }
 

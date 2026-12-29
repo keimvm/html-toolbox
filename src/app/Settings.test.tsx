@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import './tool.test-support';
-import { THEME_KEY } from '../lib/theme';
+import { THEME_KEY, toggleTheme, themeChoice } from '../lib/theme';
 import { installPopover } from '../ui/popover.test-support';
 import { CARDS_KEY } from './cards';
 import { Home } from './Home';
@@ -82,4 +82,14 @@ test('設定中は貼り付けを受け付けず、別の画面に移ると設�
   expect(isOpen(panel)).toBe(false);
   show(true);
   expect(paste()).toBe(true);
+});
+
+test('単独で OS と同じ配色に切り替えると、自動に戻して記録を消す', () => {
+  localStorage.removeItem(THEME_KEY);
+  window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY }));
+  toggleTheme();
+  expect(localStorage.getItem(THEME_KEY)).toBe('dark');
+  toggleTheme();
+  expect(themeChoice.value).toBeNull();
+  expect(localStorage.getItem(THEME_KEY)).toBeNull();
 });

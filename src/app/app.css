@@ -1,7 +1,24 @@
-/* toolbox の画面全体（ホーム・ツールの枠・選択画面・このアプリについて）。部品と配色は ui/theme.css。 */
+/* toolbox の画面全体（ツール一覧・ツールの枠・選択画面・このアプリについて）。部品と配色は ui/theme.css。 */
 
 #app {
   min-height: 100dvh;
+}
+
+/* サイト側が決めたナビゲーションの幅だけ本体をよける。ツール一覧では右側にも同じ幅を取る。 */
+@media screen {
+  html[data-site-navigation] {
+    padding-left: var(--site-rail-width, 0px);
+  }
+  /* 一覧を固定する前後でスクロールバーの有無によって幅が変わらないようにする。 */
+  html[data-site-compact]:has(.home-view:not([hidden])) {
+    scrollbar-gutter: stable;
+  }
+  html[data-site-menu-open] {
+    overflow: hidden;
+  }
+}
+html[data-site-web] :is(.home-footer, .tb-version) {
+  display: none;
 }
 
 /* ── ツールの枠 ── */
@@ -161,7 +178,7 @@
 }
 /* 狭い画面では、右下の版番号が操作に重ならないよう下端に場所を取る。 */
 @media (max-width: 600px) {
-  .tb-tool {
+  html:not([data-site-web]) .tb-tool {
     padding-bottom: 22px;
   }
 }
@@ -196,7 +213,7 @@
   z-index: 0;
 }
 
-/* ── ホーム。寸法は入口のホームにそろえる ── */
+/* ── ツール一覧。寸法は入口のホームにそろえる ── */
 .tb-flock {
   position: fixed;
   inset: 0;
@@ -230,20 +247,56 @@
   text-align: center;
   outline: none;
 }
-/* 左上のアイコンは、本人用サイトでは行き先を選ぶボタンになる。 */
-.home-header .home-title > :is(img, .site-switch) {
+html[data-site-web] .home-title {
+  font-size: 60px;
+  white-space: nowrap;
+  @media (height < 800px) {
+    font-size: 54px;
+  }
+  @media (height < 480px) {
+    font-size: 44px;
+  }
+  @media (width < 760px) {
+    font-size: min(34px, calc((100vw - 32px) / 10));
+  }
+}
+.home-domain {
+  color: var(--tb-muted);
+  font-weight: 400;
+}
+/* 左上には、単独時はアイコン、ナビゲーションのある小画面では行き先を選ぶボタンを出す。 */
+.home-title > img,
+.home-header [data-site-switch] {
   position: absolute;
   top: calc(var(--gutter) + 4px);
   left: var(--gutter);
 }
-.home-header .home-title > .site-switch {
-  top: var(--gutter);
-  height: 40px;
-  margin: 0;
-}
-.home-title img {
+.home-header :is(.home-title, [data-site-switch]) > img {
   width: 32px;
   height: 32px;
+}
+.home-header [data-site-switch] {
+  display: none;
+  top: calc(var(--gutter) - 2px);
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tb-radius);
+  background: transparent;
+  color: var(--tb-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.home-header [data-site-switch] svg {
+  width: 14px;
+  height: 14px;
+}
+html[data-site-compact] [data-site-switch] {
+  display: flex;
 }
 @media (min-width: 760px) and (min-height: 480px) {
   .home-title > img {
@@ -422,7 +475,7 @@
   bottom: var(--gutter);
 }
 .home-privacy {
-  left: calc(50% - var(--site-rail-width, 0px) / 2);
+  left: 50%;
   translate: -50% 0;
   color: var(--tb-muted);
   font-size: 13px;
@@ -527,6 +580,9 @@
     --card-gap: 10px;
     padding-block: 92px 72px;
   }
+  html[data-site-web] .home {
+    padding-bottom: var(--gutter);
+  }
   .home-title {
     font-size: min(50px, 11.8vw);
   }
@@ -604,6 +660,23 @@
 .settings-button svg {
   width: 28px;
   height: 28px;
+}
+html[data-site-web] .settings-button {
+  border: 1px solid var(--tb-line);
+  background: var(--tb-bg);
+  color: var(--tb-muted);
+}
+html[data-site-web] .settings-button svg {
+  width: 18px;
+  height: 18px;
+}
+html[data-site-web] .settings-button:is(:active, :focus-visible, :has(+ :popover-open)) {
+  border-color: var(--tb-accent);
+}
+@media (hover: hover) {
+  html[data-site-web] .settings-button:hover {
+    border-color: var(--tb-accent);
+  }
 }
 .settings-button:active {
   transform: scale(0.92);

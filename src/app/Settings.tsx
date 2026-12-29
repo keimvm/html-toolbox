@@ -1,6 +1,7 @@
-// 右上の箱のボタンと、押すと開く設定。入口のホームの設定と同じ形にそろえる。
+// 右上のボタンと、押すと開く設定。入口のホームの設定と同じ形にそろえる。
 import type { Signal } from '@preact/signals';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { siteWeb } from '../lib/site-shell';
 import { setTheme, themeChoice } from '../lib/theme';
 import { Segmented } from '../ui/components';
 import { motionOn, reduced } from '../ui/flock/Flock';
@@ -10,7 +11,7 @@ import { moveCard, showCard, useCards } from './cards-state';
 import { versionLabel } from './frame';
 import { toolById } from './registry';
 
-/** ツールを 1 つも出していないとき、ホームの一文からも設定を開けるようにするための id。 */
+/** ツールを 1 つも出していないとき、ツール一覧の一文からも設定を開けるようにするための id。 */
 export const SETTINGS_ID = 'toolbox-settings';
 
 const themes = [
@@ -82,7 +83,7 @@ export function Settings({ active, open }: { active: boolean; open: Signal<boole
         aria-label="toolbox の設定"
         title="toolbox の設定"
       >
-        <BoxMark />
+        {siteWeb ? <Icon name="sliders" /> : <BoxMark />}
       </button>
       <section
         ref={panel}

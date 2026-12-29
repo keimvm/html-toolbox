@@ -1,6 +1,6 @@
 // ツール画面の共通の枠。上部のヘッダーの左上の一角は全ツールで同じ中身・順序にする：
-// ツールのアイコンと名前（ホームやほかのツールへ移るメニュー）・配色の切り替え。
-// 右側にはツール固有の操作を置く。右下に版番号を出す。
+// ツールのアイコンと名前（ツール一覧やほかのツールへ移るメニュー）・配色の切り替え。
+// 右側にはツール固有の操作を置く。配布版では右下に版番号を出す。
 import { useSignal } from '@preact/signals';
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useId, useRef } from 'preact/hooks';
@@ -37,7 +37,7 @@ export function ThemeToggle() {
   );
 }
 
-/** ツール名のボタンと、ホームやほかのツールへ移るメニュー。 */
+/** ツール名のボタンと、ツール一覧やほかのツールへ移るメニュー。 */
 function Switcher({ tool }: { tool: ToolDefinition }) {
   const id = useId();
   const cards = useCards();
@@ -50,7 +50,7 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
         type="button"
         class="tb-button tb-header-brand"
         popovertarget={id}
-        title="ホームに戻る・ツールを切り替える"
+        title="ツール一覧に戻る・ツールを切り替える"
         style={{ anchorName: anchor } as JSX.CSSProperties}
       >
         <img
@@ -80,8 +80,8 @@ function Switcher({ tool }: { tool: ToolDefinition }) {
             goHome();
           }}
         >
-          <Icon name="home" />
-          <span class="tb-switcher-name">ホーム</span>
+          <Icon name="list" />
+          <span class="tb-switcher-name">ツール一覧</span>
         </button>
         <hr class="tb-menu-separator" />
         <div class="tb-menu-label">ツールを切り替える</div>
@@ -133,7 +133,7 @@ export function ToolFrame({
   actions?: ComponentChildren;
   /** 左上の一角と右側の間に置くもの（ファイル名など）。 */
   center?: ComponentChildren;
-  /** 最初の案内を表示している間だけ、ホームと同じ背景を描く。 */
+  /** 最初の案内を表示している間だけ、ツール一覧と同じ背景を描く。 */
   welcome?: boolean;
   class?: string;
 }) {

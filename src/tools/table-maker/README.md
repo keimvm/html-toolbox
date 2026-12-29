@@ -4,7 +4,7 @@
 
 ## 使い方
 
-1. toolbox の `index.html` を Chrome または Edge で開き（[使い始める](../../../README.md#使い始める)）、ホームから「表作成」を選びます。ホームに Excel の表や Markdown の表を貼り付けて「表として開く」を選ぶか、CSV・TSV ファイルを置いても始められます。
+1. toolbox の `index.html` を Chrome または Edge で開き（[使い始める](../../../README.md#使い始める)）、ツール一覧から「表作成」を選びます。ツール一覧に Excel の表や Markdown の表を貼り付けて「表として開く」を選ぶか、CSV・TSV ファイルを置いても始められます。
 2. セルをクリックして入力するか、コピーした表を `⌘V`（Windows は `Ctrl+V`）で貼り付けます。操作を試すには、空の表の下かツールバー右端の「…」にある「サンプルを入れる」を押します。
 3. 表ができたら、右上の **「Markdown コピー」** または **「Excel コピー」** を押して表全体をコピーします。
 
@@ -53,12 +53,12 @@
 | `model.ts` | 表データ構造（`TableData`）、サイズ変更、正規化、行・列の追加/削除/移動、揃え、見出し切替、転置、範囲クリア、範囲貼り付けの自動拡張 |
 | `history.ts` | メモリ内限定の Undo / Redo スタック（最大100件） |
 | `format.ts` | Markdown（GFM パイプテーブル）・TSV（RFC 4180）・Excel 向け HTML テーブルの生成（Excel 向けでは数式になるセルを文字列にする） |
-| `parse.ts` | `markdown-it` による Markdown 表解析、`DOMParser` による HTML テーブル解析、TSV・CSV 解析、ホーム受け取り判定 |
+| `parse.ts` | `markdown-it` による Markdown 表解析、`DOMParser` による HTML テーブル解析、TSV・CSV 解析、ツール一覧での受け取り判定 |
 | `index.tsx`・`style.css` | ツールの定義（受け取れるもの・未保存ガード）と画面（ツールバー、スプレッドシート風グリッド、ドラッグ並べ替え、キーボード操作） |
 | `SizeForm.tsx` | 行数・列数の入力と、縮小で消える入力済みセル数の案内 |
 | `model.test.ts` | サイズ変更、行・列操作、最小1×1保護、範囲操作、転置、自動拡張と上限のテスト |
 | `format.test.ts` | Markdown・TSV・Excel HTML 出力のエスケープ・改行・揃え・見出し有無・数式になるセルの扱いのテスト |
-| `parse.test.ts` | Markdown・HTML・TSV・CSV の解析、ラウンドトリップ、ホーム受け取り判定のテスト |
+| `parse.test.ts` | Markdown・HTML・TSV・CSV の解析、ラウンドトリップ、ツール一覧での受け取り判定のテスト |
 | `index.test.tsx` | 連続入力・サイズ変更・範囲操作・コピー・貼り付け自動拡張・転置・履歴・クリア・非アクティブ制御の画面テスト |
 
 要件は [docs/software-requirements.md](docs/software-requirements.md)、技術構成は [docs/software-stack.md](docs/software-stack.md)、検証結果は [docs/verification.md](docs/verification.md) を参照してください。
