@@ -42,6 +42,7 @@ import {
   parseTags,
   removePrompt,
   replacePrompts,
+  sameContent,
   serializeLibrary,
   setHidden,
   sortByTitle,
@@ -79,6 +80,8 @@ type Screen =
   | { kind: 'library' };
 
 interface Draft {
+  /** 追加の応答が届かず、同じ画面でやり直すときも同じ ID を使う。 */
+  id: string;
   /** 編集するプロンプト。新しく追加する場合は undefined。 */
   target?: Prompt;
   title: string;
@@ -86,7 +89,7 @@ interface Draft {
   body: string;
   tags: string;
   error?: string;
-  /** 開いたときの内容。閉じる前の確認に使う。 */
+  /** 開いた時点か直近の保存時点の入力。閉じる前の確認に使う。 */
   initial: string;
 }
 
@@ -98,24 +101,15 @@ const snapshot = (draft: DraftFields) =>
 const DRAG_TYPE = 'application/x-toolbox-prompt';
 const isDirty = (draft: Draft) => snapshot(draft) !== draft.initial;
 
-/** 編集対象がほかの画面で削除されていた。 */
-class PromptMissingError extends Error {
-  override name = 'PromptMissingError';
-}
-
-/** 編集を始めた後に、ほかの画面で同じプロンプトが変更されていた。latest は保存ファイルの今の内容。 */
+/** 保存先の内容が変わっていた。上書きを確認する場合だけ、次回の比較対象を渡す。 */
 class PromptChangedError extends Error {
-  override name = 'PromptChangedError';
-  constructor(readonly latest: Prompt) {
-    super();
+  constructor(
+    message: string,
+    readonly latest?: Prompt,
+  ) {
+    super(message);
   }
 }
-
-const sameContent = (a: Prompt, b: Prompt) =>
-  a.title === b.title &&
-  a.summary === b.summary &&
-  a.body === b.body &&
-  a.tags.join('\n') === b.tags.join('\n');
 
 /** 開く・読み込むときの失敗の案内。 */
 function describeOpenError(error: unknown, folder?: FileSystemHandle): string {
@@ -342,7 +336,12 @@ function create() {
           body: initial?.body ?? '',
           tags: formatTags([...chosen.value]),
         };
-    draft.value = { target: prompt, ...fields, initial: snapshot(fields) };
+    draft.value = {
+      id: prompt?.id ?? crypto.randomUUID(),
+      target: prompt,
+      ...fields,
+      initial: snapshot(fields),
+    };
   }
 
   function editDraft(change: Partial<DraftFields>) {
@@ -356,9 +355,7 @@ function create() {
       isDirty(current) &&
       !(await confirmAction(
         '入力した内容を捨てますか？',
-        current.target
-          ? 'プロンプトの変更はまだ保存していません。'
-          : '新しいプロンプトはまだ追加していません。',
+        '閉じると、保存されていない変更は失われます。',
         { ok: '捨てる', danger: true },
       ))
     )
@@ -387,23 +384,19 @@ function create() {
       if (done) toast(typeof done === 'string' ? done : done(), { tone: 'success' });
       return true;
     } catch (error) {
-      if (error instanceof PromptChangedError && draft.value?.target) {
-        // 次に「保存」を押したら、今の保存ファイルの内容を承知のうえで上書きする。
+      if (error instanceof PromptChangedError && draft.value) {
         draft.value = {
           ...draft.value,
-          target: error.latest,
-          error: `このプロンプトは、編集を始めた後にほかの画面で変更されています（今のタイトル：「${error.latest.title}」）。この内容で上書きする場合は、もう一度「保存」を押してください。`,
+          target: error.latest ?? draft.value.target,
+          error: error.message,
         };
         return false;
       }
-      const message =
-        error instanceof PromptMissingError
-          ? 'このプロンプトはほかの画面で削除されています。残したい場合は、本文をコピーしてから「新しいプロンプト」で追加してください。'
-          : site
-            ? describeOpenError(error)
-            : error instanceof LibraryFormatError
-              ? `${describeOpenError(error, open.folder)}入力した内容は保存していません。`
-              : describeFileError(error);
+      const message = site
+        ? describeOpenError(error)
+        : error instanceof LibraryFormatError
+          ? `${describeOpenError(error, open.folder)}入力した内容は保存していません。`
+          : describeFileError(error);
       if (draft.value) draft.value = { ...draft.value, error: message };
       else toast(message, { tone: 'error' });
       return false;
@@ -425,22 +418,38 @@ function create() {
       draft.value = { ...current, error: input };
       return;
     }
-    const target = current.target;
-    const id = target?.id ?? crypto.randomUUID();
+    const { id, target } = current;
     const saved = await save(
       (library) => {
-        if (!target) return addPrompt(library, input, id);
-        const latest = library.prompts.find((prompt) => prompt.id === target.id);
-        if (!latest) throw new PromptMissingError();
-        if (!sameContent(latest, target)) throw new PromptChangedError(latest);
-        return updatePrompt(library, target.id, input)!;
+        const latest = library.prompts.find((prompt) => prompt.id === id);
+        if (!latest) {
+          if (target)
+            throw new PromptChangedError(
+              'このプロンプトは保存先にありません。残したい場合は、本文をコピーしてから「新しいプロンプト」で追加してください。',
+            );
+          return addPrompt(library, input, id);
+        }
+        if (sameContent(latest, input)) return library;
+        if (!target || !sameContent(latest, target))
+          throw new PromptChangedError(
+            `保存先に異なる内容があります（今のタイトル「${latest.title}」）。入力した内容で上書きする場合は、もう一度「保存」を押してください。`,
+            latest,
+          );
+        return updatePrompt(library, id, input)!;
       },
       target ? `「${input.title}」を保存しました。` : `「${input.title}」を追加しました。`,
     );
-    if (saved && draft.value === current) {
-      draft.value = null;
-      previewId.value = id;
-    }
+    if (!saved || draft.value?.id !== id) return;
+    previewId.value = id;
+    // 保存中に入力が続いたら、今保存した内容を基準に編集を続ける。
+    draft.value =
+      draft.value === current
+        ? null
+        : {
+            ...draft.value,
+            target: library.value!.prompts.find((prompt) => prompt.id === id),
+            initial: snapshot(current),
+          };
   }
 
   async function remove() {
@@ -464,14 +473,12 @@ function create() {
     if (value !== 'delete') return;
     const deleted = await save(
       (library) => {
-        if (site) {
-          const latest = library.prompts.find((prompt) => prompt.id === target.id);
-          if (!latest) throw new PromptMissingError();
-          if (!sameContent(latest, target))
-            throw new Error(
-              'ほかの画面で変更されたため削除しませんでした。閉じて最新の内容を確認してください。',
-            );
-        }
+        const latest = library.prompts.find((prompt) => prompt.id === target.id);
+        if (!latest) return library;
+        if (!sameContent(latest, target))
+          throw new PromptChangedError(
+            '保存先の内容が変わったため削除しませんでした。編集画面を閉じて最新の内容を確認してください。',
+          );
         return removePrompt(library, target.id);
       },
       `「${target.title}」を削除しました。`,
@@ -1369,14 +1376,12 @@ export const promptLibrary: ToolDefinition = {
       id: 'new-from-text',
       label: 'プロンプトとして残す',
       detail: 'プロンプト集：この文章から新しいプロンプトを作成',
-      icon: 'clipboard',
       accepts: (input) => input.kind === 'text' && input.text.trim() !== '',
     },
     {
       id: 'use-folder',
       label: 'プロンプトの保存先にする',
       detail: `プロンプト集：このフォルダを保存先にして開く（${LIBRARY_FILE}）`,
-      icon: 'folder',
       accepts: (input) => input.kind === 'folder' && !sitePromptStore() && canUseFolders(),
       // フォルダはドラッグ中に種類（MIME）が空になる。
       mayAccept: (hint) =>

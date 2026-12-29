@@ -2,18 +2,18 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { rustWasm } from './vite/rust.ts';
-import { dropPdfiumUrl, toolbox, workerLicenseCollector } from './vite/toolbox.ts';
+import { dropPdfiumUrl, toolbox } from './vite/toolbox.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 // 版は scripts/toolbox.mjs が環境変数で渡す。開発中は「開発版」と表示する。
 const version = process.env.TOOLBOX_VERSION ?? 'dev';
-const plugins = toolbox({ root });
+const { app, worker } = toolbox({ root });
 
 export default defineConfig({
-  plugins: [rustWasm({ root }), viteSingleFile(), ...plugins],
+  plugins: [rustWasm({ root }), viteSingleFile(), app],
   worker: {
     format: 'iife',
-    plugins: () => [dropPdfiumUrl(), workerLicenseCollector(plugins)],
+    plugins: () => [dropPdfiumUrl(), worker],
   },
   define: {
     __TOOLBOX_VERSION__: JSON.stringify(version),

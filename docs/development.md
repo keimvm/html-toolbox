@@ -6,7 +6,7 @@
 
 | 場所 | 役割 |
 | --- | --- |
-| `index.html`・`src/main.tsx` | アプリの入口（配色反映、ツール登録、描画開始） |
+| `index.html`・`src/main.tsx` | アプリの入口（ツール登録、URL に対応する画面の準備、描画開始） |
 | `src/app/` | アプリ枠（ツール一覧、`ToolFrame`、画面遷移、受け渡し、`ToolDefinition` 型） |
 | `src/tools/<id>/` | 各ツール本体（`index.tsx`、処理、テスト、文書、`icon.png`） |
 | `src/tools/index.ts` | 配布対象のツールとツール一覧の初期表示順 |
@@ -85,10 +85,11 @@ pnpm dev
 | `src/ui/drop.ts` | `useDropZone()`。画面全体で 1 か所がドラッグを監視し、受付外ドロップでの画面遷移を防ぐ（入れ子は内側優先） |
 | `src/ui/input.ts` | `View` 内で `usePageInput(active, 'keydown', onKeyDown)`・`usePageInput(active, 'paste', onPaste)` を呼ぶと、表示中かつダイアログが閉じている間だけ画面全体の操作を受け取る。入力欄に譲る条件（`isEditable`）や IME・修飾キーの判定は各ハンドラーに置く |
 | `src/lib/files.ts` | `pickFiles()`、`readDrop()`、`droppedFiles()`、`canUseFolders()`、`isPdf()`・`isImage()`・`isTextFile()`、`errorName()`・`errorText()` |
-| `src/lib/platform.ts` | `isMac`・`modKey`・`hasMod()`、`isEditable()`、`prefersReducedMotion` |
+| `src/lib/platform.ts` | `isMac`・`modKey`・`hasMod()`、`isEditable()`、IME が処理するキーの判定 `isComposingKey()`、`prefersReducedMotion` |
 | `src/lib/clipboard.ts` | `copyText()`・`copyHtml()`（HTML＋TSV、非対応時はテキストへフォールバック）・`copyImage()` |
 | `src/lib/download.ts` | `downloadBlob(blob, ファイル名, { signal })`（60 秒後または中断で解放）、`safeFileName()` |
 | `src/lib/format.ts` | `formatBytes()`・`baseName()`・`number()` |
+| `src/lib/graphemes.ts` | `graphemes(text)`。文章比較とタイピングゲームで `Intl.Segmenter` を使って書記素に分割する。空白の扱いと正規化は各ツールで決める |
 | `src/lib/idb.ts` | `createRecordStore(window, { database, store, key })`（1 キー 1 レコード。停止・ブロック時は待ち続けず拒否） |
 | `src/lib/storage.ts`・`theme.ts` | 書込不可時フォールバック付き `localStorage` 操作と配色切替（単独時は `toolbox-theme`、連携時はサイトの配色） |
 | `src/lib/site-shell.ts`・`site-prompts.ts` | 本人用サイトの表示・配色とプロンプト集の保存先を別々に受け取る。[サイトとの役割分担](system-design.md#本人用サイトとの役割分担) |
@@ -201,6 +202,10 @@ test('画面を移っても入力した表を保持する', async () => {
   expect(instance.status.value.guard).toBe(true);
 });
 ```
+
+入力欄に値を入れて `input` を 1 回送るときは、`mountTool` と同じファイルの `enter(input, value)` を使えます。IME 変換中の入力や、複数の操作を同じ描画単位で扱う場合は、必要なイベントをテスト側で送ります。
+
+jsdom でダイアログを開くテストでは、開く操作の前に `stubDialog(host)` を呼びます。画面内の最初の `dialog` に `showModal()` と `close()` を補い、その要素を返します。
 
 差分エンジンを使う画面は、ツール本体の前に `import '../../engine/diff/jsdom.test-support';` も加えます。実際の WASM を Node.js で読み込んでテストします。
 

@@ -1,12 +1,6 @@
 // toolbox のテスト・ビルド・総合検証・zip 作成・サイトへの配置。Node.js の標準機能と OS の zip・unzip コマンドを使う
 // （zip の作成とサイトへの配置は macOS・Linux）。サイトへの配置だけは、gh と wrangler も使う。
-//
-//   node scripts/toolbox.mjs test               依存取得とソースのテスト（ビルドなし）
-//   node scripts/toolbox.mjs build <版>          版を付けてビルドし、zip を作る（テスト・lint なし）
-//   node scripts/toolbox.mjs check              依存取得・整形・lint・テスト・ビルド・配布物のテスト
-//   node scripts/toolbox.mjs release <版>        check のあと、版を付けてビルドし、zip を作る
-//   node scripts/toolbox.mjs check-version <版> 版番号の形式を検査
-//   node scripts/toolbox.mjs deploy <版>         公開済みのリリースの zip を、本人用のサイトへ配置
+// 使い方は docs/development.md の「コマンド」を参照。check-version は、リリースの CI が版番号の形式を確かめるために使う。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -68,12 +62,6 @@ function run(command, args, { env } = {}) {
 
 const install = () => run('pnpm', ['install', '--frozen-lockfile']);
 
-async function buildVersion(version) {
-  assertVersion(version);
-  await rm(join(root, 'dist'), { recursive: true, force: true });
-  run('pnpm', ['build'], { env: { TOOLBOX_VERSION: version } });
-}
-
 /** dist/index.html を out/toolbox-<版>/index.html に置き、out/toolbox-<版>.zip にまとめる。 */
 export async function packageRelease(version, rootDir = root) {
   assertVersion(version);
@@ -105,7 +93,8 @@ export async function prepareSite(version, workDir, rootDir = root) {
   const name = `toolbox-${version}`;
   execFileSync('unzip', ['-q', `${name}.zip`, `${name}/index.html`], {
     cwd: workDir,
-    stdio: 'inherit',
+    stdio: 'pipe',
+    encoding: 'utf8',
   });
   const html = await readFile(join(workDir, name, 'index.html'), 'utf8');
   assertDistribution(html, version);
@@ -189,24 +178,18 @@ async function main([command, arg, ...extra]) {
       assertVersion(arg);
       break;
     case 'test':
-      install();
-      run('pnpm', ['test']);
-      break;
     case 'check':
       install();
-      run('pnpm', ['check']);
+      run('pnpm', [command]);
       break;
     case 'build':
-      assertVersion(arg);
-      install();
-      await buildVersion(arg);
-      await packageRelease(arg);
-      break;
     case 'release':
+      // 依存の取得や前の出力の削除を始める前に、版を確かめる。
       assertVersion(arg);
       install();
-      run('pnpm', ['check']);
-      await buildVersion(arg);
+      if (command === 'release') run('pnpm', ['check']);
+      await rm(join(root, 'dist'), { recursive: true, force: true });
+      run('pnpm', ['build'], { env: { TOOLBOX_VERSION: arg } });
       await packageRelease(arg);
       break;
     case 'deploy':

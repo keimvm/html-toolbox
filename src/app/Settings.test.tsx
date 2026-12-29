@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
-import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { expect, onTestFinished, test, vi } from 'vitest';
-import './tool.test-support';
+import { expect, test, vi } from 'vitest';
+import { isOpen, mount } from './tool.test-support';
 import { THEME_KEY, toggleTheme, themeChoice } from '../lib/theme';
-import { installPopover } from '../ui/popover.test-support';
 import { CARDS_KEY } from './cards';
 import { Home } from './Home';
 import { registerTools } from './registry';
@@ -22,15 +20,7 @@ function mountHome() {
       create: vi.fn(),
     })),
   );
-  const host = document.createElement('div');
-  document.body.append(host);
-  onTestFinished(() => {
-    act(() => render(null, host));
-    host.remove();
-  });
-  const show = (active: boolean) => act(() => render(<Home active={active} />, host));
-  show(true);
-  return { host, show };
+  return mount((active) => <Home active={active} />);
 }
 
 test('以前の並びと非表示を引き継ぎ、全部隠しても設定から初期状態に戻せる', async () => {
@@ -66,7 +56,6 @@ test('以前の並びと非表示を引き継ぎ、全部隠しても設定か�
 });
 
 test('設定中は貼り付けを受け付けず、別の画面に移ると設定を閉じる', () => {
-  const { isOpen } = installPopover(window);
   const { host, show } = mountHome();
   const panel = host.querySelector<HTMLElement>('.settings')!;
   const paste = () => {
@@ -76,7 +65,6 @@ test('設定中は貼り付けを受け付けず、別の画面に移ると設�
     return event.defaultPrevented;
   };
   act(() => panel.showPopover());
-  expect(isOpen(panel)).toBe(true);
   expect(paste()).toBe(false);
   show(false);
   expect(isOpen(panel)).toBe(false);

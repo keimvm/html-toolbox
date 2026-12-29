@@ -363,7 +363,8 @@
 .tm-cell-display {
   user-select: none;
 }
-.tm-cell-display.is-placeholder {
+.tm-cell-display.is-placeholder,
+.tm-cell-input::placeholder {
   color: var(--tb-muted);
   font-family: var(--tb-font);
   font-weight: 500;
@@ -390,11 +391,6 @@
   color: var(--tb-ink);
   resize: none;
   overflow: hidden;
-}
-.tm-cell-input::placeholder {
-  color: var(--tb-muted);
-  font-family: var(--tb-font);
-  font-weight: 500;
 }
 
 /* 末尾の行・列を増やす操作は、表の外周に沿って配置する。 */

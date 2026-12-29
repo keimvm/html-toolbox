@@ -12,14 +12,9 @@ interface FileSystemHandle {
   requestPermission(descriptor?: FileSystemHandlePermissionDescriptor): Promise<PermissionState>;
 }
 
-interface FileSystemDirectoryHandle {
-  values(): AsyncIterableIterator<FileSystemFileHandle | FileSystemDirectoryHandle>;
-}
-
 interface DirectoryPickerOptions {
   id?: string;
   mode?: FileSystemPermissionMode;
-  startIn?: FileSystemHandle | 'desktop' | 'documents' | 'downloads';
 }
 
 interface Window {

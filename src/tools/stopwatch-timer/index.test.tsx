@@ -1,25 +1,22 @@
 // @vitest-environment jsdom
-// 時刻を偽物にして、ストップウォッチ・タイマーの画面操作と、ホーム・タブに出す状態を確かめる。音は鳴らさない（jsdom に AudioContext はない）。
+// 時刻と終了音を模擬し、画面操作とホーム・タブに出す状態を確かめる。
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { mountTool } from '../../app/tool.test-support';
+import { enter, mountTool } from '../../app/tool.test-support';
 import type { ToolInstance } from '../../app/tool';
+import { copyText } from '../../lib/clipboard';
+import { dismissToast, toast } from '../../ui/components';
 import { stopwatchTimer } from './index';
 
-const toastMock = vi.fn().mockReturnValue(1);
-const copyTextMock = vi.fn();
+const alarm = { prepare: vi.fn(), ring: vi.fn(), stop: vi.fn() };
 
-vi.mock('../../lib/clipboard', () => ({ copyText: (text: string) => copyTextMock(text) }));
-const dismissMock = vi.fn();
-
-vi.mock('../../ui/components', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../ui/components')>();
-  return {
-    ...original,
-    toast: (...args: unknown[]) => toastMock(...args),
-    dismissToast: (...args: unknown[]) => dismissMock(...args),
-  };
-});
+vi.mock('./alarm', () => ({ createAlarm: () => alarm }));
+vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }));
+vi.mock('../../ui/components', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../ui/components')>()),
+  toast: vi.fn(() => 1),
+  dismissToast: vi.fn(),
+}));
 
 let instance: ToolInstance;
 let host: HTMLDivElement;
@@ -37,9 +34,7 @@ beforeEach(() => {
       'Date',
     ],
   });
-  toastMock.mockClear();
-  dismissMock.mockClear();
-  copyTextMock.mockReset();
+  vi.clearAllMocks();
   ({ host, instance, show } = mountTool(stopwatchTimer));
 });
 
@@ -69,12 +64,12 @@ function chooseStopwatch() {
 }
 /** 1分のタイマーを始める。 */
 function startOneMinute() {
-  chooseTimer();
   act(() =>
     [...host.querySelectorAll<HTMLButtonElement>('.swt-presets button')]
       .find((element) => element.textContent === '1分')!
       .click(),
   );
+  expect(digits()).toBe('01:00');
   act(() => button('スタート').click());
 }
 /** PC のスリープのように、刻み（setTimeout など）を進めずに時計だけを進める。 */
@@ -120,20 +115,19 @@ test('ストップウォッチ：取ったラップを古い順にコピーす�
   advance(2000);
   act(() => button('ラップ').click());
   advance(500);
-  copyTextMock.mockResolvedValue(true);
   await act(async () => copyButton()!.click());
-  expect(copyTextMock).toHaveBeenCalledTimes(1);
-  const [header, first, second, ...rest] = (copyTextMock.mock.calls[0]![0] as string).split('\n');
+  expect(copyText).toHaveBeenCalledTimes(1);
+  const [header, first, second, ...rest] = vi.mocked(copyText).mock.calls[0]![0].split('\n');
   expect(header).toBe('ラップ\t区間\t合計');
   expect(first).toMatch(/^1\t00:01\.\d\d\t00:01\.\d\d$/);
   expect(second).toMatch(/^2\t00:0[12]\.\d\d\t00:03\.\d\d$/);
   expect(rest).toEqual(['']);
-  expect(toastMock).toHaveBeenLastCalledWith('ラップをコピーしました。', { tone: 'success' });
+  expect(toast).toHaveBeenLastCalledWith('ラップをコピーしました。', { tone: 'success' });
   // 止めた後もコピーでき、書き込めなければ知らせる。
   act(() => button('一時停止').click());
-  copyTextMock.mockResolvedValue(false);
+  vi.mocked(copyText).mockResolvedValueOnce(false);
   await act(async () => copyButton()!.click());
-  expect(toastMock).toHaveBeenLastCalledWith(
+  expect(toast).toHaveBeenLastCalledWith(
     'コピーできませんでした。クリップボードの権限を確認してください。',
     { tone: 'error' },
   );
@@ -191,18 +185,15 @@ test('タイマー：日をまたぐ終了予定を表示し、一時停止し�
   press(' ');
   expect(detail()).toContain('12/13 00:01:05');
   expect(digits()).toBe('00:50');
+  act(() => button('一時停止').click());
+  act(() => button('リセット').click());
+  expect(digits()).toBe('01:00');
+  expect(instance.status.value.guard).toBe(false);
 });
 
 test('タイマー：時間になったら知らせ、止めると決めた時間に戻る', () => {
-  chooseTimer();
-  expect(digits()).toBe('05:00');
-  act(() =>
-    [...host.querySelectorAll<HTMLButtonElement>('.swt-presets button')]
-      .find((element) => element.textContent === '1分')!
-      .click(),
-  );
-  expect(digits()).toBe('01:00');
-  act(() => button('スタート').click());
+  startOneMinute();
+  expect(alarm.prepare).toHaveBeenCalledOnce();
   advance(400);
   expect(digits()).toBe('01:00');
   expect(instance.status.value.title).toBe('残り 01:00');
@@ -215,26 +206,25 @@ test('タイマー：時間になったら知らせ、止めると決めた時�
   advance(40_000);
   expect(host.querySelector('.swt-ring')?.textContent).toBe('時間です');
   expect(instance.status.value).toMatchObject({ title: '時間です', guard: true });
+  // 鳴っている間は「止める」だけを出し、リセットは出さない。
+  expect(button('リセット')).toBeUndefined();
   // 画面を見ているので、どの画面にも出る知らせは出さない。
-  expect(toastMock).not.toHaveBeenCalled();
+  expect(toast).not.toHaveBeenCalled();
+  expect(alarm.ring).toHaveBeenCalledOnce();
+  expect(alarm.stop).not.toHaveBeenCalled();
   press('Escape');
+  expect(alarm.stop).toHaveBeenCalledOnce();
   expect(host.querySelector('.swt-ring')).toBeNull();
   expect(digits()).toBe('01:00');
   expect(button('スタート')).toBeTruthy();
 });
 
-test('タイマー：ほかのツールを開いている間に時間になったら、止められる知らせを出す', () => {
-  chooseTimer();
+test('タイマー：終了音をオフにしても、ほかのツールで止められる知らせを出す', () => {
+  act(() => host.querySelector<HTMLButtonElement>('.swt-sound')!.click());
   const seconds = host.querySelectorAll<HTMLInputElement>('.swt-duration input')[2]!;
   const minutes = host.querySelectorAll<HTMLInputElement>('.swt-duration input')[1]!;
-  act(() => {
-    minutes.value = '0';
-    minutes.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  act(() => {
-    seconds.value = '75';
-    seconds.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  enter(minutes, '0');
+  enter(seconds, '75');
   // 秒は 59 までに収める。
   expect(digits()).toBe('00:59');
   act(() => {
@@ -242,14 +232,13 @@ test('タイマー：ほかのツールを開いている間に時間になっ�
   });
   show(false);
   advance(59_000);
-  expect(toastMock).toHaveBeenCalledTimes(1);
-  const [message, options] = toastMock.mock.calls[0]! as [
-    string,
-    { action: { label: string; run: () => void } },
-  ];
+  expect(alarm.ring).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledTimes(1);
+  const [message, options] = vi.mocked(toast).mock.calls[0]!;
   expect(message).toBe('タイマーの時間です。');
-  expect(options.action.label).toBe('止める');
-  act(() => options.action.run());
+  const action = options!.action!;
+  expect(action.label).toBe('止める');
+  act(() => action.run());
   expect(instance.status.value).toMatchObject({ summary: undefined, guard: false });
 });
 
@@ -257,10 +246,10 @@ test('タイマー：ストップウォッチを見ている間に時間にな�
   startOneMinute();
   chooseStopwatch();
   advance(60_000);
-  expect(toastMock).toHaveBeenCalledTimes(1);
+  expect(toast).toHaveBeenCalledTimes(1);
   expect(instance.status.value.summary).toBe('タイマー 時間です');
   chooseTimer();
-  expect(dismissMock).toHaveBeenCalledWith(1);
+  expect(dismissToast).toHaveBeenCalledWith(1);
   expect(host.querySelector('.swt-ring')?.textContent).toBe('時間です');
 });
 
@@ -286,7 +275,7 @@ test('タイマー：スリープから戻ったら、終わりの setTimeout �
   // 見えていない間の書き直しの刻み（500ms）で気づく。
   advance(500);
   expect(instance.status.value.title).toBe('時間です');
-  expect(toastMock).toHaveBeenCalledTimes(1);
+  expect(toast).toHaveBeenCalledTimes(1);
 });
 
 test('タイマー：時間を過ぎた直後に一時停止を押したら、残り 0 で止めずに時間切れにする', () => {

@@ -5,12 +5,10 @@
  */
 .markdown,
 .export-document {
-  --bg: #faf9f6;
   --paper: #fff;
   --ink: #171715;
   --muted: #696964;
   --line: #deded8;
-  --red: #bd352b;
   --blue: #157cbd;
   --completed-ink: #767670;
   --soft-bg: #f8f8f5;

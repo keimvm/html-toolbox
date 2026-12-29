@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { signal } from '@preact/signals';
-import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { expect, onTestFinished, test, vi } from 'vitest';
-import './tool.test-support';
+import { expect, test, vi } from 'vitest';
+import { mount } from './tool.test-support';
 import type { SiteShell, Theme } from '../lib/site-shell';
 import { theme, themeChoice, toggleTheme, THEME_KEY } from '../lib/theme';
 import { App } from './App';
@@ -58,19 +57,8 @@ registerTools([
 ]);
 instances.value = new Map([['test', tool]]);
 
-function mount() {
-  const host = document.createElement('div');
-  document.body.append(host);
-  act(() => render(<App />, host));
-  onTestFinished(() => {
-    act(() => render(null, host));
-    host.remove();
-  });
-  return host;
-}
-
 test('配色の切り替えとリセットをサイトへ伝え、自動の色もサイトから受け取る', () => {
-  const host = mount();
+  const { host } = mount(() => <App />);
   const click = (selector: string) => act(() => host.querySelector<HTMLElement>(selector)!.click());
   expect(themeChoice.value).toBeNull();
   expect(document.documentElement.dataset.tbTheme).toBe('dark');
@@ -94,7 +82,7 @@ test('iPad で別サイトへ移るとき、隠れたツールに作業がある
   const navigate = () =>
     window.dispatchEvent(new Event('site-before-navigate', { cancelable: true }));
   const unload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
-  mount();
+  mount(() => <App />);
   expect(navigate()).toBe(true);
   expect(confirm).not.toHaveBeenCalled();
   act(() => {

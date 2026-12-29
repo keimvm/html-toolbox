@@ -2,7 +2,7 @@ import { preferPng } from './fit';
 import { editedPoint, editedSize, fitLongSide, scaleSize, type Edits, type Size } from './geometry';
 import { redactions } from './marks';
 import { paintMarks } from './paint';
-import { MAX_QUALITY, mimeType, type Effective, type Format } from './settings';
+import { MAX_QUALITY, mimeType, type Format, type Settings } from './settings';
 
 /** 一覧の見本の長い辺。 */
 const THUMBNAIL_SIDE = 360;
@@ -12,10 +12,6 @@ export interface Converted {
   width: number;
   height: number;
   format: Format;
-  /** 形式を自動で選んだか（設定が「自動」で、画質が 100%）。 */
-  auto: boolean;
-  /** JPEG の画質（1〜100）。PNG は null。 */
-  quality: number | null;
   thumbnail: Blob;
 }
 
@@ -35,14 +31,8 @@ function context2d(canvas: OffscreenCanvas) {
  * 黒塗り → 切り抜き → 回転 → 縮小の順に描き、最後に縮めた大きさのまま書き込みを描く。
  * 黒塗りは元の大きさで塗ってから縮めるため、範囲の元の画素は結果に混ざらない。
  * 書き込みは縮めた後の画素に描くため、線と文字がぼけない。
- * background を指定すると、透過部分をその色で埋める（JPEG 用）。
  */
-export function drawEdited(
-  source: ImageBitmap,
-  edits: Edits,
-  target: Size,
-  background: string | null,
-): OffscreenCanvas {
+export function drawEdited(source: ImageBitmap, edits: Edits, target: Size): OffscreenCanvas {
   const full = { width: source.width, height: source.height };
   const crop = edits.crop ?? { x: 0, y: 0, ...full };
   const hidden = redactions(edits.marks);
@@ -60,10 +50,6 @@ export function drawEdited(
   }
   const canvas = new OffscreenCanvas(target.width, target.height);
   const context = context2d(canvas);
-  if (background) {
-    context.fillStyle = background;
-    context.fillRect(0, 0, target.width, target.height);
-  }
   const [width, height] =
     edits.rotation % 180 ? [target.height, target.width] : [target.width, target.height];
   context.save();
@@ -107,18 +93,18 @@ function onWhite(image: OffscreenCanvas) {
   return canvas;
 }
 
-/** 画像を全体・個別の設定で変換する。書き出しの前後に checkStale() を呼び、古くなった変換はそこで例外にして中断する。 */
+/** 画像を settings で変換する。書き出しの前後に checkStale() を呼び、古くなった変換はそこで例外にして中断する。 */
 export async function convert(
   source: ImageBitmap,
   edits: Edits,
-  settings: Effective,
+  settings: Settings,
   checkStale: () => void,
 ): Promise<Converted> {
   const size = scaleSize(
     editedSize({ width: source.width, height: source.height }, edits),
     settings.scale,
   );
-  const canvas = drawEdited(source, edits, size, null);
+  const canvas = drawEdited(source, edits, size);
   const quality = settings.quality;
   const auto = settings.format === 'auto' && quality === MAX_QUALITY;
   const encode = async (target: OffscreenCanvas, format: Format) => {
@@ -154,8 +140,6 @@ export async function convert(
   return {
     blob,
     format,
-    quality: format === 'jpeg' ? quality : null,
-    auto,
     width: size.width,
     height: size.height,
     thumbnail: await thumbnail.convertToBlob({
@@ -170,5 +154,5 @@ export async function convert(
  * 描くのは呼んだ時点で済ませ、source をすぐ閉じてよい。
  */
 export function renderPng(source: ImageBitmap, edits: Edits, size: Size): Promise<Blob> {
-  return drawEdited(source, edits, size, null).convertToBlob({ type: 'image/png' });
+  return drawEdited(source, edits, size).convertToBlob({ type: 'image/png' });
 }

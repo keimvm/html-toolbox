@@ -120,8 +120,8 @@ export function mountFlock(canvas, root, options) {
       eta: 1,
       gap: 28,
       seed: (Math.random() * 1e9) | 0,
+      force,
     });
-    flock.force = force;
     if (old) for (const key of STATE) flock[key].set(old[key].subarray(0, n));
   }
   const warm = (steps) => {

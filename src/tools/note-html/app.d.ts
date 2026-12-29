@@ -1,4 +1,4 @@
-// app.js（旧 note-html から移した JavaScript）のうち、index.tsx が使う部分の型。
+// app.js のうち、index.tsx が使う部分の型。
 export interface NoteStatus {
   /** 開いているフォルダの名前。 */
   root: string;
@@ -12,7 +12,6 @@ export interface NoteStatus {
 export interface NoteApp {
   ready: Promise<void>;
   openFolderHandle(handle: FileSystemDirectoryHandle): Promise<void>;
-  dirty(): boolean;
   isLocked(): boolean;
   deactivate(): void;
   dispose(): void;
@@ -20,10 +19,10 @@ export interface NoteApp {
 
 export function createApp(
   window: Window & typeof globalThis,
-  options?: {
+  options: {
     onStatus?: (status: NoteStatus) => void;
     isActive?: () => boolean;
     skipSessionRestore?: boolean;
-    documentStyles?: string;
+    documentStyles: string;
   },
 ): NoteApp;

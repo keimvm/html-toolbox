@@ -1,6 +1,4 @@
-// ローカルノートの画面の骨組み。旧 index.html の本文を、toolbox 共通のヘッダー（ToolFrame）の中に置く形に分けた。
-// 中身の書き換えは app.js などが id で行うため、Preact には一度だけ描かせ、以後は描き直させない（index.tsx の Static）。
-// テストも同じ骨組みで jsdom の文書を作る（helpers.test-support.js）。
+// ローカルノートの画面の骨組み。app.js などが id で要素を探して書き換え、テストも同じ骨組みを使う。
 
 import { iconPaths } from '../../ui/icons';
 

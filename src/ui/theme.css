@@ -535,20 +535,17 @@ body {
 :where(.tb-toast[data-tone='error']) {
   border-color: color-mix(in srgb, var(--tb-danger) 40%, var(--tb-line));
 }
-:where(.tb-toast[data-tone='error'])::before {
+:where(.tb-toast[data-tone='error'], .tb-toast[data-tone='success'])::before {
   content: '';
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
+}
+:where(.tb-toast[data-tone='error'])::before {
   background: var(--tb-danger);
 }
 :where(.tb-toast[data-tone='success'])::before {
-  content: '';
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
   background: var(--tb-success);
 }
 :where(.tb-toast-text) {

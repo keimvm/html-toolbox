@@ -7,8 +7,7 @@ import {
   setup,
   MemoryDirectory,
   MemoryFile,
-  MemorySessionStore,
-  MemoryLayoutStore,
+  MemoryRecordStore,
   layoutViewport,
   tick,
 } from './helpers.test-support.js';
@@ -199,7 +198,7 @@ test('ノートを開くと一覧に選択行を表示し、本文の入力で�
 });
 
 test('ノートを選ぶ画面から閉じていた一覧を開くとツリーに移り、次回も一覧を表示する', async () => {
-  const layoutStore = new MemoryLayoutStore(record(360, true));
+  const layoutStore = new MemoryRecordStore(record(360, true));
   const { $, app, window } = await setup(new MemoryDirectory('ノート'), { layoutStore });
   assert.ok($('sidebar').hidden);
   $('browse-notes').click();
@@ -216,7 +215,7 @@ test('フォルダ未選択でも起動をまたいで幅と開閉を復元し�
   layoutViewport(initial.window, 980);
   initial.$('sidebar-toggle').click();
   assert.equal(width(initial.$), 292);
-  const layoutStore = new MemoryLayoutStore(record(600));
+  const layoutStore = new MemoryRecordStore(record(600));
   const context = await setup(null, { autoOpen: false, viewport: 681, layoutStore });
   pointer(context, 'pointerdown');
   pointer(context, 'pointerup');
@@ -235,11 +234,11 @@ test('フォルダの再許可待ちでもレイアウトを復元・変更し�
   const root = new MemoryDirectory('ノート');
   root.permission = 'prompt';
   const original = { version: 1, root, selectedPath: null, expandedPaths: [''] };
-  const sessionStore = new MemorySessionStore(original);
+  const sessionStore = new MemoryRecordStore(original);
   const context = await setup(null, {
     autoOpen: false,
     sessionStore,
-    layoutStore: new MemoryLayoutStore(record(480, true)),
+    layoutStore: new MemoryRecordStore(record(480, true)),
   });
   assert.equal(context.$('sidebar').hidden, true);
   assert.equal(context.$('welcome-open').textContent, 'アクセスを許可して開く');
@@ -286,7 +285,7 @@ test('開閉と幅変更で本文・編集履歴・選択・ツリーを作り�
 test('遅い読み込みでユーザー操作を巻き戻さず、保存は操作順で確定する', async () => {
   let releaseLoad;
   let releaseSave;
-  const layoutStore = new MemoryLayoutStore(record(590, true));
+  const layoutStore = new MemoryRecordStore(record(590, true));
   layoutStore.loadGate = new Promise((resolve) => {
     releaseLoad = resolve;
   });
@@ -308,7 +307,7 @@ test('遅い読み込みでユーザー操作を巻き戻さず、保存は操�
 
 test('破棄後は遅い復元・イベントを反映せず、フォルダAPIがなくてもレイアウトは復元する', async () => {
   let release;
-  const layoutStore = new MemoryLayoutStore(record(590, true));
+  const layoutStore = new MemoryRecordStore(record(590, true));
   layoutStore.loadGate = new Promise((resolve) => {
     release = resolve;
   });
@@ -322,7 +321,7 @@ test('破棄後は遅い復元・イベントを反映せず、フォルダAPI�
   assert.equal(context.$('sidebar').hidden, false);
   const unsupported = await setup(null, {
     supported: false,
-    layoutStore: new MemoryLayoutStore(record(430, true)),
+    layoutStore: new MemoryRecordStore(record(430, true)),
   });
   assert.equal(width(unsupported.$), 430);
   assert.equal(unsupported.$('sidebar').hidden, true);
@@ -341,7 +340,7 @@ test('不正な記録・保存障害では一度だけ案内して編集と保�
   ])
     assert.throws(() => readLayout(value), /InvalidLayout/);
   for (const kind of ['invalid', 'load', 'save']) {
-    const layoutStore = new MemoryLayoutStore(kind === 'invalid' ? record(-1) : undefined);
+    const layoutStore = new MemoryRecordStore(kind === 'invalid' ? record(-1) : undefined);
     if (kind === 'load') layoutStore.loadError = 'SecurityError';
     layoutStore.saveError = 'QuotaExceededError';
     const file = new MemoryFile('a.md', '本文');
@@ -365,7 +364,7 @@ test('不正な記録・保存障害では一度だけ案内して編集と保�
     await context.app.save();
     assert.equal(new TextDecoder().decode(file.bytes), '変更');
   }
-  const layoutStore = new MemoryLayoutStore();
+  const layoutStore = new MemoryRecordStore();
   layoutStore.loadError = 'SecurityError';
   const unsupported = await setup(null, { supported: false, layoutStore });
   await tick();
@@ -375,7 +374,7 @@ test('不正な記録・保存障害では一度だけ案内して編集と保�
 test('非表示中にワークスペース幅が0になってもリサイズで幅を潰さずフォーカスも奪わない', async () => {
   const context = await setup(null, {
     autoOpen: false,
-    layoutStore: new MemoryLayoutStore(record(420, false)),
+    layoutStore: new MemoryRecordStore(record(420, false)),
   });
   const { $, window } = context;
   assert.equal(width($), 420);

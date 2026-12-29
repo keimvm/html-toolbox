@@ -1,6 +1,6 @@
 // PDF エンジンの呼び出し口。PDF編集と画像変換が同じ Worker（PDFium 1つ）を使う。
 // 最初に使うときに Worker を作り、PDFium を渡す。
-import { payloadSource } from 'virtual:toolbox/payload';
+import { pdfiumSource } from 'virtual:toolbox/payload';
 import PdfWorker from './worker?worker&inline';
 import type { Operations, Response } from './types';
 
@@ -22,7 +22,7 @@ export class PdfEngine {
         document.addEventListener('DOMContentLoaded', resolve, { once: true }),
       )
     : Promise.resolve()
-  ).then(() => this.worker.postMessage({ init: { pdfium: payloadSource('pdfium') } }));
+  ).then(() => this.worker.postMessage({ init: { pdfium: pdfiumSource() } }));
 
   constructor() {
     this.worker.onmessage = (event: MessageEvent<Response>) => {

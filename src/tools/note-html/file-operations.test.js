@@ -232,8 +232,37 @@ test('削除のキャンセルと未保存ガードを保ち、確定後だけ�
   assert.equal(root.children.size, 0);
   assert.equal(app.state.current, null);
   assert.equal(app.state.draft, '');
+  assert.equal(app.state.mode, 'rich');
+  assert.equal(app.richEditor, null);
+  assert.equal($('rich-editor').childElementCount, 0);
+  assert.equal($('editor').value, '');
+  assert.equal($('welcome').hidden, false);
   await app.flushSession();
   assert.equal(context.sessionStore.record.selectedPath, null);
+});
+
+test('開いていないノートを削除しても、編集中の本文・履歴・復元先を残す', async () => {
+  const root = new MemoryDirectory('root', [
+    new MemoryFile('編集中.md', '原文'),
+    new MemoryFile('不要.md', '削除する'),
+  ]);
+  const context = await setup(root),
+    { app } = context;
+  await app.openNote('編集中.md');
+  const editor = app.richEditor;
+  editor.view.dispatch(editor.view.state.tr.insertText('追記', 1));
+  const draft = app.state.draft;
+  const task = app.manageEntry('delete', '不要.md', 'file');
+  await apply(context);
+  await task;
+  assert.equal(root.children.has('不要.md'), false);
+  assert.equal(app.richEditor, editor);
+  assert.equal(app.state.draft, draft);
+  assert.ok(app.dirty());
+  await app.flushSession();
+  assert.equal(context.sessionStore.record.selectedPath, '編集中.md');
+  editor.run('undo');
+  assert.equal(app.state.draft, '原文');
 });
 
 test('操作中は編集と再操作を止め、失敗しても未保存本文を維持する', async () => {

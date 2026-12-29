@@ -10,23 +10,14 @@ export const FORMAT_LABELS: Record<FormatChoice, string> = {
   png: 'PNG',
 };
 
-/** 基準となる変換設定。新しく加えた画像と「すべての画像に適用」で使う。 */
-export interface GlobalSettings {
-  format: FormatChoice;
+/** 変換設定。複数の画像で同じものを共有するため、書き換えずに新しいものと置き換える。 */
+export interface Settings {
+  readonly format: FormatChoice;
   /** 画像の大きさの倍率（1〜100%）。100 は元のまま。 */
-  scale: number;
+  readonly scale: number;
   /** JPEG の画質（1〜100）。形式が自動のとき、100 未満にすると JPEG で書き出す。 */
-  quality: number;
+  readonly quality: number;
 }
-
-/** 画像ごとに変えた設定。undefined の項目は基準設定に従う。 */
-export interface Overrides {
-  format?: FormatChoice;
-  scale?: number;
-  quality?: number;
-}
-
-export type Effective = GlobalSettings;
 
 /** JPEG の画質の最大値・初期値（%）。 */
 export const MAX_QUALITY = 100;
@@ -35,19 +26,11 @@ export const MAX_QUALITY = 100;
 export const MIN_SCALE = 1;
 export const MAX_SCALE = 100;
 
-export const defaultSettings = (): GlobalSettings => ({
+export const defaultSettings = (): Settings => ({
   format: 'auto',
   scale: MAX_SCALE,
   quality: MAX_QUALITY,
 });
-
-export function effective(global: GlobalSettings, item: Overrides): Effective {
-  return {
-    format: item.format ?? global.format,
-    scale: item.scale ?? global.scale,
-    quality: item.quality ?? global.quality,
-  };
-}
 
 /** 大きさの倍率を 1〜100 の整数に収める。不正な値は 100（元のまま）にする。 */
 export function clampScale(value: number): number {

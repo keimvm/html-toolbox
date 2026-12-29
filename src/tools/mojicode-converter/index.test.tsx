@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'preact/test-utils';
-import { expect, test, vi } from 'vitest';
-import { mountTool } from '../../app/tool.test-support';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { enter, mountTool } from '../../app/tool.test-support';
 import { copyImage, copyText } from '../../lib/clipboard';
 import { mojicodeConverter } from './index';
 import { previewPng } from './preview-image';
 
 vi.mock('./preview-image', () => ({ previewPng: vi.fn() }));
 vi.mock('../../lib/clipboard', () => ({ copyImage: vi.fn(), copyText: vi.fn() }));
-
-function enter(input: HTMLTextAreaElement | HTMLInputElement, value: string) {
-  act(() => {
-    input.value = value;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
 
 test('改行を含むコードから文字をコピーでき、読み取れない間は直前の値をコピーできない', async () => {
   vi.mocked(copyText).mockResolvedValue(true);
@@ -90,4 +83,36 @@ test('コード欄から得た字形をコピーし、空欄や読み取れな�
   expect(button.disabled).toBe(true);
   button.click();
   expect(copyImage).toHaveBeenCalledTimes(1);
+});
+
+const fontButton = (host: HTMLElement) =>
+  [...host.querySelectorAll('button')].find((button) => button.textContent === '一覧を取得');
+
+test('フォント一覧に非対応なら、取得ボタンを出さずに手入力を案内する', () => {
+  const { host } = mountTool(mojicodeConverter);
+  expect(fontButton(host)).toBeUndefined();
+  expect(host.querySelector('#mc-font-status')!.textContent).toContain('直接入力');
+});
+
+test('フォントの一覧は取得できなければ手入力を案内し、取得できたら名前を重複なく候補にする', async () => {
+  window.queryLocalFonts = vi
+    .fn<NonNullable<Window['queryLocalFonts']>>()
+    .mockRejectedValueOnce(new DOMException('許可されていません。', 'NotAllowedError'))
+    .mockResolvedValue([{ family: 'Meiryo' }, { family: 'Arial' }, { family: 'Meiryo' }]);
+  onTestFinished(() => {
+    delete window.queryLocalFonts;
+  });
+  const { host } = mountTool(mojicodeConverter);
+  const message = () => host.querySelector('#mc-font-status')!.textContent;
+
+  fontButton(host)!.click();
+  await vi.waitFor(() =>
+    expect(message()).toBe(
+      'フォント一覧を取得できませんでした。フォント名を直接入力してください。',
+    ),
+  );
+  fontButton(host)!.click();
+  await vi.waitFor(() => expect(fontButton(host)).toBeUndefined());
+  const options = [...host.querySelectorAll<HTMLOptionElement>('#mc-font-list option')];
+  expect(options.map((option) => option.value)).toEqual(['Arial', 'Meiryo']);
 });

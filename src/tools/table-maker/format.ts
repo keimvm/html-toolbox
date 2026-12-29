@@ -21,15 +21,10 @@ function formatMarkdownRow(cells: readonly string[]): string {
  * すべての行をデータ行として出力する。
  */
 export function toMarkdown(table: TableData): string {
+  const rows = table.hasHeader ? table.rows : [table.alignments.map(() => ''), ...table.rows];
+  const [header, ...body] = rows.map(formatMarkdownRow);
   const separator = `| ${table.alignments.map(alignSeparator).join(' | ')} |`;
-  if (table.hasHeader) {
-    const header = formatMarkdownRow(table.rows[0] ?? []);
-    const body = table.rows.slice(1).map(formatMarkdownRow);
-    return [header, separator, ...body].join('\n');
-  }
-  const emptyHeader = `| ${table.alignments.map(() => '').join(' | ')} |`;
-  const body = table.rows.map(formatMarkdownRow);
-  return [emptyHeader, separator, ...body].join('\n');
+  return [header, separator, ...body].join('\n');
 }
 
 /** Excel・スプレッドシートが数式として読む先頭の文字（全角は日本語版 Excel が半角に直して読む）。 */
@@ -93,16 +88,13 @@ function formatExcelRowHtml(
  * セル内改行には mso-data-placement:same-cell を付け、Excel で行分割されるのを防ぐ。数式は文字列にする。
  */
 export function toExcelHtml(table: TableData): string {
-  if (table.hasHeader) {
-    const thead = `<thead>${formatExcelRowHtml('th', table.rows[0] ?? [], table.alignments)}</thead>`;
-    const bodyRows = table.rows.slice(1);
-    const tbody = bodyRows.length
-      ? `<tbody>${bodyRows.map((row) => formatExcelRowHtml('td', row, table.alignments)).join('')}</tbody>`
-      : '';
-    return `<meta charset="utf-8"><table>${thead}${tbody}</table>`;
-  }
-  const tbody = `<tbody>${table.rows.map((row) => formatExcelRowHtml('td', row, table.alignments)).join('')}</tbody>`;
-  return `<meta charset="utf-8"><table>${tbody}</table>`;
+  const rows = table.rows.map((row, index) =>
+    formatExcelRowHtml(table.hasHeader && index === 0 ? 'th' : 'td', row, table.alignments),
+  );
+  const bodyRows = table.hasHeader ? rows.slice(1) : rows;
+  const thead = table.hasHeader ? `<thead>${rows[0]}</thead>` : '';
+  const tbody = bodyRows.length ? `<tbody>${bodyRows.join('')}</tbody>` : '';
+  return `<meta charset="utf-8"><table>${thead}${tbody}</table>`;
 }
 
 export function toExcelClipboard(table: TableData): { html: string; tsv: string } {

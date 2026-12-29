@@ -9,7 +9,7 @@ import { About } from './About';
 import { Chooser } from './Chooser';
 import { toolStyle } from './colors';
 import { ToolContext, versionLabel } from './frame';
-import { allTools } from './registry';
+import { allTools, toolById } from './registry';
 import { Home } from './Home';
 import toolboxIcon from './toolbox-icon.png';
 import type { ToolDefinition } from './tool';
@@ -78,8 +78,7 @@ function TabTitle({ tool }: { tool: ToolDefinition | undefined }) {
 export function App() {
   const current = route.value;
   const first = useRef(true);
-  const activeTool =
-    current.kind === 'tool' ? allTools().find((tool) => tool.id === current.id) : undefined;
+  const activeTool = current.kind === 'tool' ? toolById(current.id) : undefined;
 
   // 画面を移ったら、移った先の見出しへフォーカスを移す（読み上げで場所が分かるように）。
   useLayoutEffect(() => {

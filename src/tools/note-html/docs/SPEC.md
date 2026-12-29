@@ -1,6 +1,6 @@
 # ローカル Markdown ノートアプリ 仕様書
 
-更新日: 2026-12-29／対象: toolbox 統合版
+更新日: 2026-12-30／対象: toolbox 統合版
 
 実装内容と確認済み・未確認の範囲は [実装・検証記録](VERIFICATION.md) を参照する。アプリ全体の配布・通信遮断・対象環境などの共通要件と設計方針は [toolbox の要求](../../../../docs/requirements.md) と [設計方針](../../../../docs/system-design.md) に従う。
 
@@ -64,7 +64,7 @@
 
 toolbox の配置場所とノートフォルダの場所は独立してよい。起動のためのインストール、ローカルサーバー、ブラウザー拡張、特別な起動フラグを必須にしない。
 
-File System Access API のピッカーには安全なコンテキストや利用者操作などの条件があり、`file://` や会社 PC の管理設定での扱いは環境に依存する（[File System Access 仕様](https://wicg.github.io/file-system-access/#api)、[Secure Contexts 仕様](https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy)）。起動時に `window.isSecureContext` と必要な API の有無を確認し、利用できない環境では理由を日本語で表示してファイル操作を開始しない。実機での確認状況は [実装・検証記録](VERIFICATION.md) と [設計方針の未確認事項](../../../../docs/system-design.md#未決事項未確認事項現状の制約) を参照する。
+File System Access API のピッカーには安全なコンテキストや利用者操作などの条件があり、`file://` や会社 PC の管理設定での扱いは環境に依存する（[File System Access 仕様](https://wicg.github.io/file-system-access/#api)、[Secure Contexts 仕様](https://w3c.github.io/webappsec-secure-contexts/#is-origin-trustworthy)）。起動時に共通の `canUseFolders()`（`src/lib/files.ts`）で安全なコンテキストと必要な API の有無を確認し、利用できない環境では理由を日本語で表示してファイル操作を開始しない。実機での確認状況は [実装・検証記録](VERIFICATION.md) と [設計方針の未確認事項](../../../../docs/system-design.md#未決事項未確認事項現状の制約) を参照する。
 
 ### 3.2. フォルダと権限
 
@@ -223,7 +223,7 @@ File System Access API のピッカーには安全なコンテキストや利用
 - F-01 で「フォルダを閉じる」を選んだときは記録を削除し、次回の起動ではフォルダを開く前の画面を表示する。削除に失敗した場合は、次回に開き直す場合があることを案内する。
 - 保存領域の不在・例外・ブロック・応答停止、壊れた記録は案内し、手動利用を可能にする。IndexedDB の各操作は最大3秒で待機を打ち切り、本文の編集・保存を妨げない。
 
-実装では `session-store.js` に保存境界を分離し、`createApp(window, { sessionStore })` でテスト用の境界を注入できるようにする。戻り値の `ready` は記録の読み出し・権限確認・ルートと選択本文の復元完了を待つ。サブフォルダの遅延列挙は独立して続行する。`flushSession()` はその時点までに要求した記録の完了を待つ。
+実装では `session-store.js` に保存境界を分離し、`createApp` の `sessionStore` でテスト用の境界を注入できるようにする。フォルダ・レイアウト・表示設定の記録は DB とストアを共有してキーだけを分け、読み書きと待機の打ち切りは共通の `createRecordStore()`（`src/lib/idb.ts`）に任せる。戻り値の `ready` は記録の読み出し・権限確認・ルートと選択本文の復元完了を待つ。サブフォルダの遅延列挙は独立して続行する。`flushSession()` はその時点までに要求した記録の完了を待つ。
 
 ### F-10. ナビゲーションの幅調整と開閉（R-12）
 
@@ -249,7 +249,7 @@ File System Access API のピッカーには安全なコンテキストや利用
 - PNG・JPEG・GIF・WebPは標準の画像記法、それ以外は元の名前を表示する標準のリンク記法を使用する。ノートの階層に応じた`.assets/…`または`../.assets/…`等の相対参照をエンコードして保存する。表示用Blob URLは本文に含めない。
 - ファイルの実体は追加時点で保存する。ノート本文は従来の明示保存で確定する。Undo、未保存本文の破棄、参照の削除でも添付の実体は自動削除しない。
 - `.assets`内の画像以外（`.md`も含む）は添付参照に分類する。通常の本文リンクと同じ修飾キークリック・Enterで開く。読み取り専用表示とリンク編集も対応する。
-- PDF・UTF-8テキスト（txt/md/csv/log/json）・対応画像・音声（mp3/wav/ogg/m4a/flac）・動画（mp4/webm/mov）は別タブで開く。形式・コーデックによって表示できない場合は通知からダウンロードできる。HTML・SVGなどその他は`application/octet-stream`としてダウンロードする。MIMEは拡張子の許可リストで決める。
+- PDF・UTF-8テキスト（txt/md/csv/log/json）・対応画像・音声（mp3/wav/ogg/m4a/flac）・動画（mp4/webm/mov）は別タブで開く。形式・コーデックによって表示できない場合は通知からダウンロードできる。HTML・SVGなどその他は`application/octet-stream`としてダウンロードする。MIMEは拡張子の許可リスト（`assets.js` の `previewMime()`）で決め、本文とエクスポートに表示する画像も同じ一覧を使う。
 - 別タブは取得前に確保してopenerを切り離す。取得失敗時は空タブを閉じ、タブ作成拒否時はダウンロードを案内する。プレビュー用Blob URLはタブを閉じたとき、ダウンロード用は開始後60秒、残るURLはアプリ終了時に解放する。ルート外へのアクセス・外部画像の自動取得は禁止する。
 
 ファイル保存と添付を開く処理は `assets.js`、対象ノート・権限・処理状態はアプリ、挿入位置・履歴は直接編集層で管理する。既存の画像ノードとリンクを使い、独自の文書形式を追加しない。
@@ -337,7 +337,7 @@ File System Access API のピッカーには安全なコンテキストや利用
 - **実装方針と標準 API**：[共通の実装方針](../../../../docs/development.md#実装方針) に従う。上部メニューは Popover API と CSS アンカー配置で開閉・配置し、HTML 出力の画像は `FileReader` で data URL に変換する。
 - **ProseMirror・markdown-it**：コード内の選択と上下矢印の段落挿入は ProseMirror の `keymap`・`TextSelection`・`exitCode` と空段落除去の `Plugin`（`appendTransaction`）で実装する。ToDo 入力変換はリスト入力ルールに続く `InputRule` で `list_item.checked` を設定し、既存の NodeView と Markdown 保存へ接続する。
 - **toolbox 統合と画面構成**：依存関係は toolbox 直下の `package.json` で管理し、単一 HTML へ統合する。振る舞いの JavaScript とテスト（Vitest）は旧 note-html から引き継ぎ、`index.tsx` が共通ヘッダー（`ToolFrame`）の中に画面骨組み（`markup.js`）を一度だけ描いて `app.js` を接続する。
-- **配色・共通処理**：配色・ボタン・入力欄・ダイアログ（`.tb-dialog-actions` 等）は toolbox 共通の `theme.css` を使い、画面の CSS は `.nh` に閉じる。本文の CSS（`document.css`）は本文要素だけに効かせて画面とエクスポートで共用し、印刷と HTML エクスポートは常にライトにする。添付のダウンロード（`src/lib/download.ts`）、本文外へのファイルドロップ抑止（`src/ui/drop.ts`）は共通処理を使う。
+- **配色・共通処理**：配色・ボタン・入力欄・ダイアログ（`.tb-dialog-actions` 等）は toolbox 共通の `theme.css` を使い、画面の CSS は `.nh` に閉じる。本文の CSS（`document.css`）は本文要素だけに効かせて画面とエクスポートで共用し、印刷と HTML エクスポートは常にライトにする。HTML エクスポートへ入れる CSS は `createApp` の `documentStyles`（必須）で渡し、画面の DOM からは読まない。添付のダウンロード（`src/lib/download.ts`）、本文外へのファイルドロップ抑止（`src/ui/drop.ts`）は共通処理を使う。
 - **ツール一覧との連携と非表示制御**：ツール一覧や画面にドロップしたフォルダを `openFolderHandle` で開く（再許可が必要な場合は「許可して開く」を表示）。ほかのツールを表示している間は ⌘S・⌘/ に反応しない。
 - **版またぎの記録**：IndexedDB（`local-notes-session`・ストア `sessions`）の固定キー（`toolbox#session`・`toolbox#layout`・`toolbox#display`）により版をまたいで引き継ぐ（旧単体構成からの初回移行時のみフォルダを選び直す）。保存済みの Markdown と添付は元のノートフォルダに残る。
 - **検証と未確認事項**：実フォルダ・`file://`・オフライン・同期フォルダ・Windows／Edge 等の確認実績と未確認範囲は [実装・検証記録](VERIFICATION.md) と [設計方針の未確認事項](../../../../docs/system-design.md#未決事項未確認事項現状の制約) を参照する。

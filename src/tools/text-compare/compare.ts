@@ -1,11 +1,10 @@
 // 2つの文章の照らし合わせ。行ごとに差分を取り、変わった行のまとまりの中だけを文字（書記素）ごとに比べ直す。
 // 差分の本体は共通部品の Rust の WebAssembly（src/engine/diff）。
 import { diffTokens } from '../../engine/diff';
+import { graphemes } from '../../lib/graphemes';
 
-const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
-
-/** 画面で1文字として扱う単位（書記素）に分ける。「𠮷」や濁点つきの半角カナも1文字になる。 */
-const graphemes = (text: string) => Array.from(segmenter.segment(text), (part) => part.segment);
+/** 比べるために画面を止める時間の上限（ミリ秒）。 */
+const TIME_LIMIT = 500;
 
 /** 行に分ける。各行は末尾の改行を含む。改行コードは \n にそろえる。 */
 export function splitLines(text: string): string[] {
@@ -36,16 +35,12 @@ type Group = { same: string } | { removed: string; added: string };
 type SizedGroup = Group & { beforeCount: number; afterCount: number };
 
 /**
- * 前と後の文章を比べる。差分は同期で計算するため、画面を止める時間の上限として timeout ミリ秒で打ち切る。
+ * 前と後の文章を比べる。差分は同期で計算するため、全体を TIME_LIMIT（500ミリ秒）で打ち切る。
  * 行の差分を計算しきれない場合と、WebAssembly をまだ読み込んでいない場合は undefined。
  * 行の中の文字の差分が時間内に終わらないまとまりは、行ごと入れ替わったものとして示す（rough）。
  */
-export function compare(
-  before: string,
-  after: string,
-  { timeout = 500 }: { timeout?: number } = {},
-): Comparison | undefined {
-  const deadline = Date.now() + timeout;
+export function compare(before: string, after: string): Comparison | undefined {
+  const deadline = Date.now() + TIME_LIMIT;
   const a = splitLines(before);
   const b = splitLines(after);
   const remaining = deadline - Date.now();

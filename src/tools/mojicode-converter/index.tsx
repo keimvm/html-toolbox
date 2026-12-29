@@ -323,7 +323,6 @@ export const mojicodeConverter: ToolDefinition = {
       id: 'inspect',
       label: '文字コードを調べる',
       detail: '文字コード変換：Unicode・UTF-8・UTF-16・Shift_JIS の値',
-      icon: 'type',
       accepts: (input) =>
         input.kind === 'text' &&
         // 1コードポイントは UTF-16 で最大2単位。長文全体を配列にしない。

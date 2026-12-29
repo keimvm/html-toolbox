@@ -107,40 +107,35 @@ export class PdfRuntime {
       .toPromise();
   }
 
-  private loadDocument(content: ArrayBuffer) {
+  /**
+   * 文書を一時的に開いて action を同期で実行する。
+   * PDFium は開いている間も渡したメモリを読むため、必ず文書を閉じてから解放する。
+   */
+  private withDocument<T>(content: ArrayBuffer, action: (document: number) => T): T {
     const m = this.module;
     const ptr = this.malloc(content.byteLength);
-    this.heap.set(new Uint8Array(content), ptr);
-    const document = m.FPDF_LoadMemDocument(ptr, content.byteLength, '');
-    if (!document) {
-      this.free(ptr);
-      throw new Error('PDFを開けません。パスワードやファイルの破損を確認してください。');
-    }
-    return {
-      document,
-      close: () => {
-        m.FPDF_CloseDocument(document);
-        this.free(ptr);
-      },
-    };
-  }
-
-  private withDocument<T>(content: ArrayBuffer, action: (document: number) => T): T {
-    const { document, close } = this.loadDocument(content);
     try {
-      return action(document);
+      this.heap.set(new Uint8Array(content), ptr);
+      const document = m.FPDF_LoadMemDocument(ptr, content.byteLength, '');
+      if (!document)
+        throw new Error('PDFを開けません。パスワードやファイルの破損を確認してください。');
+      try {
+        return action(document);
+      } finally {
+        m.FPDF_CloseDocument(document);
+      }
     } finally {
-      close();
+      this.free(ptr);
     }
   }
 
-  private withPage<T>(page: PageRef, action: (document: number, handle: number) => T) {
+  private withPage<T>(page: PageRef, action: (handle: number) => T) {
     const { content } = this.source(page);
     return this.withDocument(content, (document) => {
       const handle = this.module.FPDF_LoadPage(document, page.sourceIndex);
       if (!handle) throw new Error('ページを読み込めません。');
       try {
-        return action(document, handle);
+        return action(handle);
       } finally {
         this.module.FPDF_ClosePage(handle);
       }
@@ -168,7 +163,7 @@ export class PdfRuntime {
     const { doc } = this.source(page);
     const text = (await this.engine.extractText(doc, [page.sourceIndex]).toPromise()) as string;
     const ownRotation = doc.pages[page.sourceIndex]!.rotation;
-    const elements = this.withPage(page, (_document, handle) => {
+    const elements = this.withPage(page, (handle) => {
       const m = this.module;
       const scratch = this.malloc(32);
       try {
@@ -280,7 +275,7 @@ export class PdfRuntime {
 
   /** ページ直下の画像を、元の画素数で取り出す。 */
   image(page: PageRef, index: number): ImageDataLike {
-    return this.withPage(page, (_document, handle) => {
+    return this.withPage(page, (handle) => {
       const m = this.module;
       if (!Number.isInteger(index) || index < 0 || index >= m.FPDFPage_CountObjects(handle))
         throw new Error('画像が見つかりません。');

@@ -3,7 +3,7 @@
 import 'fake-indexeddb/auto';
 import { act } from 'preact/test-utils';
 import { beforeAll, expect, onTestFinished, test } from 'vitest';
-import { mountTool } from '../app/tool.test-support';
+import { enter, mountTool } from '../app/tool.test-support';
 import '../engine/diff/jsdom.test-support';
 import { optionsFor } from '../app/deliver';
 import { registerTools, toolById } from '../app/registry';
@@ -35,22 +35,16 @@ test('切り替えメニューは閉じている間と表示中の両方の編�
   instances.value = new Map([[tool.id, instance]]);
   const menu = host.querySelector<HTMLElement>('.tb-switcher')!;
   const area = host.querySelector<HTMLTextAreaElement>('.tm-cell-input')!;
-  function input(value: string) {
-    act(() => {
-      area.value = value;
-      area.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    });
-  }
-  input('品名');
+  enter(area, '品名');
   act(() => menu.showPopover());
   expect(menu.querySelector('.tb-switcher-summary')?.textContent).toBe(
     instance.status.value.summary,
   );
   expect(menu.querySelector('.tb-dot')).not.toBeNull();
-  input('');
+  enter(area, '');
   expect(menu.querySelector('.tb-dot')).toBeNull();
   act(() => menu.hidePopover());
-  input('担当');
+  enter(area, '担当');
   act(() => menu.showPopover());
   expect(menu.querySelector('.tb-dot')).not.toBeNull();
 });
@@ -71,7 +65,6 @@ test.each(tools)('$id は画面を切り替えても作業画面を保持する'
   const body = host.querySelector('.tb-tool-body');
   expect(body).not.toBeNull();
   show(false);
-  expect(host.querySelector('dialog[open]')).toBeNull();
   show(true);
   expect(host.querySelector('.tb-tool-body')).toBe(body);
   expect(

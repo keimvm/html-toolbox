@@ -4,7 +4,7 @@ import {
   setup,
   MemoryDirectory,
   MemoryFile,
-  MemorySessionStore,
+  MemoryRecordStore,
   bytes,
   tick,
   failure,
@@ -297,7 +297,7 @@ test('画面の骨組みは外部の読み込みを含まない（通信の禁�
 test('初期フォルダ指定時は前回セッションを復元せず、処理中の受け渡し案内・保存中ガード・非アクティブ時のメニュー閉鎖が動く', async () => {
   const previous = new MemoryDirectory('前回', [new MemoryFile('old.md', 'old')]);
   const incoming = new MemoryDirectory('新規', [new MemoryFile('new.md', 'new')]);
-  const sessionStore = new MemorySessionStore({
+  const sessionStore = new MemoryRecordStore({
     version: 1,
     root: previous,
     selectedPath: 'old.md',

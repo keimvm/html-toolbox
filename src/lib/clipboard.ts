@@ -14,19 +14,16 @@ export async function copyText(text: string): Promise<boolean> {
  */
 export async function copyHtml(html: string, plainText: string): Promise<boolean> {
   try {
-    if (typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/html': new Blob([html], { type: 'text/html' }),
-          'text/plain': new Blob([plainText], { type: 'text/plain' }),
-        }),
-      ]);
-      return true;
-    }
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([plainText], { type: 'text/plain' }),
+      }),
+    ]);
+    return true;
   } catch {
-    // プレーンテキストへのフォールバックへ進む。
+    return copyText(plainText);
   }
-  return copyText(plainText);
 }
 
 /**

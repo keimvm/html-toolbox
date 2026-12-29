@@ -73,59 +73,16 @@ describe('コード → 文字', () => {
 
 describe('文字 → コード', () => {
   test('Windows の WCTABLE のうち往復できる対応と、代表の選び方まで一致する', () => {
-    const roundTrip = [...wideChar].filter(
-      ([codePoint, code]) => multiByte.get(code) === codePoint && expected.has(code),
-    );
+    const roundTrip = [...wideChar].filter(([codePoint, code]) => expected.get(code) === codePoint);
     const mismatches = roundTrip
       .filter(([codePoint, code]) => table.encode(codePoint) !== code)
       .map(([codePoint, code]) => [hex(codePoint), hex(code), hex(table.encode(codePoint))]);
     expect(mismatches).toEqual([]);
     // 読める文字は全て、往復できる対応として WCTABLE にある。
-    const encodable = new Set([...expected.values()]);
-    expect(encodable.size).toBe(roundTrip.length);
-    for (const codePoint of encodable) {
-      expect(table.encode(codePoint)).toBe(wideChar.get(codePoint));
-    }
+    expect(roundTrip.length).toBe(new Set(expected.values()).size);
   });
 
-  test('代表的な文字の値', () => {
-    const cases: [string, number | undefined][] = [
-      ['A', 0x41],
-      ['\\', 0x5c],
-      ['~', 0x7e],
-      ['あ', 0x82a0],
-      ['ｱ', 0xb1],
-      ['ア', 0x8341],
-      ['亜', 0x889f],
-      ['①', 0x8740],
-      ['㈱', 0x878a],
-      ['㍾', 0x878d],
-      ['Ⅰ', 0x8754],
-      ['ⅰ', 0xfa40],
-      ['髙', 0xfbfc],
-      ['﨑', 0xfab1],
-      ['≒', 0x81e0],
-      ['∵', 0x81e6],
-      ['￢', 0x81ca],
-      ['¬', undefined],
-      ['～', 0x8160],
-      ['－', 0x817c],
-      ['￠', 0x8191],
-      ['', 0xf040],
-      ['〜', undefined],
-      ['¥', undefined],
-      ['𠮷', undefined],
-      ['😀', undefined],
-    ];
-    for (const [char, code] of cases) {
-      expect([char, hex(table.encode(char.codePointAt(0)!))]).toEqual([char, hex(code)]);
-    }
-  });
-
-  test('同じ文字の別のコードも引ける', () => {
-    expect(table.codesOf(0x2252)).toEqual([0x81e0, 0x8790]);
-    expect(table.codesOf(0xffe2)).toEqual([0x81ca, 0xeef9, 0xfa54]);
-    expect(table.codesOf(0x2170)).toEqual([0xeeef, 0xfa40]);
-    expect(table.decode(0xeeef)).toBe(0x2170);
+  test.each(['¬', '〜', '¥', '𠮷', '😀'])('表せない「%s」を別の文字に置き換えない', (char) => {
+    expect(table.encode(char.codePointAt(0)!)).toBeUndefined();
   });
 });

@@ -14,12 +14,10 @@
   font-family: var(--tb-font);
 }
 .nh .markdown {
-  --bg: var(--tb-bg);
   --paper: var(--tb-surface);
   --ink: var(--tb-ink);
   --muted: var(--tb-muted);
   --line: var(--tb-line);
-  --red: var(--tb-danger);
   --blue: var(--tb-link);
   --completed-ink: var(--tb-muted);
   --soft-bg: var(--tb-subtle);

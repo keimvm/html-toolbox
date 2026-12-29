@@ -8,8 +8,9 @@ import { BODY, DIALOGS, HEADER_CENTER, HEADER_END, ICONS } from './markup.js';
 
 /** toolbox の画面と同じ骨組みの文書。ヘッダーの左上の一角は toolbox が付けるため、ここでは省く。 */
 export const noteDocument = () =>
-  `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><style id="document-styles"></style></head><body>${ICONS}<header class="tb-header note-toolbar">${HEADER_CENTER}${HEADER_END}</header>${BODY}${DIALOGS}</body></html>`;
+  `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"></head><body>${ICONS}<header class="tb-header note-toolbar">${HEADER_CENTER}${HEADER_END}</header>${BODY}${DIALOGS}</body></html>`;
 
+const documentStyles = await readFile(new URL('./document.css', import.meta.url), 'utf8');
 const cleanup = [];
 afterEach(() => {
   for (const close of cleanup.splice(0)) close();
@@ -144,7 +145,8 @@ export class MemoryDirectory {
     if (!this.children.delete(name)) throw failure('NotFoundError');
   }
 }
-export class MemorySessionStore {
+/** 復元情報・レイアウト・表示設定に共通の、メモリ上の記録。 */
+export class MemoryRecordStore {
   saves = [];
   constructor(record) {
     this.record = record;
@@ -157,30 +159,16 @@ export class MemorySessionStore {
   async save(record) {
     if (this.saveGate) await this.saveGate;
     if (this.saveError) throw failure(this.saveError);
-    this.record = { ...record, expandedPaths: [...record.expandedPaths] };
+    this.record = {
+      ...record,
+      ...(record.expandedPaths && { expandedPaths: [...record.expandedPaths] }),
+    };
     this.saves.push(this.record);
   }
   async remove() {
     if (this.saveGate) await this.saveGate;
     if (this.saveError) throw failure(this.saveError);
     this.record = undefined;
-  }
-}
-export class MemoryLayoutStore {
-  saves = [];
-  constructor(record) {
-    this.record = record;
-  }
-  async load() {
-    if (this.loadGate) await this.loadGate;
-    if (this.loadError) throw failure(this.loadError);
-    return this.record;
-  }
-  async save(record) {
-    if (this.saveGate) await this.saveGate;
-    if (this.saveError) throw failure(this.saveError);
-    this.record = { ...record };
-    this.saves.push(this.record);
   }
 }
 
@@ -205,9 +193,9 @@ export async function setup(
   root,
   {
     supported = true,
-    sessionStore = new MemorySessionStore(),
-    layoutStore = new MemoryLayoutStore(),
-    displayStore = new MemoryLayoutStore(),
+    sessionStore = new MemoryRecordStore(),
+    layoutStore = new MemoryRecordStore(),
+    displayStore = new MemoryRecordStore(),
     viewport = 1440,
     autoOpen = true,
     waitReady = true,
@@ -218,10 +206,6 @@ export async function setup(
   const dom = new JSDOM(noteDocument(), { url: 'file:///index.html' });
   const { window } = dom;
   const popovers = installPopover(window);
-  window.document.getElementById('document-styles').textContent = await readFile(
-    new URL('./document.css', import.meta.url),
-    'utf8',
-  );
   window.isSecureContext = true;
   window.FileSystemFileHandle = MemoryFile;
   window.FileSystemHandle = MemoryFile;
@@ -250,6 +234,7 @@ export async function setup(
     displayStore,
     ...(isActive ? { isActive } : {}),
     skipSessionRestore,
+    documentStyles,
   });
   cleanup.push(() => {
     app.dispose();

@@ -50,7 +50,7 @@
 
 | 場所 | 内容 |
 | --- | --- |
-| `model.ts` | 表データ構造（`TableData`）、サイズ変更、正規化、行・列の追加/削除/移動、揃え、見出し切替、転置、範囲クリア、範囲貼り付けの自動拡張 |
+| `model.ts` | 表データ構造（`TableData`）、サイズ変更、改行と選択範囲の正規化、行・列の追加/削除/移動、揃え、見出し切替、転置、範囲クリア、範囲貼り付けの自動拡張 |
 | `history.ts` | メモリ内限定の Undo / Redo スタック（最大100件） |
 | `format.ts` | Markdown（GFM パイプテーブル）・TSV（RFC 4180）・Excel 向け HTML テーブルの生成（Excel 向けでは数式になるセルを文字列にする） |
 | `parse.ts` | `markdown-it` による Markdown 表解析、`DOMParser` による HTML テーブル解析、TSV・CSV 解析、ツール一覧での受け取り判定 |
@@ -59,6 +59,6 @@
 | `model.test.ts` | サイズ変更、行・列操作、最小1×1保護、範囲操作、転置、自動拡張と上限のテスト |
 | `format.test.ts` | Markdown・TSV・Excel HTML 出力のエスケープ・改行・揃え・見出し有無・数式になるセルの扱いのテスト |
 | `parse.test.ts` | Markdown・HTML・TSV・CSV の解析、ラウンドトリップ、ツール一覧での受け取り判定のテスト |
-| `index.test.tsx` | 連続入力・サイズ変更・範囲操作・コピー・貼り付け自動拡張・転置・履歴・クリア・非アクティブ制御の画面テスト |
+| `index.test.tsx` | セル入力と範囲選択、IME 変換中のキー操作、見出しのドラッグ、サイズ変更、コピーと貼り付け、転置、履歴とクリア、非アクティブ時の画面操作 |
 
 要件は [docs/software-requirements.md](docs/software-requirements.md)、技術構成は [docs/software-stack.md](docs/software-stack.md)、検証結果は [docs/verification.md](docs/verification.md) を参照してください。

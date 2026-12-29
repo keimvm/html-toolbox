@@ -41,10 +41,6 @@ describe('buildViewModel', () => {
       removedCount: 1,
       addedCount: 1,
       beforeLines: 3,
-      afterLines: 3,
-      replaceChanges: 1,
-      addChanges: 0,
-      removeChanges: 0,
     });
     expect(model.eolOnlyDiff).toBe(false);
     expect(model.changeItems).toEqual([
@@ -55,23 +51,14 @@ describe('buildViewModel', () => {
         afterLine: 2,
         removedText: '乙',
         addedText: '丙',
-        blockIndex: 1,
       },
     ]);
 
-    const changeBlock = model.blocks[1]!;
-    expect(changeBlock.kind).toBe('change');
-    if (changeBlock.kind === 'change') {
-      expect(changeBlock.splitLines).toHaveLength(1);
-      expect(changeBlock.splitLines[0]!.beforeNumber).toBe(2);
-      expect(changeBlock.splitLines[0]!.afterNumber).toBe(2);
-      expect(changeBlock.splitLines[0]!.beforeTone).toBe('removed');
-      expect(changeBlock.splitLines[0]!.afterTone).toBe('added');
-      expect(changeBlock.inlineLines).toHaveLength(1);
-      expect(changeBlock.inlineLines[0]!.beforeNumber).toBe(2);
-      expect(changeBlock.inlineLines[0]!.afterNumber).toBe(2);
-      expect(changeBlock.inlineLines[0]!.tone).toBe('changed');
-    }
+    expect(model.blocks[1]).toMatchObject({
+      kind: 'change',
+      splitLines: [{ beforeNumber: 2, afterNumber: 2, beforeTone: 'removed', afterTone: 'added' }],
+      inlineLines: [{ beforeNumber: 2, afterNumber: 2, tone: 'changed' }],
+    });
   });
 
   test('行の追加・削除で片側が空セルになり、行番号が前と後で独立して進む', () => {
@@ -82,31 +69,26 @@ describe('buildViewModel', () => {
     expect(beforeLines).toEqual(['一', '二', '三']);
     expect(afterLines).toEqual(['一', '三', '四', '五']);
     expect(model.stats.beforeLines).toBe(3);
-    expect(model.stats.afterLines).toBe(4);
-    expect(model.stats.removeChanges).toBe(1);
-    expect(model.stats.addChanges).toBe(1);
-
-    const removeBlock = model.blocks[1]!;
-    expect(removeBlock.kind).toBe('change');
-    if (removeBlock.kind === 'change') {
-      expect(removeBlock.splitLines[0]!.beforeNumber).toBe(2);
-      expect(removeBlock.splitLines[0]!.afterNumber).toBeNull();
-      expect(removeBlock.splitLines[0]!.afterTone).toBe('empty');
-      expect(removeBlock.inlineLines[0]!.tone).toBe('removed');
-      expect(removeBlock.inlineLines[0]!.beforeNumber).toBe(2);
-      expect(removeBlock.inlineLines[0]!.afterNumber).toBeNull();
-    }
-
-    const addBlock = model.blocks[3]!;
-    expect(addBlock.kind).toBe('change');
-    if (addBlock.kind === 'change') {
-      expect(addBlock.splitLines).toHaveLength(2);
-      expect(addBlock.splitLines[0]!.beforeNumber).toBeNull();
-      expect(addBlock.splitLines[0]!.afterNumber).toBe(3);
-      expect(addBlock.splitLines[1]!.afterNumber).toBe(4);
-      expect(addBlock.inlineLines.map((l) => l.afterNumber)).toEqual([3, 4]);
-      expect(addBlock.inlineLines.every((l) => l.tone === 'added')).toBe(true);
-    }
+    expect(model.changeItems).toMatchObject([
+      { kind: 'remove', beforeLine: 2, afterLine: null, removedText: '二\n', addedText: '' },
+      { kind: 'add', beforeLine: null, afterLine: 3, removedText: '', addedText: '四\n五\n' },
+    ]);
+    expect(model.blocks[1]).toMatchObject({
+      kind: 'change',
+      splitLines: [{ beforeNumber: 2, afterNumber: null, afterTone: 'empty' }],
+      inlineLines: [{ beforeNumber: 2, afterNumber: null, tone: 'removed' }],
+    });
+    expect(model.blocks[3]).toMatchObject({
+      kind: 'change',
+      splitLines: [
+        { beforeNumber: null, afterNumber: 3 },
+        { beforeNumber: null, afterNumber: 4 },
+      ],
+      inlineLines: [
+        { afterNumber: 3, tone: 'added' },
+        { afterNumber: 4, tone: 'added' },
+      ],
+    });
   });
 
   test('1行が改行の追加で2行に分かれても、左右とインラインの行番号が一致する', () => {
@@ -117,26 +99,73 @@ describe('buildViewModel', () => {
     expect(beforeLines).toEqual(['甲乙', '丙']);
     expect(afterLines).toEqual(['甲', '乙', '丙']);
     expect(model.stats.beforeLines).toBe(2);
-    expect(model.stats.afterLines).toBe(3);
 
+    const numbers = [
+      { beforeNumber: 1, afterNumber: 1 },
+      { beforeNumber: null, afterNumber: 2 },
+    ];
+    expect(model.blocks).toMatchObject([
+      { kind: 'change', splitLines: numbers, inlineLines: numbers },
+      { kind: 'same', beforeStart: 2, afterStart: 3 },
+    ]);
+  });
+
+  test.each([
+    {
+      name: '改行を消して2行をつなげた行',
+      before: '甲\n乙\n',
+      after: '甲乙\n',
+      split: ['1/1', '2/-'],
+      inline: ['1/1', '2/-'],
+      tones: ['changed', 'same'],
+    },
+    {
+      name: '前に行を差し込んで書き足した行',
+      before: '甲は\n',
+      after: '序\n甲は。\n',
+      split: ['1/1', '-/2'],
+      inline: ['-/1', '1/2'],
+      tones: ['added', 'changed'],
+    },
+    {
+      name: '文字をすべて消して改行だけ残した行',
+      before: '甲\n乙\n',
+      after: '\n乙\n',
+      split: ['1/1'],
+      inline: ['1/1'],
+      tones: ['changed'],
+    },
+  ])('$name の番号は、前と後で別々に進む', ({ before, after, split, inline, tones }) => {
+    const { model, beforeLines, afterLines } = rebuildFromSplit(before, after);
+    expect(beforeLines).toEqual(before.split('\n').slice(0, -1));
+    expect(afterLines).toEqual(after.split('\n').slice(0, -1));
+
+    const numbers = (lines: { beforeNumber: number | null; afterNumber: number | null }[]) =>
+      lines.map((line) => `${line.beforeNumber ?? '-'}/${line.afterNumber ?? '-'}`);
     const changeBlock = model.blocks[0]!;
     expect(changeBlock.kind).toBe('change');
     if (changeBlock.kind === 'change') {
-      expect(changeBlock.splitLines.map((r) => [r.beforeNumber, r.afterNumber])).toEqual([
-        [1, 1],
-        [null, 2],
-      ]);
-      expect(changeBlock.inlineLines.map((r) => [r.beforeNumber, r.afterNumber])).toEqual([
-        [1, 1],
-        [null, 2],
-      ]);
+      expect(numbers(changeBlock.splitLines)).toEqual(split);
+      expect(numbers(changeBlock.inlineLines)).toEqual(inline);
+      expect(changeBlock.inlineLines.map((line) => line.tone)).toEqual(tones);
     }
-    const lastSame = model.blocks[1]!;
-    expect(lastSame.kind).toBe('same');
-    if (lastSame.kind === 'same') {
-      expect(lastSame.beforeStart).toBe(2);
-      expect(lastSame.afterStart).toBe(3);
-    }
+  });
+
+  test('1行に複数の違いがあっても、前後の文字を同じ番号の違いにまとめる', () => {
+    const before = '担当は甲で、引き渡し日は月曜です。';
+    const after = '担当は乙で、引き渡し日は木曜です。';
+    const { model } = rebuildFromSplit(before, after);
+    expect(model.stats).toEqual({ changes: 2, removedCount: 2, addedCount: 2, beforeLines: 1 });
+    expect(model.changeItems).toMatchObject([
+      { id: 0, removedText: '甲', addedText: '乙' },
+      { id: 1, removedText: '月', addedText: '木' },
+    ]);
+    expect(model.blocks[0]).toMatchObject({
+      kind: 'change',
+      changeIds: [0, 1],
+      splitLines: [{ changeIds: [0, 1] }],
+      inlineLines: [{ changeIds: [0, 1] }],
+    });
   });
 
   test('改行コードの違いだけのときは eolOnlyDiff が真になる', () => {

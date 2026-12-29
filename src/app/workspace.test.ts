@@ -22,27 +22,35 @@ const tool = (id: string): ToolDefinition => ({
   create: vi.fn(() => ({ View: () => null, status: signal({}) })),
 });
 
-test('戻る・進む・アドレス欄でまだ開いていないツールへ移っても、ツールを用意して見せる', async () => {
+test('URL の直接指定と戻る・進むで、表示に必要なツールだけを一度ずつ用意する', async () => {
   const { registerTools } = await import('./registry');
   const { instances, route, startWorkspace } = await import('./workspace');
   const notes = tool('note-html');
-  registerTools([tool('pdf-edit'), notes]);
+  const pdf = tool('pdf-edit');
+  registerTools([pdf, notes]);
+  history.replaceState(null, '', '#/pdf-edit');
   startWorkspace();
-  expect(route.value).toEqual({ kind: 'home' });
+  expect(route.value).toEqual({ kind: 'tool', id: 'pdf-edit' });
+  expect(instances.value.has('pdf-edit')).toBe(true);
+  expect(notes.create).not.toHaveBeenCalled();
 
-  location.hash = '/note-html';
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
-
+  const navigate = (hash: string) => {
+    history.replaceState(null, '', hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  navigate('#/note-html');
   expect(route.value).toEqual({ kind: 'tool', id: 'note-html' });
   expect(instances.value.has('note-html')).toBe(true);
   expect(notes.create).toHaveBeenCalledTimes(1);
 
-  // ホームへ戻ってまた移っても、作り直さない（作業内容を保つ）。
-  location.hash = '/';
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
-  location.hash = '/note-html';
-  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  navigate('#/');
+  expect(route.value).toEqual({ kind: 'home' });
+  navigate('#/note-html');
   expect(notes.create).toHaveBeenCalledTimes(1);
+  navigate('#/unknown');
+  expect(route.value).toEqual({ kind: 'home' });
+  navigate('#/pdf-edit');
+  expect(pdf.create).toHaveBeenCalledTimes(1);
 });
 
 test('渡したものの受け取りに失敗したら、ツール名を添えて知らせる', async () => {

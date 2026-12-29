@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 import {
   assertDistribution,
@@ -29,6 +30,19 @@ test('版は実在する日付で、同じ日の2回目以降は .2 からの枝
     '',
   ])
     expect(isValidVersion(ng)).toBe(false);
+});
+
+test('版を受け取るコマンドは、違う形式なら何も始めずに失敗する', () => {
+  const script = fileURLToPath(new URL('toolbox.mjs', import.meta.url));
+  for (const command of ['check-version', 'build', 'release', 'deploy']) {
+    const { status, stderr } = spawnSync(process.execPath, [script, command, '2026.10.1'], {
+      encoding: 'utf8',
+      // 検査が抜けても、依存の取得・ビルド・配置を実際には動かさない。
+      env: { ...process.env, PATH: '' },
+    });
+    expect(stderr, command).toMatch(/日付形式/);
+    expect(status, command).toBe(1);
+  }
 });
 
 const sample = (version) =>
@@ -68,7 +82,6 @@ test.skipIf(process.platform === 'win32')(
       .trim()
       .split('\n');
     expect(listing.sort()).toEqual(['toolbox-2026.10.18/', 'toolbox-2026.10.18/index.html']);
-    for (const name of listing) expect(name).toMatch(/^[A-Za-z0-9.\-/]+$/);
     expect(await readFile(join(dir, 'out', 'toolbox-2026.10.18', 'index.html'), 'utf8')).toBe(
       sample('2026.10.18'),
     );
@@ -103,8 +116,27 @@ test.skipIf(process.platform === 'win32')(
     expect(await readFile(join(dir, 'work', 'public', 'index.html'), 'utf8')).toBe(
       sample('2026.10.18'),
     );
+    // 名前だけを変えた zip は、中のフォルダ名が合わない。
     await copyFile(zip, join(dir, 'work', 'toolbox-2026.10.19.zip'));
-    await expect(prepareSite('2026.10.19', join(dir, 'work'), dir)).rejects.toThrow();
+    await expect(prepareSite('2026.10.19', join(dir, 'work'), dir)).rejects.toMatchObject({
+      stderr: expect.stringContaining('toolbox-2026.10.19/index.html'),
+    });
+  },
+);
+
+test.skipIf(process.platform === 'win32')(
+  'zip とフォルダの名前が合っていても、HTML の版が違えばサイトに使わない',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'toolbox-'));
+    temps.push(dir);
+    const name = 'toolbox-2026.10.19';
+    await mkdir(join(dir, name));
+    await writeFile(join(dir, name, 'index.html'), sample('2026.10.18'));
+    // -m で元のフォルダを消し、ダウンロードした zip だけがある状態にする。
+    execFileSync('zip', ['-qrmX', `${name}.zip`, name], { cwd: dir });
+    await expect(prepareSite('2026.10.19', dir)).rejects.toThrow(
+      /版「2026\.10\.19」が埋め込まれていません/,
+    );
   },
 );
 

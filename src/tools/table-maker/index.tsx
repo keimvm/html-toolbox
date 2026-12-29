@@ -7,7 +7,7 @@ import { ToolFrame } from '../../app/frame';
 import type { Incoming, ToolDefinition } from '../../app/tool';
 import { copyHtml, copyText } from '../../lib/clipboard';
 import { pickFiles } from '../../lib/files';
-import { hasMod, isEditable, modKey } from '../../lib/platform';
+import { hasMod, isComposingKey, isEditable, modKey } from '../../lib/platform';
 import {
   Button,
   confirmAction,
@@ -27,7 +27,6 @@ import { emptyHistory, redo, remember, sameTable, undo } from './history';
 import icon from './icon.png';
 import {
   applyPasteGrid,
-  clampPos,
   clampRange,
   clearRange,
   columnLabel,
@@ -102,7 +101,6 @@ function create() {
   const historyTick = signal(0);
   const dragReorder = signal<DragReorderState | null>(null);
 
-  let rootElement: HTMLDivElement | null = null;
   let gridElement: HTMLDivElement | null = null;
   let activeTextarea: HTMLTextAreaElement | null = null;
   let pointerSelecting = false;
@@ -112,13 +110,15 @@ function create() {
   let editBaseline: TableData | null = null;
   let editTimer = 0;
 
+  const hasPendingEdit = () => editBaseline !== null && !sameTable(editBaseline, table.value);
   const canUndo = computed(() => {
     void historyTick.value;
-    return history.past.length > 0 || editBaseline !== null;
+    return history.past.length > 0 || hasPendingEdit();
   });
   const canRedo = computed(() => {
     void historyTick.value;
-    return history.future.length > 0;
+    // やり直しの分を捨てるのは入力の確定時なので、それまでは表が変わったかで判断する。
+    return history.future.length > 0 && !hasPendingEdit();
   });
 
   const status = computed(() => {
@@ -140,6 +140,14 @@ function create() {
     historyTick.value += 1;
   }
 
+  function showTable(next: TableData, range: CellRange) {
+    batch(() => {
+      table.value = next;
+      selection.value = range;
+      historyTick.value += 1;
+    });
+  }
+
   function mutateTable(
     updater: (current: TableData) => TableData,
     nextSelection?: CellRange,
@@ -154,11 +162,7 @@ function create() {
       return false;
     }
     remember(history, before);
-    batch(() => {
-      table.value = next;
-      selection.value = range ?? clampRange(next, selection.value);
-      historyTick.value += 1;
-    });
+    showTable(next, range ?? clampRange(next, selection.value));
     return true;
   }
 
@@ -210,44 +214,18 @@ function create() {
     editTimer = window.setTimeout(commitPendingEdit, EDIT_COMMIT_DELAY);
   }
 
-  function runUndo() {
-    clearTimeout(editTimer);
-    if (editBaseline) {
-      const target = editBaseline;
-      editBaseline = null;
-      if (!sameTable(target, table.value)) {
-        history.future.push(table.value);
-        batch(() => {
-          table.value = target;
-          selection.value = clampRange(target, selection.value);
-          historyTick.value += 1;
-        });
-        pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-        return;
-      }
-      historyTick.value += 1;
-    }
-    const previous = undo(history, table.value);
-    if (!previous) return;
-    batch(() => {
-      table.value = previous;
-      selection.value = clampRange(previous, selection.value);
-      historyTick.value += 1;
-    });
-    pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
+  /** 取り消し・やり直しで戻した表を、今の選択位置のまま表示する。 */
+  function restoreTable(operation: typeof undo) {
+    commitPendingEdit();
+    const next = operation(history, table.value);
+    if (!next) return;
+    const range = clampRange(next, selection.value);
+    pendingFocus = isSingleCellRange(range) ? 'cell-end' : 'grid';
+    showTable(next, range);
   }
 
-  function runRedo() {
-    commitPendingEdit();
-    const next = redo(history, table.value);
-    if (!next) return;
-    batch(() => {
-      table.value = next;
-      selection.value = clampRange(next, selection.value);
-      historyTick.value += 1;
-    });
-    pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
-  }
+  const runUndo = () => restoreTable(undo);
+  const runRedo = () => restoreTable(redo);
 
   function addRowAt(at: number, col = selection.value.start.col) {
     const result = insertRow(table.value, at);
@@ -267,49 +245,28 @@ function create() {
     mutateTable(() => result.table, singleSelection(selection.value.start.row, result.insertedAt));
   }
 
+  // 最後の1行・1列は deleteRow・deleteCol が残し、削除後の選択範囲は mutateTable が表の中に収める。
   function removeSelectedRow() {
-    const current = table.value;
-    if (current.rows.length <= 1) return;
     const { top, bottom, left, right } = normalizeRange(selection.value);
-    const singleRow = top === bottom;
-    const removeCount = Math.min(bottom - top + 1, current.rows.length - 1);
     mutateTable(
       (prev) => {
         let next = prev;
-        for (let i = 0; i < removeCount; i += 1) {
-          next = deleteRow(next, top);
-        }
+        for (let row = top; row <= bottom; row += 1) next = deleteRow(next, top);
         return next;
       },
-      singleRow
-        ? singleSelection(Math.min(top, current.rows.length - 2), left)
-        : {
-            start: { row: Math.min(top, current.rows.length - 1 - removeCount), col: left },
-            end: { row: Math.min(top, current.rows.length - 1 - removeCount), col: right },
-          },
+      { start: { row: top, col: left }, end: { row: top, col: top === bottom ? left : right } },
     );
   }
 
   function removeSelectedCol() {
-    const current = table.value;
-    if (current.alignments.length <= 1) return;
     const { top, bottom, left, right } = normalizeRange(selection.value);
-    const singleCol = left === right;
-    const removeCount = Math.min(right - left + 1, current.alignments.length - 1);
     mutateTable(
       (prev) => {
         let next = prev;
-        for (let i = 0; i < removeCount; i += 1) {
-          next = deleteCol(next, left);
-        }
+        for (let col = left; col <= right; col += 1) next = deleteCol(next, left);
         return next;
       },
-      singleCol
-        ? singleSelection(top, Math.min(left, current.alignments.length - 2))
-        : {
-            start: { row: top, col: Math.min(left, current.alignments.length - 1 - removeCount) },
-            end: { row: bottom, col: Math.min(left, current.alignments.length - 1 - removeCount) },
-          },
+      { start: { row: top, col: left }, end: { row: left === right ? top : bottom, col: left } },
     );
   }
 
@@ -349,6 +306,36 @@ function create() {
     });
   }
 
+  /** 行・列の見出しに共通のドラッグ並べ替え。 */
+  function dragHandlers(axis: DragReorderState['axis'], index: number, draggable: boolean) {
+    return {
+      draggable,
+      onDragStart(event: DragEvent) {
+        if (!draggable) return;
+        event.dataTransfer?.setData('text/plain', `${axis}:${index}`);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+        dragReorder.value = { axis, from: index, over: index };
+      },
+      onDragOver(event: DragEvent) {
+        const state = dragReorder.value;
+        if (state?.axis !== axis) return;
+        event.preventDefault();
+        if (state.over !== index) dragReorder.value = { ...state, over: index };
+      },
+      onDrop(event: DragEvent) {
+        const state = dragReorder.value;
+        if (state?.axis !== axis) return;
+        event.preventDefault();
+        dragReorder.value = null;
+        if (axis === 'row') reorderRow(state.from, index);
+        else reorderCol(state.from, index);
+      },
+      onDragEnd() {
+        dragReorder.value = null;
+      },
+    };
+  }
+
   function applyAlignment(align: Align) {
     mutateTable((prev) => setRangeAlignment(prev, selection.value, align));
   }
@@ -363,11 +350,7 @@ function create() {
     if (sameTable(table.value, next)) return;
     remember(history, table.value);
     const { row, col } = selection.value.start;
-    batch(() => {
-      table.value = next;
-      selection.value = clampRange(next, singleSelection(col, row));
-      historyTick.value += 1;
-    });
+    showTable(next, clampRange(next, singleSelection(col, row)));
     if (truncated) {
       toast(`サイズ上限（${MAX_ROWS}行 × ${MAX_COLS}列）を超えた部分は省略しました。`, {
         tone: 'info',
@@ -382,10 +365,17 @@ function create() {
   }
 
   function clearAll() {
-    const changed = mutateTable(() => initialTable, singleSelection(0, 0));
-    if (changed) {
-      toast('表をクリアしました。', { action: { label: '元に戻す', run: runUndo } });
-    }
+    const before = table.value;
+    if (!mutateTable(() => initialTable, singleSelection(0, 0))) return;
+    toast('表をクリアしました。', {
+      action: {
+        label: '元に戻す',
+        run() {
+          if (history.past.at(-1) === before && sameTable(table.value, initialTable)) runUndo();
+          else toast('クリア後に表が変わったため、ここからは戻せません。');
+        },
+      },
+    });
   }
 
   function loadSample() {
@@ -403,22 +393,13 @@ function create() {
     }
   }
 
-  async function copyAsExcel() {
+  async function copyAsExcel(range?: CellRange) {
     commitPendingEdit();
-    const { html, tsv } = toExcelClipboard(table.value);
+    const { html, tsv } = toExcelClipboard(range ? sliceRange(table.value, range) : table.value);
     if (await copyHtml(html, tsv)) {
-      toast('Excel 形式でコピーしました。', { tone: 'success' });
-    } else {
-      toast('クリップボードへコピーできませんでした。', { tone: 'error' });
-    }
-  }
-
-  async function copySelectedRange() {
-    commitPendingEdit();
-    const sub = sliceRange(table.value, selection.value);
-    const { html, tsv } = toExcelClipboard(sub);
-    if (await copyHtml(html, tsv)) {
-      toast('選択範囲をコピーしました。', { tone: 'success' });
+      toast(range ? '選択範囲をコピーしました。' : 'Excel 形式でコピーしました。', {
+        tone: 'success',
+      });
     } else {
       toast('クリップボードへコピーできませんでした。', { tone: 'error' });
     }
@@ -432,25 +413,15 @@ function create() {
     // 空の表の左上（または全体置換モード）に表データを流し込むときは、サイズ・見出し・揃えをそのまま反映する。
     const shouldReplace =
       mode === 'replace' ||
-      (isTableEmpty(current) &&
-        at.top === 0 &&
-        at.left === 0 &&
-        (parsed.format === 'html' ||
-          parsed.format === 'markdown' ||
-          parsed.format === 'tsv' ||
-          parsed.format === 'csv'));
+      (isTableEmpty(current) && at.top === 0 && at.left === 0 && parsed.format !== 'lines');
 
     if (shouldReplace) {
       const { table: next, truncated } = replaceWithGrid(parsed.rows, {
         alignments: parsed.alignments,
         hasHeader: parsed.hasHeader ?? current.hasHeader,
       });
-      remember(history, current);
-      batch(() => {
-        table.value = next;
-        selection.value = singleSelection(0, 0);
-        historyTick.value += 1;
-      });
+      if (!sameTable(current, next)) remember(history, current);
+      showTable(next, singleSelection(0, 0));
       const sizeText = `${next.rows.length}行 × ${next.alignments.length}列`;
       toast(
         truncated
@@ -468,12 +439,8 @@ function create() {
     } = applyPasteGrid(current, { row: at.top, col: at.left }, parsed.rows, {
       alignments: parsed.alignments,
     });
-    remember(history, current);
-    batch(() => {
-      table.value = next;
-      selection.value = range;
-      historyTick.value += 1;
-    });
+    if (!sameTable(current, next)) remember(history, current);
+    showTable(next, range);
     if (truncated) {
       toast(`サイズ上限（${MAX_ROWS}行 × ${MAX_COLS}列）を超えた部分は省略して貼り付けました。`, {
         tone: 'info',
@@ -513,7 +480,7 @@ function create() {
       toast(`「${file.name}」を読めませんでした。`, { tone: 'error' });
       return;
     }
-    const parsed = parseTableInput({ text, fileName: file.name, allowPlainLines: false });
+    const parsed = parseTableInput({ text, fileName: file.name });
     if (!parsed) {
       toast(`「${file.name}」から表を見つけられませんでした。`, { tone: 'error' });
       return;
@@ -532,7 +499,7 @@ function create() {
       return;
     }
     if (input.kind === 'text') {
-      const parsed = parseTableInput({ text: input.text, allowPlainLines: false });
+      const parsed = parseTableInput({ text: input.text, pasteTarget: 'home' });
       if (!parsed) {
         toast('貼り付けた文章から表を読み込めませんでした。', { tone: 'error' });
         return;
@@ -564,7 +531,7 @@ function create() {
   function handleCellPaste(event: JSX.TargetedClipboardEvent<HTMLTextAreaElement>) {
     const html = event.clipboardData?.getData('text/html') ?? '';
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    const parsed = parseTableInput({ html, text, allowPlainLines: false });
+    const parsed = parseTableInput({ html, text });
     if (!parsed) return;
     // 単一セルだけの HTML は、現在セル内のカーソル位置への通常テキスト貼り付けに任せる。
     const maxCols = parsed.rows.reduce((max, row) => Math.max(max, row.length), 0);
@@ -574,38 +541,43 @@ function create() {
     pendingFocus = isSingleCellRange(selection.value) ? 'cell-end' : 'grid';
   }
 
+  /** 表のどこにいても使えるショートカット。処理したら真を返す。 */
+  function handleShortcut(event: KeyboardEvent): boolean {
+    if (!hasMod(event) || event.altKey) return false;
+    const key = event.key.toLowerCase();
+    let run: () => void | Promise<void>;
+    if (key === 'z') run = event.shiftKey ? runRedo : runUndo;
+    else if (key === 'y' && !event.shiftKey) run = runRedo;
+    else if (key === 'm' && event.shiftKey) run = copyAsMarkdown;
+    else if (key === 'e' && event.shiftKey) run = copyAsExcel;
+    else return false;
+    event.preventDefault();
+    void run();
+    return true;
+  }
+
+  /** Alt と矢印で選択中の行・列を動かす。端で動けないときも、ブラウザーの前後移動は止める。 */
+  function handleMoveKey(event: KeyboardEvent): boolean {
+    if (!event.altKey || event.shiftKey || hasMod(event)) return false;
+    if (event.key === 'ArrowUp') shiftSelectedRow(-1);
+    else if (event.key === 'ArrowDown') shiftSelectedRow(1);
+    else if (event.key === 'ArrowLeft') shiftSelectedCol(-1);
+    else if (event.key === 'ArrowRight') shiftSelectedCol(1);
+    else return false;
+    event.preventDefault();
+    return true;
+  }
+
   function handleCellKeyDown(
     event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>,
     row: number,
     col: number,
   ) {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (isComposingKey(event)) return;
     const area = event.currentTarget;
     const mod = hasMod(event);
 
-    if (mod && !event.altKey) {
-      const lower = event.key.toLowerCase();
-      if (lower === 'z' && !event.shiftKey) {
-        event.preventDefault();
-        runUndo();
-        return;
-      }
-      if ((lower === 'z' && event.shiftKey) || (lower === 'y' && !event.shiftKey)) {
-        event.preventDefault();
-        runRedo();
-        return;
-      }
-      if (event.shiftKey && lower === 'm') {
-        event.preventDefault();
-        void copyAsMarkdown();
-        return;
-      }
-      if (event.shiftKey && lower === 'e') {
-        event.preventDefault();
-        void copyAsExcel();
-        return;
-      }
-    }
+    if (handleShortcut(event)) return;
 
     if (event.key === 'Tab') {
       event.preventDefault();
@@ -643,29 +615,7 @@ function create() {
       return;
     }
 
-    if (event.altKey && !mod && !event.shiftKey) {
-      if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        shiftSelectedRow(-1);
-        return;
-      }
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        shiftSelectedRow(1);
-        return;
-      }
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        shiftSelectedCol(-1);
-        return;
-      }
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        shiftSelectedCol(1);
-        return;
-      }
-    }
-
+    if (handleMoveKey(event)) return;
     if (mod || event.altKey || event.shiftKey) return;
 
     const selStart = area.selectionStart ?? 0;
@@ -701,7 +651,7 @@ function create() {
   }
 
   function handleGridKeyDown(event: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
-    if (event.isComposing || event.keyCode === 229 || event.target !== event.currentTarget) return;
+    if (isComposingKey(event) || event.target !== event.currentTarget) return;
     const mod = hasMod(event);
     const current = table.value;
     const sel = selection.value;
@@ -710,7 +660,7 @@ function create() {
       const lower = event.key.toLowerCase();
       if (lower === 'c' && !event.shiftKey) {
         event.preventDefault();
-        void copySelectedRange();
+        void copyAsExcel(selection.value);
         return;
       }
       if (lower === 'a' && !event.shiftKey) {
@@ -732,15 +682,9 @@ function create() {
       return;
     }
 
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' || event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
-      selectCell(sel.start, 'cell-end');
-      return;
-    }
-
-    if (event.key === 'Enter' || event.key === 'F2') {
-      event.preventDefault();
-      selectCell(sel.start, 'cell-end');
+      selectCell(sel.start);
       return;
     }
 
@@ -750,52 +694,23 @@ function create() {
       return;
     }
 
-    if (
-      event.key === 'ArrowUp' ||
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowLeft' ||
-      event.key === 'ArrowRight'
-    ) {
-      event.preventDefault();
-      const dRow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-      const dCol = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-      if (event.altKey && !mod && !event.shiftKey) {
-        if (dRow !== 0) shiftSelectedRow(dRow as -1 | 1);
-        else if (dCol !== 0) shiftSelectedCol(dCol as -1 | 1);
-        return;
-      }
-      if (event.shiftKey) {
-        const nextEnd = clampPos(current, { row: sel.end.row + dRow, col: sel.end.col + dCol });
-        selectRange({ start: sel.start, end: nextEnd }, 'grid');
-      } else {
-        const nextPos = clampPos(current, {
-          row: sel.start.row + dRow,
-          col: sel.start.col + dCol,
-        });
-        selectCell(nextPos, 'cell-end');
-      }
+    if (handleMoveKey(event)) return;
+    const dRow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    const dCol = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!dRow && !dCol) return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      const end = { row: sel.end.row + dRow, col: sel.end.col + dCol };
+      selectRange({ start: sel.start, end }, 'grid');
+    } else {
+      selectCell({ row: sel.start.row + dRow, col: sel.start.col + dCol });
     }
   }
 
   // ツール内（入力欄の外）でのショートカット。非表示の間は反応しない。
   function onKeyDown(event: KeyboardEvent) {
-    if (isEditable(event.target)) return;
-    const mod = hasMod(event);
-    if (!mod || event.altKey) return;
-    const lower = event.key.toLowerCase();
-    if (lower === 'z' && !event.shiftKey) {
-      event.preventDefault();
-      runUndo();
-    } else if ((lower === 'z' && event.shiftKey) || (lower === 'y' && !event.shiftKey)) {
-      event.preventDefault();
-      runRedo();
-    } else if (event.shiftKey && lower === 'm') {
-      event.preventDefault();
-      void copyAsMarkdown();
-    } else if (event.shiftKey && lower === 'e') {
-      event.preventDefault();
-      void copyAsExcel();
-    }
+    if (isComposingKey(event) || isEditable(event.target)) return;
+    handleShortcut(event);
   }
 
   // セル入力欄の外で貼り付けたとき、選択セル起点（空なら表全体）へ表データを取り込む。
@@ -803,7 +718,7 @@ function create() {
     if (isEditable(event.target)) return;
     const html = event.clipboardData?.getData('text/html') ?? '';
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    const parsed = parseTableInput({ html, text, allowPlainLines: true });
+    const parsed = parseTableInput({ html, text, pasteTarget: 'grid' });
     if (!parsed) return;
     event.preventDefault();
     applyImportedTable(parsed, 'paste');
@@ -858,50 +773,17 @@ function create() {
             scope="row"
             class="tm-row-head"
             data-selected={inSelectedRow ? '' : undefined}
-            draggable={draggable}
             title={`${row + 1}行目（クリックで行選択、ドラッグで並べ替え）`}
-            onClick={(event) => {
-              if (event.shiftKey) {
-                selectRange(
-                  {
-                    start: { row: selection.value.start.row, col: 0 },
-                    end: { row, col: colCount - 1 },
-                  },
-                  'grid',
-                );
-              } else {
-                selectRange(
-                  {
-                    start: { row, col: 0 },
-                    end: { row, col: colCount - 1 },
-                  },
-                  'grid',
-                );
-              }
-            }}
-            onDragStart={(event) => {
-              if (!draggable) return;
-              event.dataTransfer?.setData('text/plain', `row:${row}`);
-              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-              dragReorder.value = { axis: 'row', from: row, over: row };
-            }}
-            onDragOver={(event) => {
-              if (dragReorder.value?.axis !== 'row') return;
-              event.preventDefault();
-              if (dragReorder.value.over !== row) {
-                dragReorder.value = { ...dragReorder.value, over: row };
-              }
-            }}
-            onDrop={(event) => {
-              const state = dragReorder.value;
-              if (state?.axis !== 'row') return;
-              event.preventDefault();
-              dragReorder.value = null;
-              reorderRow(state.from, row);
-            }}
-            onDragEnd={() => {
-              dragReorder.value = null;
-            }}
+            onClick={(event) =>
+              selectRange(
+                {
+                  start: { row: event.shiftKey ? selection.value.start.row : row, col: 0 },
+                  end: { row, col: colCount - 1 },
+                },
+                'grid',
+              )
+            }
+            {...dragHandlers('row', row, draggable)}
           >
             {row + 1}
           </th>
@@ -1010,8 +892,7 @@ function create() {
         endSelection();
       };
     }, [active]);
-    useDropZone<HTMLDivElement>({
-      element: () => rootElement,
+    const root = useDropZone<HTMLDivElement>({
       enabled: () => active,
       label: () => 'CSV・TSV・Markdown の表を開く',
       onDrop: ({ files }) => void readTableFiles(files),
@@ -1099,12 +980,7 @@ function create() {
 
     return (
       <ToolFrame actions={actions} center={center} class="tm-frame">
-        <div
-          class="tm"
-          ref={(el) => {
-            rootElement = el;
-          }}
-        >
+        <div class="tm" ref={root}>
           <section class="tm-sheet" aria-label="表の編集領域" style={{ '--tm-cols': colCount }}>
             <div class="tm-toolbar" role="toolbar" aria-label="表の編集操作">
               <Button
@@ -1321,50 +1197,17 @@ function create() {
                             data-selected={inSelectedCol ? '' : undefined}
                             data-drag-source={isDragSource ? '' : undefined}
                             data-drop-edge={dropEdge}
-                            draggable={colCount > 1}
                             title={`${columnLabel(col)}列（クリックで列選択、ドラッグで並べ替え）`}
-                            onClick={(event) => {
-                              if (event.shiftKey) {
-                                selectRange(
-                                  {
-                                    start: { row: 0, col: sel.start.col },
-                                    end: { row: rowCount - 1, col },
-                                  },
-                                  'grid',
-                                );
-                              } else {
-                                selectRange(
-                                  {
-                                    start: { row: 0, col },
-                                    end: { row: rowCount - 1, col },
-                                  },
-                                  'grid',
-                                );
-                              }
-                            }}
-                            onDragStart={(event) => {
-                              if (colCount <= 1) return;
-                              event.dataTransfer?.setData('text/plain', `col:${col}`);
-                              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-                              dragReorder.value = { axis: 'col', from: col, over: col };
-                            }}
-                            onDragOver={(event) => {
-                              if (dragReorder.value?.axis !== 'col') return;
-                              event.preventDefault();
-                              if (dragReorder.value.over !== col) {
-                                dragReorder.value = { ...dragReorder.value, over: col };
-                              }
-                            }}
-                            onDrop={(event) => {
-                              const state = dragReorder.value;
-                              if (state?.axis !== 'col') return;
-                              event.preventDefault();
-                              dragReorder.value = null;
-                              reorderCol(state.from, col);
-                            }}
-                            onDragEnd={() => {
-                              dragReorder.value = null;
-                            }}
+                            onClick={(event) =>
+                              selectRange(
+                                {
+                                  start: { row: 0, col: event.shiftKey ? sel.start.col : col },
+                                  end: { row: rowCount - 1, col },
+                                },
+                                'grid',
+                              )
+                            }
+                            {...dragHandlers('col', col, colCount > 1)}
                           >
                             <span class="tm-col-head-inner">
                               {columnLabel(col)}
@@ -1459,7 +1302,7 @@ function create() {
                   size="small"
                   variant="quiet"
                   title="選択範囲をコピー"
-                  onClick={() => void copySelectedRange()}
+                  onClick={() => void copyAsExcel(selection.value)}
                 >
                   範囲をコピー
                 </Button>
@@ -1591,7 +1434,6 @@ export const tableMaker: ToolDefinition = {
       id: 'open-table',
       label: '表として開く',
       detail: '表作成：表として編集し、Markdown や Excel 形式でコピー',
-      icon: 'table',
       accepts: (input) =>
         (input.kind === 'text' && looksLikeTableText(input.text)) ||
         (input.kind === 'files' && input.files.length === 1 && isHomeTableFile(input.files[0]!)),

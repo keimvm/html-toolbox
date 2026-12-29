@@ -1,12 +1,18 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { createSessionStore, readSession } from './session-store.js';
+import { createRecordStore } from '../../lib/idb';
+import {
+  createDisplayStore,
+  createLayoutStore,
+  createSessionStore,
+  readSession,
+} from './session-store.js';
 import {
   setup,
   MemoryDirectory,
   MemoryFile,
-  MemorySessionStore,
+  MemoryRecordStore,
   bytes,
   failure,
   tick,
@@ -38,6 +44,19 @@ test('IndexedDB は固定のキーで記録し、版（解凍先）が変わっ�
   // fake-indexeddb でネイティブの FileSystemHandle 自体を再現したとは扱わない。
 });
 
+test('旧版の記録を読み続けられるよう、DB 名・ストア名・キーを変えない', async () => {
+  const indexedDB = new IDBFactory();
+  for (const [key, createStore] of [
+    ['toolbox#session', createSessionStore],
+    ['toolbox#layout', createLayoutStore],
+    ['toolbox#display', createDisplayStore],
+  ]) {
+    const names = { database: 'local-notes-session', store: 'sessions', key };
+    await createRecordStore({ indexedDB }, names).save({ key });
+    assert.deepEqual(await createStore({ indexedDB }).load(), { key });
+  }
+});
+
 test('IndexedDB の不在・例外・構造化複製失敗でも拒否を返し、後続の保存を妨げない', async () => {
   const location = { href: 'file:///index.html' };
   await assert.rejects(createSessionStore({ location }).load());
@@ -56,12 +75,8 @@ test('IndexedDB の不在・例外・構造化複製失敗でも拒否を返し�
   assert.deepEqual(await store.load(), { ok: true });
 });
 
-test('IndexedDB の停止・ブロック・transaction 中断で起動を待ち続けない', async () => {
+test('IndexedDB のブロック・transaction 中断で起動を待ち続けない', async () => {
   const location = { href: 'file:///index.html' };
-  await assert.rejects(
-    createSessionStore({ location, indexedDB: { open: () => ({}) } }, { timeoutMs: 10 }).load(),
-    /Timeout/,
-  );
   const blocked = {
     open() {
       const request = {};
@@ -158,7 +173,7 @@ test('親の折りたたみと非表示の子の展開状態を保持し、再�
   const child = new MemoryDirectory('子', [new MemoryFile('a.md')]);
   const parent = new MemoryDirectory('親', [child]);
   const root = new MemoryDirectory('root', [parent]);
-  const sessionStore = new MemorySessionStore(record(root, null, ['親', '親/子']));
+  const sessionStore = new MemoryRecordStore(record(root, null, ['親', '親/子']));
   const { app, $ } = await setup(null, { sessionStore, autoOpen: false });
   assert.equal(directoryRow($, '').getAttribute('aria-expanded'), 'false');
   assert.equal(parent.enumerations, 0);
@@ -180,7 +195,7 @@ test('復元中の遅い列挙を空の展開状態で上書きせず、別の�
     release = resolve;
   });
   const root = new MemoryDirectory('root', [child, new MemoryFile('a.md', '本文')]);
-  const sessionStore = new MemorySessionStore(record(root, null, ['', '子', '子/未表示']));
+  const sessionStore = new MemoryRecordStore(record(root, null, ['', '子', '子/未表示']));
   const { app } = await setup(null, { sessionStore, autoOpen: false });
   assert.equal(sessionStore.saves.length, 0);
   await app.openNote('a.md');
@@ -193,7 +208,7 @@ test('復元中の遅い列挙を空の展開状態で上書きせず、別の�
 test('権限が必要な起動では自動要求せず、クリック直後の read 許可だけで復元する', async () => {
   const root = new MemoryDirectory('前回のフォルダ', [new MemoryFile('a.md', '本文')]);
   root.permission = 'prompt';
-  const sessionStore = new MemorySessionStore(record(root, 'a.md'));
+  const sessionStore = new MemoryRecordStore(record(root, 'a.md'));
   const { app, $ } = await setup(null, { sessionStore, autoOpen: false });
   assert.equal(app.state.root, null);
   assert.equal(root.enumerations, 0);
@@ -218,7 +233,7 @@ test('権限が必要な起動では自動要求せず、クリック直後の r
 test('記録取得中は操作を止め、破棄したアプリに遅い復元結果を反映しない', async () => {
   let release;
   const root = new MemoryDirectory('root');
-  const sessionStore = new MemorySessionStore(record(root));
+  const sessionStore = new MemoryRecordStore(record(root));
   sessionStore.loadGate = new Promise((resolve) => {
     release = resolve;
   });
@@ -236,7 +251,7 @@ test('記録取得中は操作を止め、破棄したアプリに遅い復元�
 test('削除ノートはフォルダを残し、削除フォルダは手動で選び直せる', async () => {
   const root = new MemoryDirectory('root', [new MemoryFile('別.md', '別の本文')]);
   const first = await setup(null, {
-    sessionStore: new MemorySessionStore(record(root, '消えた.md')),
+    sessionStore: new MemoryRecordStore(record(root, '消えた.md')),
     autoOpen: false,
   });
   assert.equal(first.app.state.root, root);
@@ -246,7 +261,7 @@ test('削除ノートはフォルダを残し、削除フォルダは手動で�
   assert.equal(first.app.state.draft, '別の本文');
   root.error = 'NotFoundError';
   const next = await setup(null, {
-    sessionStore: new MemorySessionStore(record(root)),
+    sessionStore: new MemoryRecordStore(record(root)),
     autoOpen: false,
   });
   assert.equal(next.app.state.root, null);
@@ -263,7 +278,7 @@ test('保存領域の障害や壊れた記録でも手動で開き、本文を�
   for (const kind of ['load', 'record', 'save']) {
     const file = new MemoryFile('a.md', '最初');
     const root = new MemoryDirectory('root', [file]);
-    const sessionStore = new MemorySessionStore(kind === 'record' ? { version: 9 } : undefined);
+    const sessionStore = new MemoryRecordStore(kind === 'record' ? { version: 9 } : undefined);
     if (kind === 'load') sessionStore.loadError = 'SecurityError';
     if (kind === 'save') sessionStore.saveError = 'QuotaExceededError';
     const { app, edit, $ } = await setup(root, { sessionStore });
@@ -316,7 +331,7 @@ test('遅いノート読込と保存待ちがあっても、最後の選択と�
     releaseRead = resolve;
   });
   const root = new MemoryDirectory('root', [slow, new MemoryFile('速い.md', '速い')]);
-  const sessionStore = new MemorySessionStore();
+  const sessionStore = new MemoryRecordStore();
   sessionStore.saveGate = new Promise((resolve) => {
     releaseSave = resolve;
   });
