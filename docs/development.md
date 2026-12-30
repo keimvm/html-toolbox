@@ -97,7 +97,7 @@ pnpm dev
 | `src/engine/pdf/` | `pdfEngine().call(操作, 引数)`（開く・閉じる・描画・文字/要素取得・画像抽出・保存・要素削除・画像→PDF）、`limits.ts`（`MAX_PDF_BYTES`・`MAX_RENDER_PIXELS`・`renderPixels()`） |
 | `src/engine/diff/` | `loadDiff()`、`diffChars()`・`diffTokens()`・`diffCodes()`（最小編集数、`timeout` 超過で `undefined`） |
 
-- **配色と文字**は白と黒を基調にし、カードの枠は灰色の 1px の線で描きます。カーソルを合わせたときやファイルを置けるときは、枠と矢印を同じツールの色にします（[colors.ts](../src/app/colors.ts)）。主ボタンは白黒反転、フォーカス枠は `--tb-focus`、未保存の印は `--tb-gold` を使います。
+- **配色と文字**は白と黒を基調にし、カードの枠は灰色の 1px の線で描きます。カーソルを合わせたときやファイルを置けるときは、枠と矢印を同じツールの色にします（[colors.ts](../src/app/colors.ts)）。カードには薄い影を付け、カーソルやファイルを重ねると少し浮かせ、押すと沈めます。動きと影は入口のホームのカードにそろえます。主ボタンは白黒反転、フォーカス枠は `--tb-focus`、未保存の印は `--tb-gold` を使います。
 - **書体**は画面の操作に `--tb-font`、利用者の入力やファイルの中身に `--tb-font-content` を使います。画面用の書体は[使う文字だけを同梱](../src/ui/fonts/README.md)しています。時刻には共通部品 `TimeDigits` を使うと、数字が変わっても表示が左右に揺れません。
 - **テーマ切替と印刷**：色は `--tb-*` または `light-dark()` で指定します（`prefers-color-scheme` を使うと手動切替が効かない）。印刷と書き出し文書は常にライトとし、`prefers-reduced-motion: reduce` では動きを止めます。
 - **CSS スコープ**：単一 HTML で競合しないよう、クラス名に接頭辞（`pl-`・`ic-`・`pe-` 等）を付けるか枠クラス（例：`.nh`）内へ閉じ、`body` や `:root` に直接書きません。

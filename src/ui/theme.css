@@ -41,7 +41,7 @@
   --tb-success-tint: light-dark(#ebf8f2, #17291f);
   --tb-focus: var(--tb-accent);
   --tb-backdrop: #00000055;
-  /* 影は、浮いているもの（メニュー・ダイアログ・知らせ）にだけ使う */
+  /* 影は、浮いているもの（メニュー・ダイアログ・知らせ）に使う。ツール一覧のカードの薄い影は app.css にある */
   --tb-elevation: 0 4px 10px #00000008, 0 16px 48px light-dark(#00000014, #00000066);
   --tb-elevation-high: 0 4px 10px #0000000a, 0 24px 72px light-dark(#0000001f, #00000080);
   /* 画面の文字。日本語は、入れた字だけを Zen Maru Gothic で出す */
