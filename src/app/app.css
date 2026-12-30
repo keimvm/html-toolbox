@@ -381,8 +381,12 @@ html[data-site-compact] [data-site-switch] {
   padding: var(--card-pad);
   border: 1px solid var(--tb-line);
   background: var(--tb-bg);
+  box-shadow: 0 2px 5px light-dark(#0000000d, #0004);
   color: inherit;
   text-decoration: none;
+  transition:
+    transform 150ms ease-out,
+    box-shadow 150ms ease-out;
   -webkit-tap-highlight-color: transparent;
 }
 .home-card:focus-visible {
@@ -466,6 +470,34 @@ html[data-site-compact] [data-site-switch] {
 .home-version:active,
 .home-cards > li[data-over] .home-card {
   background: var(--tb-subtle);
+}
+/* 入口のカードと同じく、選ぶと少し浮き、押すと沈む。ファイルを重ねたときも、置けるカードだけを浮かせる */
+@media (hover: hover) {
+  :where(.home-cards > li:not([data-accept])) .home-card:hover,
+  :where(.home-cards > li[data-accept='yes'][data-over]) .home-card {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 12px light-dark(#00000017, #0007);
+  }
+}
+.home-card:active {
+  transform: translateY(1px);
+  box-shadow: none;
+  transition-duration: 60ms;
+}
+/* 浮いたときは元の下端、押したときは浮いた上端までクリックできるようにする */
+.home-card:is(:hover, :active)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -1px -1px -3px;
+}
+.home-card:active::before {
+  top: -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-card {
+    transform: none !important;
+  }
 }
 .home-cards > li[data-accept='no'] {
   opacity: 0.35;
